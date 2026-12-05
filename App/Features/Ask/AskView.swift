@@ -114,7 +114,7 @@ struct AskView: View {
                         .buttonStyle(.glass)
                         .buttonBorderShape(.circle)
                 } else {
-                    TextField("Ask about your conversations", text: $draft, axis: .vertical)
+                    TextField(dictationError ?? "Ask about your conversations", text: $draft, axis: .vertical)
                         .lineLimit(1...5)
                         .focused($composerFocused)
                         .submitLabel(.send)
@@ -177,6 +177,7 @@ struct AskView: View {
         let heard = dictation.text
         if dictation.isActive { Task { await dictation.finish(submit: false) } }
         if !heard.isEmpty { draft = heard }
+        dictationError = nil                              // they chose to type; don't keep the old error
         typingInstead = true
         composerFocused = true
     }

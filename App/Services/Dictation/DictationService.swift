@@ -39,6 +39,7 @@ final class DictationService {
         do {
             try await begin(vocabulary: vocabulary)
         } catch {
+            log.error("Dictation couldn't start: \(String(describing: error), privacy: .public)")
             teardown()
             state = .idle
             throw error
