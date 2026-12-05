@@ -203,3 +203,16 @@ struct TalkTimeTests {
         #expect(copy == ledger)
     }
 }
+
+@Suite("Owner voice")
+struct OwnerVoiceTests {
+    @Test func speaksToTheOwnerAsYou() {
+        #expect(OwnerVoice.rewrite("Me is reminded to do laundry tomorrow.") == "You are reminded to do laundry tomorrow.")
+        #expect(OwnerVoice.rewrite("Me needs to call Alex. Me agreed to bring cake.")
+                == "You need to call Alex. You agreed to bring cake.")
+        #expect(OwnerVoice.rewrite("Alex asked Me to pick up Me's keys.") == "Alex asked you to pick up your keys.")
+        #expect(OwnerVoice.rewrite("Me goes to the gym.") == "You go to the gym.")
+        #expect(OwnerVoice.rewrite("A party for Alex is scheduled at 4:30.") == "A party for Alex is scheduled at 4:30.")
+        #expect(OwnerVoice.rewrite("Meet at the Memorial.") == "Meet at the Memorial.")
+    }
+}

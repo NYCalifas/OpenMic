@@ -18,10 +18,11 @@ struct ConversationProcessorTests {
     func makeProcessor(settings: SettingsStore = isolatedSettings(),
                        conditions: FakeConditions = FakeConditions(),
                        reminders: FakeReminders? = nil,
+                       embedder: EmbeddingProviding = FakeEmbedder(),
                        now: Date? = nil) -> ConversationProcessor {
         let clock = now ?? t0.addingTimeInterval(3_600)
         return ConversationProcessor(context: container.mainContext, dependencies: .init(
-            transcriber: transcriber, diarizer: diarizer, embedder: FakeEmbedder(), summarizer: summarizer,
+            transcriber: transcriber, diarizer: diarizer, embedder: embedder, summarizer: summarizer,
             audioStore: store, location: nil, conditions: conditions, background: background,
             settings: settings, reminders: reminders, now: { clock }))
     }
@@ -249,6 +250,42 @@ struct ConversationProcessorTests {
         processor.updateTask(task.id, in: conversation) { $0.owner = "Maya" }   // not mine anymore
         #expect(reminders.reminders.isEmpty)
         #expect(conversation.taskItems[0].reminderID == nil)
+    }
+
+    /// Device bug (build 7): "What time is the party?" searched 0 conversations although a
+    /// key point said "A party for Alex is scheduled at 4:30." Older builds skipped every
+    /// passage when the embedding model returned nothing, so the store had no chunks.
+    @Test func migratedConversationWithoutPassagesBecomesSearchable() async throws {
+        let embedder = NilEmbedder()
+        let processor = makeProcessor(embedder: embedder)
+        let conversation = Conversation(startedAt: t0)
+        conversation.endedAt = t0.addingTimeInterval(300)
+        conversation.title = "Weekend plans"
+        conversation.summary = "Talked about the weekend."
+        conversation.keyPoints = ["A party for Alex is scheduled at 4:30.", "Me is reminded to do laundry tomorrow."]
+        conversation.actionItems = [ActionItem(owner: "Me", task: "Do laundry tomorrow")]
+        conversation.status = .summarized
+        container.mainContext.insert(conversation)
+        for (i, text) in ["Alex's party starts at four thirty.", "Don't forget the laundry tomorrow."].enumerated() {
+            let segment = TranscriptSegment(startedAt: t0.addingTimeInterval(Double(i) * 10),
+                                            endedAt: t0.addingTimeInterval(Double(i) * 10 + 10), text: text, speakerKey: "1")
+            segment.conversation = conversation
+            container.mainContext.insert(segment)
+        }
+        try container.mainContext.save()
+        #expect(conversation.chunks.isEmpty)                    // what build 7 had on the phone
+
+        processor.upgradeLegacySummaries()
+
+        #expect(conversation.chunks.contains { $0.kind == .summary })
+        #expect(conversation.chunks.contains { $0.kind == .transcript })
+        #expect(conversation.keyPointItems.map(\.text).contains("You are reminded to do laundry tomorrow."))
+
+        let engine = RecallEngine(context: container.mainContext, embedder: embedder, answerer: FakeAnswerer(),
+                                  now: { self.t0.addingTimeInterval(3_600) })
+        let result = try engine.retrieve("What time is the party?")
+        #expect(result.scope == "Searched 1 conversation")
+        #expect(result.sources.contains { $0.text.contains("A party for Alex is scheduled at 4:30") })
     }
 
     @Test func legacyConversationsGetTodosAndTalkTimeIsCounted() async throws {

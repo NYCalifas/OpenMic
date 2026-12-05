@@ -211,13 +211,13 @@ final class ConversationProcessor {
     private func apply(_ digest: SummaryDigest, from numbered: NumberedTranscript, to conversation: Conversation) {
         conversation.backfillSourcedItems()     // older conversations: keep the user's state when merging
         func sourced(_ line: SourcedLine) -> SourcedText {
-            SourcedText(text: line.text, sourceIDs: numbered.sourceIDs(for: line.lines))
+            SourcedText(text: OwnerVoice.rewrite(line.text), sourceIDs: numbered.sourceIDs(for: line.lines))
         }
         conversation.title = digest.title
         conversation.summaryItems = SummaryMerge.mergeTexts(existing: conversation.summaryItems, fresh: digest.summary.map(sourced))
         conversation.keyPointItems = SummaryMerge.mergeTexts(existing: conversation.keyPointItems, fresh: digest.keyPoints.map(sourced))
         conversation.taskItems = SummaryMerge.mergeTasks(existing: conversation.taskItems, fresh: digest.actionItems.map {
-            TaskItem(task: $0.task, owner: $0.owner, sourceIDs: numbered.sourceIDs(for: $0.lines),
+            TaskItem(task: OwnerVoice.rewrite($0.task), owner: $0.owner, sourceIDs: numbered.sourceIDs(for: $0.lines),
                      dueDate: $0.dueDate, tags: $0.tags)
         })
         conversation.topics = digest.topics
@@ -293,6 +293,29 @@ final class ConversationProcessor {
         for conversation in all where !conversation.chunks.contains(where: { $0.kind == .summary }) {
             indexSummary(conversation)
             changed = true
+        }
+        // Conversations that lost their passages (older builds skipped a chunk when the
+        // embedding model returned nothing), so Ask searched 0 conversations.
+        for conversation in all where !conversation.isArchived && !conversation.segments.isEmpty
+            && !conversation.chunks.contains(where: { $0.kind == .transcript }) {
+            index(conversation)
+            changed = true
+        }
+        // Add vectors to keyword-only chunks once the embedding model is available.
+        for chunk in (try? context.fetch(FetchDescriptor<MemoryChunk>(predicate: #Predicate { $0.embeddingModel == "" }))) ?? [] {
+            guard let vector = deps.embedder.embed(chunk.text) else { continue }
+            chunk.embeddingInt8 = Data(VectorMath.quantize(vector))
+            chunk.embeddingModel = deps.embedder.modelID
+            changed = true
+        }
+        // Earlier summaries called the owner "Me" ("Me is reminded…"); say "you".
+        let voiceKey = "ownerVoiceV1"
+        if !deps.settings.defaults.bool(forKey: voiceKey) {
+            for conversation in all where Self.applyOwnerVoice(to: conversation) {
+                indexSummary(conversation)
+                changed = true
+            }
+            deps.settings.defaults.set(true, forKey: voiceKey)
         }
         // Compact older Float32 vectors to int8 (4× smaller, same ranking).
         let compactedKey = "compactIndexV1"
@@ -424,9 +447,10 @@ final class ConversationProcessor {
         conversation.chunks.filter { $0.kind == .transcript }.forEach { context.delete($0) }
         let chunks = Chunker.chunks(from: conversation.transcriptLines, speakerName: conversation.speakerName(for:))
         for chunk in chunks {
-            guard let vector = deps.embedder.embed(chunk.text) else { continue }
+            // Store the chunk even without a vector: Ask falls back to keyword matching.
+            let vector = deps.embedder.embed(chunk.text) ?? []
             let memory = MemoryChunk(startedAt: chunk.start, text: chunk.text,
-                                     embedding: vector, embeddingModel: deps.embedder.modelID)
+                                     embedding: vector, embeddingModel: vector.isEmpty ? "" : deps.embedder.modelID)
             memory.conversation = conversation
             context.insert(memory)
         }
@@ -438,11 +462,28 @@ final class ConversationProcessor {
     func indexSummary(_ conversation: Conversation) {
         conversation.chunks.filter { $0.kind == .summary }.forEach { context.delete($0) }
         let text = Self.summaryText(conversation)
-        guard !text.isEmpty, let vector = deps.embedder.embed(text) else { return }
+        guard !text.isEmpty else { return }
+        let vector = deps.embedder.embed(text) ?? []   // keyword-only if no vector
         let memory = MemoryChunk(startedAt: conversation.startedAt, text: text, embedding: vector,
-                                 embeddingModel: deps.embedder.modelID, kind: .summary)
+                                 embeddingModel: vector.isEmpty ? "" : deps.embedder.modelID, kind: .summary)
         memory.conversation = conversation
         context.insert(memory)
+    }
+
+    /// Rewrites "Me …" in generated text to "You …". Returns whether anything changed.
+    private static func applyOwnerVoice(to conversation: Conversation) -> Bool {
+        func fix(_ items: [SourcedText]) -> [SourcedText] {
+            items.map { var item = $0; item.text = OwnerVoice.rewrite(item.text); return item }
+        }
+        let summary = fix(conversation.summaryItems), keyPoints = fix(conversation.keyPointItems)
+        let tasks = conversation.taskItems.map { var item = $0; item.task = OwnerVoice.rewrite(item.task); return item }
+        guard summary != conversation.summaryItems || keyPoints != conversation.keyPointItems
+                || tasks != conversation.taskItems else { return false }
+        conversation.summaryItems = summary
+        conversation.keyPointItems = keyPoints
+        conversation.taskItems = tasks
+        conversation.syncMirrors()
+        return true
     }
 
     static func summaryText(_ conversation: Conversation) -> String {

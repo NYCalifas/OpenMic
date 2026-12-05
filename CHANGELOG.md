@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
+
+### Fixed (build 8)
+- Ask: passages are stored even when the on-device embedding model returns nothing, and ranked by keywords. Launch re-indexes conversations that had no passages, so key points like "A party for Alex is scheduled at 4:30" are searchable ("Searched 0 conversations" bug).
+- Summaries say "You" instead of "Me" ("You are reminded to do laundry"); existing summaries are rewritten once.
+- Lists leave room at the end so the last rows scroll clear of the floating listening bar.
 ### Added
 - **Transcript editing (the transcript is the source of truth):** tap a line to fix it, tap a name to change who said it. The original text is kept with Revert. An "Update summary" banner regenerates the summary while keeping pins, edits and to-do state.
 - **Source links:** summary sentences (subtle dotted underline), key points and to-dos jump to the lines they came from, highlight them with an inline Edit button, and offer "Back to summary".

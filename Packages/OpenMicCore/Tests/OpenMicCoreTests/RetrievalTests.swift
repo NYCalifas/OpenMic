@@ -97,3 +97,15 @@ struct QueryHintTests {
         #expect(PlaceHint.match(in: "at home", places: places) == nil)
     }
 }
+
+@Suite("HybridRanker keyword fallback")
+struct HybridRankerFallbackTests {
+    @Test func chunksWithoutVectorsStillRank() {
+        let ranker = HybridRanker()
+        let candidates = [HybridRanker.Candidate(id: 1, text: "Key points: A party for Alex is scheduled at 4:30.", embedding: []),
+                          HybridRanker.Candidate(id: 2, text: "Budget review", embedding: [1, 0])]
+        let ranked = ranker.rank(query: "What time is the party?", queryEmbedding: [0, 1], candidates: candidates)
+        #expect(ranked.map(\.id) == [1])
+        #expect(ranker.rank(query: "What time is the party?", queryEmbedding: nil, candidates: candidates).map(\.id) == [1])
+    }
+}

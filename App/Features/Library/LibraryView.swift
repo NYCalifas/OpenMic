@@ -56,6 +56,7 @@ struct LibraryView: View {
                 }
             }
             .navigationTitle("Library")
+            .clearsListeningAccessory()
             .safeAreaInset(edge: .top) {
                 if router.libraryTodayOnly {
                     Button {

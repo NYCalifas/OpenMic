@@ -46,6 +46,7 @@ struct TodayView: View {
                 .padding()
             }
             .navigationTitle("Today")
+            .clearsListeningAccessory()
             .navigationDestination(for: Conversation.self) { ConversationDetailView(conversation: $0) }
             .settingsButton()
             .toolbar {

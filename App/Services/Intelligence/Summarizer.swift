@@ -129,6 +129,7 @@ struct FoundationModelsSummarizer: Summarizing {
     Transcripts may contain recognition errors and missing words; never invent details.
     Attribute decisions and commitments to the speaker who made them.
     Be factual, concise and neutral.
+    Write about the owner in the second person ("You agreed to…", "You're reminded to…"); never use "Me" as a name in sentences.
     """
 
     func digest(for numberedTranscript: String, date: Date) async throws -> SummaryDigest {

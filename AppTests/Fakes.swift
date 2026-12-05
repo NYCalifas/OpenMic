@@ -86,6 +86,12 @@ struct FakeEmbedder: EmbeddingProviding {
     }
 }
 
+/// Like a device where the sentence-embedding model is unavailable.
+struct NilEmbedder: EmbeddingProviding {
+    let modelID = "none"
+    func embed(_ text: String) -> [Float]? { nil }
+}
+
 final class FakeSummarizer: Summarizing, @unchecked Sendable {
     var isAvailable = true
     var shouldFail = false
