@@ -13,6 +13,15 @@ Ideas and decisions parked for later. Move an item into a PR when it's picked up
 - **Keyboard after sending.** It currently closes after a question so the answer is easy to read. Harvey is testing how this feels. Revisit keeping it open for follow-up questions.
 
 ## Capture
+- **Auto-delete short empty conversations (Settings toggle with options, details TBD).** Harvey is leaning toward a Settings toggle and is still deciding the details.
+  - Proposed rule, delete only if all of these are true:
+    - 19 seconds or shorter.
+    - No summary, to-dos or key points.
+    - Under 10 words in the transcript.
+    - Never edited, renamed or pinned, and not still processing.
+  - Open questions:
+    - Which options the toggle offers (for example, the length threshold).
+    - Whether to clean up existing conversations or only new ones.
 - **Share into OpenMic (approved by Harvey 2026-12-05, not started).** Phone and FaceTime calls pause OpenMic, so the call itself isn't captured. iOS can record calls itself, saving the recording and transcript to Apple Notes.
   - A Share extension imports those call recordings, and any other audio file (Voice Memos, Files).
   - OpenMic transcribes and labels speakers on device, the same as live capture.
