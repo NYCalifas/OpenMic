@@ -1,0 +1,276 @@
+import SwiftData
+import SwiftUI
+
+struct TodayView: View {
+    @Environment(RecordingCoordinator.self) private var coordinator
+    @Environment(\.modelContext) private var context
+    @Query(filter: Conversation.todayPredicate(), sort: \Conversation.startedAt, order: .reverse)
+    private var conversations: [Conversation]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 24) {
+                    ListeningHero()
+
+                    StatsRow(conversations: conversations)
+
+                    if coordinator.pendingCount > 0 || coordinator.isProcessing {
+                        ProcessingCard()
+                    }
+
+                    if let error = coordinator.lastError {
+                        Label(error, systemImage: "exclamationmark.triangle.fill")
+                            .font(.callout)
+                            .foregroundStyle(.orange)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding()
+                            .background(.orange.opacity(0.12), in: .rect(cornerRadius: 20))
+                    }
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Today's conversations")
+                            .font(.title3.bold())
+                        if conversations.isEmpty {
+                            ContentUnavailableView("Nothing yet",
+                                                   systemImage: "bubble.left.and.text.bubble.right",
+                                                   description: Text("Start listening and your conversations will appear here, summarized."))
+                        } else {
+                            ForEach(conversations) { conversation in
+                                NavigationLink(value: conversation) {
+                                    ConversationCard(conversation: conversation)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                .padding()
+            }
+            .navigationTitle("Today")
+            .navigationDestination(for: Conversation.self) { ConversationDetailView(conversation: $0) }
+            .toolbar {
+                #if DEBUG
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("Load sample day", systemImage: "wand.and.stars") { DemoData.seed(into: context) }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                    }
+                }
+                #endif
+            }
+        }
+    }
+}
+
+// MARK: - Hero: the one primary action on the screen, in Liquid Glass
+
+struct ListeningHero: View {
+    @Environment(RecordingCoordinator.self) private var coordinator
+    @Namespace private var glass
+
+    var body: some View {
+        VStack(spacing: 16) {
+            GlassEffectContainer(spacing: 24) {
+                Button {
+                    Task { await coordinator.toggleRecording() }
+                } label: {
+                    Image(systemName: coordinator.isRecording ? "waveform" : "mic.fill")
+                        .font(.system(size: 44, weight: .semibold))
+                        .symbolEffect(.variableColor.iterative, isActive: coordinator.captureState == .capturingSpeech)
+                        .contentTransition(.symbolEffect(.replace))
+                        .foregroundStyle(.white)
+                        .frame(width: 128, height: 128)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.tint(coordinator.isRecording ? .red.opacity(0.75) : .accentColor).interactive(),
+                             in: .circle)
+                .glassEffectID("record", in: glass)
+                .accessibilityLabel(coordinator.isRecording ? "Pause listening" : "Start listening")
+                .sensoryFeedback(.impact, trigger: coordinator.isRecording)
+            }
+
+            LevelMeter(level: coordinator.isRecording ? coordinator.level : 0)
+                .frame(height: 28)
+                .padding(.horizontal, 48)
+                .accessibilityHidden(true)
+
+            Text(subtitle)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+    }
+
+    private var subtitle: String {
+        switch coordinator.captureState {
+        case .idle: "Tap to start listening. Only speech is kept, never silence."
+        case .listening: "Listening for conversation…"
+        case .capturingSpeech: "Capturing conversation"
+        case .interrupted: "Paused while another app uses the mic"
+        case .failed(let message): message
+        }
+    }
+}
+
+struct LevelMeter: View {
+    var level: Float
+    private let bars = 24
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 3) {
+            ForEach(0..<bars, id: \.self) { i in
+                let distance = abs(Float(i) - Float(bars) / 2) / Float(bars / 2)
+                let height = max(0.08, CGFloat(level * (1 - distance * 0.7)))
+                Capsule()
+                    .fill(.tint.opacity(0.35 + Double(level) * 0.65))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 28 * height)
+            }
+        }
+        .animation(.smooth(duration: 0.12), value: level)
+    }
+}
+
+// MARK: - Stats & processing
+
+struct StatsRow: View {
+    let conversations: [Conversation]
+
+    var body: some View {
+        HStack(spacing: 12) {
+            StatTile(value: "\(conversations.count)", label: "Conversations", symbol: "bubble.left.and.bubble.right")
+            StatTile(value: conversations.reduce(0) { $0 + $1.duration }.compactDuration,
+                     label: "Talk time", symbol: "clock")
+            StatTile(value: "\(conversations.reduce(0) { $0 + $1.actionItems.filter { $0.owner == "Me" }.count })",
+                     label: "My to-dos", symbol: "checklist")
+        }
+    }
+}
+
+struct StatTile: View {
+    let value: String
+    let label: String
+    let symbol: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: symbol).foregroundStyle(.tint)
+            Text(value).font(.title2.bold()).monospacedDigit()
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(.background.secondary, in: .rect(cornerRadius: 22))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct ProcessingCard: View {
+    @Environment(RecordingCoordinator.self) private var coordinator
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if coordinator.isProcessing {
+                ProgressView()
+            } else {
+                Image(systemName: "bolt.batteryblock").foregroundStyle(.green)
+            }
+            VStack(alignment: .leading) {
+                Text(coordinator.isProcessing ? "Transcribing on device…" : "\(coordinator.pendingCount) clips waiting")
+                    .font(.subheadline.weight(.semibold))
+                Text(coordinator.isProcessing ? "Your audio never leaves this iPhone." : "They'll be transcribed while your iPhone charges.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if !coordinator.isProcessing {
+                Button("Now") { Task { await coordinator.processAll() } }
+                    .buttonStyle(.glass)
+            }
+        }
+        .padding()
+        .background(.background.secondary, in: .rect(cornerRadius: 22))
+    }
+}
+
+// MARK: - Card
+
+struct ConversationCard: View {
+    let conversation: Conversation
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(conversation.startedAt, format: .dateTime.hour().minute())
+                Text("·")
+                Text(conversation.duration.compactDuration)
+                Spacer()
+                if conversation.status != .summarized {
+                    Label(conversation.status.label, systemImage: "hourglass")
+                        .labelStyle(.titleAndIcon)
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+
+            Text(conversation.title).font(.headline)
+
+            if !conversation.summary.isEmpty {
+                Text(conversation.summary)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+            }
+
+            if !conversation.topics.isEmpty {
+                HStack {
+                    ForEach(conversation.topics, id: \.self) { TopicChip(text: $0) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(.background.secondary, in: .rect(cornerRadius: 22))
+        .contentShape(.rect(cornerRadius: 22))
+    }
+}
+
+struct TopicChip: View {
+    let text: String
+    var body: some View {
+        Text(text)
+            .font(.caption.weight(.medium))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(.tint.opacity(0.12), in: .capsule)
+            .foregroundStyle(.tint)
+    }
+}
+
+extension ConversationStatus {
+    var label: String {
+        switch self {
+        case .recording: "Recording"
+        case .pending: "Waiting"
+        case .transcribed: "Summarizing"
+        case .summarized: "Done"
+        case .failed: "Failed"
+        }
+    }
+}
+
+extension Conversation {
+    static func todayPredicate() -> Predicate<Conversation> {
+        let start = Calendar.current.startOfDay(for: .now)
+        return #Predicate { $0.startedAt >= start }
+    }
+}
+
+#Preview {
+    TodayView()
+        .environment(RecordingCoordinator.preview)
+        .modelContainer(DemoData.previewContainer)
+}

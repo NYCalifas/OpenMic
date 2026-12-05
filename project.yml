@@ -1,0 +1,23 @@
+# Alternative to the checked-in .xcodeproj: `brew install xcodegen && xcodegen`
+name: OpenMic
+options:
+  bundleIdPrefix: app.openmic
+  deploymentTarget:
+    iOS: "27.0"
+targets:
+  OpenMic:
+    type: application
+    platform: iOS
+    sources: [OpenMic]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.openmic.OpenMic
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: OpenMic-Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: OpenMic
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        TARGETED_DEVICE_FAMILY: 1
+        SWIFT_VERSION: 5.0
+        MARKETING_VERSION: 0.1
+        CURRENT_PROJECT_VERSION: 1

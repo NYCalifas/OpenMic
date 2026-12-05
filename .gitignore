@@ -1,0 +1,16 @@
+# Xcode
+DerivedData/
+build/
+*.xcuserstate
+xcuserdata/
+*.xcscmblueprint
+*.moved-aside
+# SwiftPM
+.build/
+.swiftpm/
+Package.resolved.bak
+# macOS
+.DS_Store
+# Secrets
+*.xcconfig.local
+Secrets/
