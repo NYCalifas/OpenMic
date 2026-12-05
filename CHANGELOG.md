@@ -13,6 +13,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Reminders-style completion: the circle checks with a light haptic, the row slides into Done after about a second, with an Undo toast.
 - **Apple Reminders sync** (opt-in): your own to-dos go to an "OpenMic" list; completion syncs both ways.
 - Today's tiles are tappable: **Conversations today** opens Library filtered to today, **My open to-dos** opens To-dos › Mine, and **Talk time today** opens Insights. Insights shows today and all-time talk time, a 7- or 30-day chart, and time by person or place.
+- **Places redesign:** each pin is one Place, grouping conversations within about 100 m. Pins show a count badge and grow with activity.
+  - Names are picked automatically: Home or Work from when you talk there, Gym from the place name, otherwise the point of interest or address. Renaming a place applies to every conversation there.
+  - Zoomed out, nearby places cluster ("3 places · 87"). You can filter by time (Today, Week, Month, All) and by person, and switch between Map and List. List ranks places.
+  - A place's sheet groups its conversations by day and has search. From there you can rename the place, change its area size, merge it with a nearby place, or move a conversation to a new place. Everything stays on device.
 - All-time talk time is kept in a small ledger that survives the 30-day cleanup.
 ### Fixed
 - "My to-dos" showed 0: it only counted today's conversations, and to-dos from earlier builds weren't converted. It now counts all your open to-dos. Older conversations are upgraded at launch (with dates read from the to-do text), and renaming a speaker moves their to-dos to the new name, so naming yourself "Me" makes them yours.

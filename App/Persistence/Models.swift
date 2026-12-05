@@ -41,7 +41,12 @@ final class Conversation {
     // Where it happened (optional, on-device only). See LocationService.
     var latitude: Double?
     var longitude: Double?
+    /// Shown place name: the Place's name (custom, Home/Work, or geocoded). See PlaceStore.
     var placeName: String?
+    /// What reverse geocoding returned for this conversation (kept when the place is renamed).
+    var geocodedName: String?
+    /// The Place this conversation belongs to (PlaceBook, on device).
+    var placeID: UUID?
 
     @Relationship(deleteRule: .cascade, inverse: \TranscriptSegment.conversation)
     var segments: [TranscriptSegment] = []

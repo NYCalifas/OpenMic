@@ -23,12 +23,14 @@ final class RecordingCoordinator {
     let processor: ConversationProcessor
     let batteryLogger: BatteryTestLogger
     let location: LocationService
+    let places: PlaceStore
     private let services: AppServices
     private var closeTimer: Timer?
 
     init(services: AppServices, context: ModelContext) {
         self.services = services
         self.location = services.locationService
+        self.places = PlaceStore(defaults: services.settings.defaults)
         self.listening = ListeningController(capture: services.capture,
                                              permissions: services.permissions,
                                              notifications: services.notifications,
@@ -110,6 +112,14 @@ final class RecordingCoordinator {
     func syncAllReminders() { processor.syncAllReminders() }
     var talkTimeLedger: TalkTimeLedger { services.settings.talkTimeLedger }
 
+    /// Groups located conversations into Places and syncs their names.
+    func refreshPlaces() {
+        let located = (try? processor.context.fetch(FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.latitude != nil }))) ?? []
+        places.refresh(located)
+        try? processor.context.save()
+    }
+
     /// Turns Reminders sync on (asking for access the first time) or off.
     /// Returns whether sync is on afterwards.
     func setRemindersSync(_ on: Bool) async -> Bool {
@@ -147,6 +157,7 @@ final class RecordingCoordinator {
         processor.purge(olderThanDays: services.settings.retentionDays)
         processor.pullReminderChanges()
         processor.upgradeLegacySummaries()
+        refreshPlaces()
         processor.seedTalkTimeIfNeeded()
         if processor.closeConversationIfIdle() || processor.pendingCount > 0 {
             Task { await processor.processIfAllowed() }

@@ -16,6 +16,7 @@ public enum SettingsKey {
     public static let tasksList = "tasksList"
     public static let tasksGrouping = "tasksGrouping"
     public static let talkTimeLedger = "talkTimeLedger"
+    public static let placeBook = "placeBook"
 }
 
 public enum ProcessingMode: String, CaseIterable, Identifiable, Sendable {

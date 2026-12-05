@@ -423,7 +423,8 @@ final class ConversationProcessor {
             guard let fix = await location.fixForConversation() else { return }
             conversation.latitude = fix.latitude
             conversation.longitude = fix.longitude
-            conversation.placeName = await location.placeName(for: fix)
+            conversation.geocodedName = await location.placeName(for: fix)
+            conversation.placeName = conversation.geocodedName
             save()
         }
     }
