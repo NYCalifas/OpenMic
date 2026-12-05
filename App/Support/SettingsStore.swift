@@ -1,0 +1,40 @@
+import Foundation
+import OpenMicCore
+
+/// Typed access to user settings. Views keep using @AppStorage with the same
+/// keys; services read through this type so tests can inject an isolated suite.
+struct SettingsStore: @unchecked Sendable {
+    let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    var processingMode: ProcessingMode {
+        ProcessingMode(rawValue: defaults.string(forKey: SettingsKey.processingMode) ?? "") ?? .live
+    }
+    var keepAudio: Bool { defaults.bool(forKey: SettingsKey.keepAudio) }
+    var retentionDays: Int {
+        let value = defaults.integer(forKey: SettingsKey.retentionDays)
+        return value > 0 ? value : 30
+    }
+    var conversationGap: TimeInterval {
+        let value = defaults.double(forKey: SettingsKey.conversationGapSeconds)
+        return value > 0 ? value : 120
+    }
+    var vadSensitivity: Double { defaults.object(forKey: SettingsKey.vadSensitivity) as? Double ?? 0.5 }
+
+    var wantsListening: Bool {
+        get { defaults.bool(forKey: SettingsKey.wantsListening) }
+        nonmutating set { defaults.set(newValue, forKey: SettingsKey.wantsListening) }
+    }
+
+    // MARK: Consent record (auditable: which terms, when)
+
+    var consentVersion: Int { defaults.integer(forKey: SettingsKey.consentVersion) }
+    var consentDate: Date? { defaults.object(forKey: SettingsKey.consentDate) as? Date }
+    var needsConsent: Bool { Consent.needsConsent(storedVersion: consentVersion) }
+
+    func recordConsent(at date: Date = .now) {
+        defaults.set(Consent.currentVersion, forKey: SettingsKey.consentVersion)
+        defaults.set(date, forKey: SettingsKey.consentDate)
+    }
+}

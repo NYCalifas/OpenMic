@@ -1,0 +1,79 @@
+# Architecture
+
+## Modules
+```
+┌──────────────────────── OpenMic (iOS app) ────────────────────────┐
+│ Features (SwiftUI)  ──▶  RecordingCoordinator (UI façade)          │
+│                           ├─ ListeningController ─┐               │
+│                           └─ ConversationProcessor │  RecallEngine │
+│ Services (behind protocols): AudioCaptureEngine, AppleSpeech…,     │
+│   FluidAudioDiarizer, FoundationModelsSummarizer, AppleSentence…,  │
+│   LocationService, NotificationService, SystemPermissions, …       │
+│ Persistence: SwiftData (Conversation, TranscriptSegment,           │
+│   MemoryChunk, PendingAudio, BatteryTest…)                          │
+└───────────────────────────────┬────────────────────────────────────┘
+                                │ depends on
+┌───────────────────────────────▼────────────────────────────────────┐
+│ OpenMicCore (pure Swift, no iOS frameworks, tested on Linux)        │
+│ EnergyVAD · Chunker · VectorMath · HybridRanker · DateHint/PlaceHint│
+│ SpeakerTurns · RetryPolicy · ListeningSupervisor · OnboardingFlow   │
+│ OpenMicError · BatteryReport/UptimeTracker/CSV · Settings/Consent   │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+## Data flow
+```
+Mic ─▶ AudioCaptureEngine (16 kHz mono, EnergyVAD gate, 0.5 s pre-roll)
+        └▶ AAC clip (24 kbps, file-protected, no backup) ─▶ PendingAudio (SwiftData queue)
+             └▶ ConversationProcessor
+                  1. transcribe (SpeechAnalyzer, on device), 3 attempts per clip
+                  2. conversation closes after the silence gap (default 2 min)
+                  3. diarize the whole conversation (FluidAudio, on device) → Speaker 1/2/…
+                  4. delete audio (unless Keep audio)
+                  5. summarize (Foundation Models: on device or PCC; map-reduce for long text)
+                  6. chunk (~180 words, speaker-labeled) + embed → MemoryChunk
+Ask ─▶ RecallEngine: date/place pre-filter → HybridRanker (0.7 semantic + 0.3 keyword) → cited answer
+```
+- **Live mode** processes right after a conversation closes.
+- **Battery saver** and a hot device defer processing to a `BGProcessingTask` that needs external power.
+
+## Listening recovery
+`ListeningSupervisor` (OpenMicCore) is a pure state machine: `idle → recovering → listening ⇄ interrupted → paused(reason)`. `ListeningController` feeds it events and performs the effects it returns.
+
+| Event | Behavior |
+|---|---|
+| Call or Siri begins | `interrupted`. The open clip is closed, so nothing is lost |
+| Interruption ends with `shouldResume` | Restart |
+| Interruption ends without `shouldResume` | `paused`, and a notification with a **Resume Listening** action |
+| Route change (AirPods, headset) | Restart with a new tap format |
+| Media services reset | Rebuild the engine, then restart |
+| Restart fails | Exponential backoff (0.5 s, 1 s), then `paused(restartFailed)` and a notification |
+| Microphone permission revoked | `paused(permissionDenied)`, banner with Open Settings |
+| iOS closes the app while listening | The intent is saved. Next launch in the foreground resumes. A background launch notifies the user |
+
+iOS only lets the microphone start in the foreground, so every "paused" path ends in a foreground action: the notification button or opening the app.
+
+## Errors
+- Services throw `OpenMicError`. Every case has a message, a recovery (`openSettings`, `retry`, `freeUpSpace`) and an `isTransient` flag.
+- Raw system errors go to `os.Logger` only.
+- The UI shows one `ErrorBanner` with the matching action.
+
+## Dependency injection
+`AppServices` holds every dependency: `.live()` in the app, fakes in `AppTests`. Adding a provider, such as a BYO API key summarizer in Phase 2, means one new type that conforms to `Summarizing` or `RecallAnswering`.
+
+## Privacy model
+| Data | Where | Retention |
+|---|---|---|
+| Audio clips | App container, `completeUntilFirstUserAuthentication`, excluded from backup | Until diarized, unless *Keep audio* is on |
+| Transcripts, summaries, embeddings | SwiftData on device | User setting (default 30 days) |
+| Location | SwiftData on device, opt-in | With the conversation |
+| Cloud AI | PCC only, opt-in, **text only** | Not stored by Apple |
+| Consent record | UserDefaults (version and date) | Until the app is deleted |
+
+## Testing
+- **OpenMicCore:** 49 Swift Testing tests, run on Linux in CI (`make test-core`).
+- **AppTests:**
+  - Listening controller: start/stop, calls, retries, relaunch.
+  - Conversation processor: grouping, full pipeline, keep audio, short-conversation drop, retry → failed, summary fallback, battery saver, thermal, retention.
+  - Recall: ranking, date and place filters, citations, fallbacks.
+  - All with fakes and in-memory SwiftData.

@@ -1,0 +1,53 @@
+/// UserDefaults keys and user-facing setting values shared by the app and tests.
+public enum SettingsKey {
+    public static let processingMode = "processingMode"
+    public static let keepAudio = "keepAudio"
+    public static let retentionDays = "retentionDays"
+    public static let conversationGapSeconds = "conversationGapSeconds"
+    public static let vadSensitivity = "vadSensitivity"
+    public static let intelligenceProvider = "intelligenceProvider"
+    public static let locationTagging = "locationTagging"
+    public static let consentVersion = "consentVersion"
+    public static let consentDate = "consentDate"
+    public static let wantsListening = "wantsListening"
+}
+
+public enum ProcessingMode: String, CaseIterable, Identifiable, Sendable {
+    /// Transcribe each conversation shortly after it ends. Freshest, more battery.
+    case live
+    /// Store compressed speech and transcribe while charging. Best battery.
+    case batterySaver
+
+    public var id: String { rawValue }
+    public var title: String { self == .live ? "Near real-time" : "Battery saver" }
+    public var detail: String {
+        self == .live
+            ? "Transcribes about 2 minutes after each conversation. Uses more battery."
+            : "Saves speech securely and transcribes while your iPhone charges."
+    }
+
+    /// Whether processing may run now.
+    public func mayProcess(isCharging: Bool, thermalIsSerious: Bool) -> Bool {
+        if thermalIsSerious { return false }
+        return self == .live || isCharging
+    }
+}
+
+/// Version of the consent text. Bump when the onboarding terms change materially,
+/// so returning users are asked again (keeps an auditable record).
+public enum Consent {
+    public static let currentVersion = 1
+    public static func needsConsent(storedVersion: Int) -> Bool { storedVersion < currentVersion }
+}
+
+/// Groups consecutive speech clips into conversations separated by silence gaps.
+public struct ConversationSegmenter: Sendable, Equatable {
+    public var gap: Double
+    public init(gap: Double = 120) { self.gap = gap }
+
+    /// True when a clip starting at `clipStart` continues the conversation that last ended at `lastEnd`.
+    public func continues(lastEnd: Double?, clipStart: Double) -> Bool {
+        guard let lastEnd else { return false }
+        return clipStart - lastEnd < gap
+    }
+}

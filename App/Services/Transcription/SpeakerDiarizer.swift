@@ -1,0 +1,65 @@
+import Foundation
+import OpenMicCore
+#if canImport(FluidAudio)
+import FluidAudio
+#endif
+
+/// "Who spoke when" for a whole conversation.
+///
+/// Apple's Speech framework has no diarization API (as of iOS 27), so OpenMic uses
+/// FluidAudio (Apache-2.0): pyannote Community-1 + WeSpeaker models compiled to
+/// Core ML, run on the Neural Engine, fully on device.
+///
+/// Privacy and law: this produces anonymous turns ("Speaker 1/2/3") per conversation.
+/// It does NOT store voiceprints of other people. Recognising named people across
+/// conversations would create biometric identifiers (Illinois BIPA, Texas CUBI,
+/// Washington) and needs their written consent. Only the owner enrolls as "Me" (Phase 2).
+enum Diarization {
+    static func makeDefault() -> SpeakerDiarizing {
+        #if canImport(FluidAudio)
+        FluidAudioDiarizer()
+        #else
+        NoOpDiarizer()
+        #endif
+    }
+}
+
+/// Fallback when FluidAudio isn't linked: everything is one unlabeled speaker.
+struct NoOpDiarizer: SpeakerDiarizing {
+    func prepare() async throws {}
+    func diarize(samples: [Float]) async throws -> [SpeakerTurn] { [] }
+}
+
+#if canImport(FluidAudio)
+/// Offline (whole-conversation) diarization: most accurate; runs after a conversation
+/// closes, ideally while charging. Models download once (tens of MB).
+actor FluidAudioDiarizer: SpeakerDiarizing {
+    /// FluidAudio's manager isn't Sendable. It only mutates while `prepareModels()`
+    /// runs (inside this actor), so handing the prepared instance to `process` is safe.
+    private struct PreparedManager: @unchecked Sendable {
+        let manager: OfflineDiarizerManager
+    }
+
+    private var prepared: PreparedManager?
+
+    func prepare() async throws {
+        guard prepared == nil else { return }
+        let manager = OfflineDiarizerManager(config: OfflineDiarizerConfig())
+        do {
+            try await manager.prepareModels()
+        } catch {
+            throw OpenMicError.diarizationUnavailable
+        }
+        prepared = PreparedManager(manager: manager)
+    }
+
+    func diarize(samples: [Float]) async throws -> [SpeakerTurn] {
+        if prepared == nil { try await prepare() }
+        guard let prepared, !samples.isEmpty else { return [] }
+        let result = try await prepared.manager.process(audio: samples)
+        return SpeakerTurns.normalize(result.segments.map {
+            (id: "\($0.speakerId)", start: Double($0.startTimeSeconds), end: Double($0.endTimeSeconds))
+        })
+    }
+}
+#endif

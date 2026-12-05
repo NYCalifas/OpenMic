@@ -1,0 +1,151 @@
+import BackgroundTasks
+import Foundation
+import Observation
+import OpenMicCore
+import SwiftData
+
+/// What the UI shows about the microphone.
+enum ListeningStatus: Equatable {
+    case idle, listening, capturingSpeech, recovering, interrupted
+    case paused(ListeningSupervisor.PauseReason)
+}
+
+/// App-level façade the views talk to. It wires `ListeningController` (mic
+/// lifecycle and recovery) to `ConversationProcessor` (transcribe → speakers →
+/// summarize → index) and owns the long-lived services. Build it with
+/// `AppServices.live(...)` in the app and `AppServices.preview` in previews/tests.
+@MainActor
+@Observable
+final class RecordingCoordinator {
+    static let processingTaskID = "app.openmic.process"
+
+    let listening: ListeningController
+    let processor: ConversationProcessor
+    let batteryLogger: BatteryTestLogger
+    let location: LocationService
+    private let services: AppServices
+    private var closeTimer: Timer?
+
+    init(services: AppServices, context: ModelContext) {
+        self.services = services
+        self.location = services.locationService
+        self.listening = ListeningController(capture: services.capture,
+                                             permissions: services.permissions,
+                                             notifications: services.notifications,
+                                             settings: services.settings)
+        self.processor = ConversationProcessor(context: context, dependencies: .init(
+            transcriber: services.transcriber,
+            diarizer: services.diarizer,
+            embedder: services.embedder,
+            summarizer: services.summarizer,
+            audioStore: services.audioStore,
+            location: services.locationService,
+            conditions: services.conditions,
+            background: services.background,
+            settings: services.settings))
+        self.batteryLogger = BatteryTestLogger(container: context.container)
+
+        let location = services.locationService
+        batteryLogger.locationStatus = {
+            (location.isEnabled ? (location.canTagInBackground ? "Always" : "While Using") : "Off", location.fixCount)
+        }
+        listening.onSegment = { [weak self] segment in
+            guard let self else { return }
+            processor.enqueue(segment)
+            Task { await self.processor.processIfAllowed() }
+        }
+        listening.onListeningChanged = { [weak self] isListening, userInitiated in
+            guard let self else { return }
+            batteryLogger.listeningChanged(isListening, userInitiated: userInitiated)
+            if isListening { startCloseTimer() } else { stopCloseTimer() }
+            if !isListening, userInitiated {
+                processor.closeConversationIfIdle(force: true)
+                Task { await self.processor.processIfAllowed() }
+            }
+        }
+        services.notifications.registerCategories()
+    }
+
+    // MARK: UI state
+
+    var status: ListeningStatus {
+        switch listening.state {
+        case .idle: .idle
+        case .listening: listening.isCapturingSpeech ? .capturingSpeech : .listening
+        case .recovering: .recovering
+        case .interrupted: .interrupted
+        case .paused(let reason): .paused(reason)
+        }
+    }
+
+    var isRecording: Bool { listening.wantsListening }
+    var level: Float { listening.level }
+    var listeningSince: Date? { listening.listeningSince }
+    var isProcessing: Bool { processor.isProcessing }
+    var pendingCount: Int { processor.pendingCount }
+    /// Most recent user-facing problem, from either half of the pipeline.
+    var currentError: OpenMicError? { listening.lastError ?? processor.lastError }
+
+    func dismissError() {
+        listening.dismissError()
+        processor.dismissError()
+    }
+
+    // MARK: Intents
+
+    func toggleRecording() async { await listening.toggle() }
+    func startRecording() async { await listening.start() }
+    func stopRecording() { listening.stop() }
+    func processAll() async { await processor.processAll() }
+    func processIfAllowed() async { await processor.processIfAllowed() }
+    func resummarize(_ conversation: Conversation) async { await processor.resummarize(conversation) }
+    func purge(olderThanDays days: Int) { processor.purge(olderThanDays: days) }
+
+    func deleteEverything() {
+        listening.stop()
+        processor.deleteEverything()
+    }
+
+    func makeRecallEngine() -> RecallEngine {
+        RecallEngine(context: processor.context, embedder: services.embedder, answerer: services.answerer)
+    }
+
+    // MARK: Lifecycle
+
+    /// Launch: resume listening if iOS closed the app while it was listening.
+    func appLaunched(isForeground: Bool) { listening.restore(isForeground: isForeground) }
+
+    func sceneBecameActive() {
+        listening.appBecameActive()
+        processor.purge(olderThanDays: services.settings.retentionDays)
+        if processor.closeConversationIfIdle() || processor.pendingCount > 0 {
+            Task { await processor.processIfAllowed() }
+        }
+    }
+
+    func handleBackgroundTask(_ task: BGProcessingTask) {
+        let work = Task { @MainActor in
+            processor.closeConversationIfIdle()
+            await processor.processAll()
+            task.setTaskCompleted(success: !Task.isCancelled)
+        }
+        // Called on a background queue: must not inherit main-actor isolation.
+        task.expirationHandler = { @Sendable in work.cancel() }
+    }
+
+    // Closes a conversation after the silence gap while the app keeps listening.
+    private func startCloseTimer() {
+        guard closeTimer == nil else { return }
+        closeTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.processor.closeConversationIfIdle() else { return }
+                await self.processor.processIfAllowed()
+            }
+        }
+    }
+
+    private func stopCloseTimer() {
+        closeTimer?.invalidate()
+        closeTimer = nil
+    }
+}
