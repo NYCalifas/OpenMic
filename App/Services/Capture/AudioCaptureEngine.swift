@@ -26,6 +26,7 @@ final class AudioCaptureEngine: AudioCapturing {
     private var engine = AVAudioEngine()
     private let processor: CaptureProcessor
     private var observers: [NSObjectProtocol] = []
+    private var micChoice: MicChoice = .iPhone
 
     init(store: AudioStoring) {
         processor = CaptureProcessor(store: store)
@@ -44,7 +45,34 @@ final class AudioCaptureEngine: AudioCapturing {
         } catch {
             throw OpenMicError.microphoneUnavailable
         }
+        try startEngine()
+    }
 
+    func setMicChoice(_ choice: MicChoice) {
+        guard choice != micChoice else { return }
+        micChoice = choice
+        guard isRunning else { return }
+        // Switch live: keep the session active (it can't be re-activated from the
+        // background), rebuild the tap for the new input's format.
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        isRunning = false
+        processor.flush()
+        do {
+            try configureSession()
+            try startEngine()
+        } catch {
+            log.error("Mic switch failed: \(error.localizedDescription)")
+            onEvent?(.routeChanged)          // supervisor restarts capture
+        }
+    }
+
+    var activeMic: MicChoice {
+        let bluetooth: Set<AVAudioSession.Port> = [.bluetoothHFP, .bluetoothLE]
+        return AVAudioSession.sharedInstance().currentRoute.inputs.contains { bluetooth.contains($0.portType) } ? .airPods : .iPhone
+    }
+
+    private func startEngine() throws {
         let input = engine.inputNode
         let inputFormat = input.outputFormat(forBus: 0)
         guard inputFormat.sampleRate > 0 else { throw OpenMicError.microphoneUnavailable }
@@ -86,11 +114,18 @@ final class AudioCaptureEngine: AudioCapturing {
     private func configureSession() throws {
         let session = AVAudioSession.sharedInstance()
         // playAndRecord + mixWithOthers: never silence the user's music or podcasts.
-        try session.setCategory(.playAndRecord, mode: .default,
-                                options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP])
+        // iPhone: built-in mic, AirPods only for sound out (A2DP keeps music quality).
+        // AirPods: their mic (HFP), in full bandwidth where supported (iOS 26+, H2 AirPods).
+        let options: AVAudioSession.CategoryOptions = micChoice == .airPods
+            ? [.mixWithOthers, .defaultToSpeaker, .allowBluetoothHFP, .bluetoothHighQualityRecording]
+            : [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP]
+        try session.setCategory(.playAndRecord, mode: .default, options: options)
         try session.setPreferredSampleRate(AudioFormat.sampleRate)  // a hint; hardware may ignore it
         try session.setPreferredIOBufferDuration(0.1)               // larger buffers = fewer wake-ups
         try session.setActive(true)
+        let wanted: Set<AVAudioSession.Port> = micChoice == .airPods ? [.bluetoothHFP, .bluetoothLE] : [.builtInMic]
+        let preferred = session.availableInputs?.first { wanted.contains($0.portType) }
+        try? session.setPreferredInput(preferred)   // nil = system default (AirPods gone → iPhone)
     }
 
     // MARK: Session notifications → events

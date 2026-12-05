@@ -31,13 +31,17 @@ targets:
       Release: Config/Signing.xcconfig
     sources:
       - path: App
+      - path: Shared
     dependencies:
       - package: OpenMicCore
       - package: FluidAudio
+      - target: OpenMicWidgets
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(OPENMIC_BUNDLE_ID)
         CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: App/Resources/OpenMic.entitlements
         INFOPLIST_FILE: App/Resources/Info.plist
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: OpenMic
@@ -55,6 +59,25 @@ targets:
         script: |
           export PATH="$PATH:/opt/homebrew/bin"
           if command -v swiftlint >/dev/null; then swiftlint lint --quiet; else echo "warning: SwiftLint not installed (brew install swiftlint)"; fi
+  # Live Activity (Lock Screen + Dynamic Island) and the Control Center mic control.
+  OpenMicWidgets:
+    type: app-extension
+    platform: iOS
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
+    sources:
+      - path: Widgets
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(OPENMIC_BUNDLE_ID).Widgets
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Widgets/OpenMicWidgets.entitlements
+        INFOPLIST_FILE: Widgets/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
   OpenMicTests:
     type: bundle.unit-test
     platform: iOS

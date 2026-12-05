@@ -9,6 +9,12 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - **Gap markers:** "Paused 2:14–2:31 PM (call)" on Today and inside a conversation's transcript, for any pause you didn't ask for (call, another app, audio device change, iOS closing the app).
 - **"Listening stopped" alert:** a safety-net notification that fires if listening has been off for 3 minutes without you stopping it, including when iOS closes OpenMic.
 
+- **Mic switch (iPhone or AirPods):**
+  - The listening bar shows the mic in use as plain grey text. Press and hold the bar to pause or switch mics.
+  - The Live Activity puts the same buttons on the Lock Screen and in the Dynamic Island.
+  - Control Center gets an "OpenMic Mic" control.
+  - AirPods use full-bandwidth recording where supported. Capture falls back to the iPhone mic when AirPods disconnect.
+
 ### Changed (build 9)
 - Speaker labeling runs in 10-minute windows and matches voices across them, so memory stays about 40 MB however long a conversation runs (was about 230 MB per hour, capped at 1 hour).
 - Audio is written as crash-safe ADTS AAC and saved every 60 s. Clips cut off when iOS closes the app are recovered at the next launch.

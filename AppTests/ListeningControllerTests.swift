@@ -65,6 +65,21 @@ struct ListeningControllerTests {
         #expect(gaps.value.count == 1 && gaps.value.first?.cause == .call && gaps.value.first?.duration == 17)
     }
 
+    @Test func micChoiceIsRememberedAndFallsBackWithoutAirPods() async {
+        let controller = makeController()
+        await controller.start()
+        controller.switchMic(to: .airPods)
+        #expect(capture.micChoice == .airPods)
+        #expect(settings.micChoice == .airPods)
+        #expect(controller.activeMic == .airPods)
+        capture.airPodsConnected = false                 // AirPods taken out
+        controller.refreshActiveMic()
+        #expect(controller.activeMic == .iPhone)
+        #expect(controller.micChoice == .airPods)        // comes back when they reconnect
+        let relaunched = makeController()
+        #expect(relaunched.micChoice == .airPods)
+    }
+
     @Test func userStopIsNotAGap() async {
         let gaps = Box<[ListeningGapRecord]>([])
         let controller = makeController()

@@ -35,6 +35,10 @@ protocol AudioCapturing: AnyObject {
     /// Tear down and recreate the engine (after a media-services reset).
     func rebuild()
     func setSensitivity(_ value: Double)
+    /// Applies the mic choice; switches live (without deactivating the session) if running.
+    func setMicChoice(_ choice: MicChoice)
+    /// The mic actually in use (AirPods fall back to iPhone when disconnected).
+    var activeMic: MicChoice { get }
 }
 
 // MARK: Speech

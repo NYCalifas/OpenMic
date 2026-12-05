@@ -47,6 +47,11 @@ struct SettingsStore: @unchecked Sendable {
         nonmutating set { defaults.set(newValue, forKey: SettingsKey.wantsListening) }
     }
 
+    var micChoice: MicChoice {
+        get { defaults.string(forKey: SettingsKey.micChoice).flatMap(MicChoice.init(rawValue:)) ?? .iPhone }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: SettingsKey.micChoice) }
+    }
+
     var listeningHeartbeat: Date? {
         get { defaults.object(forKey: SettingsKey.listeningHeartbeat) as? Date }
         nonmutating set { defaults.set(newValue, forKey: SettingsKey.listeningHeartbeat) }

@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import OpenMicCore
 import SwiftData
+import WidgetKit
 
 /// What the UI shows about the microphone.
 enum ListeningStatus: Equatable {
@@ -24,6 +25,8 @@ final class RecordingCoordinator {
     let batteryLogger: BatteryTestLogger
     let location: LocationService
     let places: PlaceStore
+    let route = AudioRouteMonitor()
+    private let liveActivity = LiveActivityManager()
     private let services: AppServices
     private var closeTimer: Timer?
 
@@ -68,12 +71,61 @@ final class RecordingCoordinator {
                 Task { await self.processor.processIfAllowed() }
             }
         }
+        listening.onStatusChanged = { [weak self] in self?.syncMicSurfaces() }
+        route.onChange = { [weak self] in self?.listening.refreshActiveMic() }
+        IntentBridge.setMic = { [weak self] title in
+            guard let self, let choice = MicChoice.allCases.first(where: { $0.title == title }) else { return }
+            switchMic(to: choice)
+        }
+        IntentBridge.setListening = { [weak self] on in
+            guard let self else { return }
+            if on { await listening.start() } else { listening.stop() }
+        }
+        observeMicRequests()
         listening.onGap = { [weak self] gap in
             guard let self else { return }
             processor.context.insert(ListeningGap(gap))
             try? processor.context.save()
         }
         services.notifications.registerCategories()
+    }
+
+    // MARK: Microphone (listening bar, Live Activity, Control Center)
+
+    var micChoice: MicChoice { listening.micChoice }
+    /// What the bar shows: the mic actually in use.
+    var activeMic: MicChoice { listening.activeMic }
+
+    func switchMic(to choice: MicChoice) {
+        listening.switchMic(to: choice)
+    }
+
+    private func syncMicSurfaces() {
+        if SharedStore.micChoiceRaw != listening.micChoice.title {
+            SharedStore.micChoiceRaw = listening.micChoice.title
+            ControlCenter.shared.reloadControls(ofKind: "app.openmic.mic-control")
+        }
+        SharedStore.isListening = listening.isListening
+        liveActivity.update(wantsListening: listening.wantsListening, isListening: listening.isListening,
+                            since: listening.listeningSince, mic: listening.activeMic.title,
+                            airPodsAvailable: route.headsetConnected)
+    }
+
+    /// The Control Center toggle can run outside the app; it writes the choice to
+    /// the app group and pings us.
+    private func observeMicRequests() {
+        let center = CFNotificationCenterGetDarwinNotifyCenter()
+        let observer = Unmanaged.passUnretained(self).toOpaque()
+        CFNotificationCenterAddObserver(center, observer, { _, observer, _, _, _ in
+            guard let observer else { return }
+            let coordinator = Unmanaged<RecordingCoordinator>.fromOpaque(observer).takeUnretainedValue()
+            Task { @MainActor in
+                if let choice = MicChoice.allCases.first(where: { $0.title == SharedStore.micChoiceRaw }),
+                   choice != coordinator.micChoice {
+                    coordinator.switchMic(to: choice)
+                }
+            }
+        }, SharedStore.micRequestNotification as CFString, nil, .deliverImmediately)
     }
 
     // MARK: UI state

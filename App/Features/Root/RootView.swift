@@ -73,6 +73,14 @@ struct ListeningAccessory: View {
                 }
             }
             Spacer()
+            if coordinator.isRecording {
+                // Which mic is in use: plain secondary text, no chip (press and hold to change).
+                Text(coordinator.activeMic.title)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .contentTransition(.opacity)
+                    .accessibilityLabel("Microphone: \(coordinator.activeMic.title)")
+            }
             Button {
                 Task { await coordinator.toggleRecording() }
             } label: {
@@ -82,6 +90,32 @@ struct ListeningAccessory: View {
             .accessibilityLabel(coordinator.isRecording ? "Pause listening" : "Start listening")
         }
         .padding(.horizontal)
+        .contentShape(.contextMenuPreview, Capsule())
+        .contextMenu { menu }
+        .accessibilityHint("Press and hold for microphone options")
+    }
+
+    /// Press-and-hold menu: pause/resume, then the mic choice.
+    @ViewBuilder private var menu: some View {
+        Button(coordinator.isRecording ? "Pause Listening" : "Start Listening",
+               systemImage: coordinator.isRecording ? "pause.fill" : "mic.fill") {
+            Task { await coordinator.toggleRecording() }
+        }
+        Section("Microphone") {
+            ForEach(MicChoice.allCases, id: \.self) { choice in
+                Button {
+                    coordinator.switchMic(to: choice)
+                } label: {
+                    Label {
+                        Text(choice == .airPods ? (coordinator.route.headsetName ?? choice.title) : choice.title)
+                        Text(choice == .airPods && !coordinator.route.headsetConnected ? "Not connected" : choice.detail)
+                    } icon: {
+                        Image(systemName: coordinator.micChoice == choice ? "checkmark" : choice.symbol)
+                    }
+                }
+                .disabled(choice == .airPods && !coordinator.route.headsetConnected && coordinator.micChoice != .airPods)
+            }
+        }
     }
 
     private var statusTitle: String {

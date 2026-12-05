@@ -20,6 +20,7 @@ public enum SettingsKey {
     public static let speakToAsk = "speakToAsk"
     /// Last time capture was confirmed alive (gap marker after iOS closes the app).
     public static let listeningHeartbeat = "listeningHeartbeat"
+    public static let micChoice = "micChoice"
 }
 
 public enum ProcessingMode: String, CaseIterable, Identifiable, Sendable {

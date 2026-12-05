@@ -22,6 +22,10 @@ final class FakeCapture: AudioCapturing {
     func stop() { isRunning = false }
     func rebuild() { rebuildCalls += 1; isRunning = false }
     func setSensitivity(_ value: Double) {}
+    private(set) var micChoice: MicChoice = .iPhone
+    var airPodsConnected = true
+    func setMicChoice(_ choice: MicChoice) { micChoice = choice }
+    var activeMic: MicChoice { micChoice == .airPods && airPodsConnected ? .airPods : .iPhone }
 
     func emit(_ event: CaptureEvent) { onEvent?(event) }
 }

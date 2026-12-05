@@ -21,6 +21,12 @@ final class ListeningController {
     var onListeningChanged: (@MainActor (_ listening: Bool, _ userInitiated: Bool) -> Void)?
     /// A pause the user didn't ask for has ended ("Paused 2:14–2:31 PM (call)").
     var onGap: (@MainActor (ListeningGapRecord) -> Void)?
+    /// Listening state or mic changed (drives the Live Activity).
+    var onStatusChanged: (@MainActor () -> Void)?
+
+    /// The mic the user picked, and the one actually in use.
+    private(set) var micChoice: MicChoice = .iPhone
+    private(set) var activeMic: MicChoice = .iPhone
 
     var state: ListeningSupervisor.State { supervisor.state }
     var isListening: Bool { supervisor.isListening }
@@ -61,6 +67,24 @@ final class ListeningController {
         self.now = now
         self.supervisor = ListeningSupervisor(policy: policy)
         capture.onEvent = { [weak self] event in self?.handle(event) }
+        micChoice = settings.micChoice
+        capture.setMicChoice(micChoice)
+    }
+
+    // MARK: Microphone
+
+    /// iPhone or AirPods. Switches live while listening; remembered for next time.
+    func switchMic(to choice: MicChoice) {
+        micChoice = choice
+        settings.micChoice = choice
+        capture.setMicChoice(choice)
+        refreshActiveMic()
+    }
+
+    /// Call after route changes (AirPods connected or removed).
+    func refreshActiveMic() {
+        activeMic = capture.isRunning ? capture.activeMic : micChoice
+        onStatusChanged?()
     }
 
     // MARK: Intents
@@ -177,6 +201,8 @@ final class ListeningController {
             onListeningChanged?(supervisor.isListening, userInitiated)
             userInitiated = false
         }
+        if supervisor.isListening { activeMic = capture.activeMic }
+        onStatusChanged?()
         if case .idle = supervisor.state {
             listeningSince = nil
             gaps.cancel()
