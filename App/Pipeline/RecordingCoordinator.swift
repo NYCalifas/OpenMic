@@ -27,6 +27,9 @@ final class RecordingCoordinator {
     let places: PlaceStore
     let route = AudioRouteMonitor()
     private let liveActivity = LiveActivityManager()
+    private let voiceProfiles: VoiceProfileStoring = FileVoiceProfileStore()
+    /// The enrolled "Me" voice, or nil before setup.
+    private(set) var ownerVoice: VoiceProfile?
     private let services: AppServices
     private var closeTimer: Timer?
 
@@ -50,7 +53,9 @@ final class RecordingCoordinator {
             conditions: services.conditions,
             background: services.background,
             settings: services.settings,
-            reminders: services.reminders))
+            reminders: services.reminders,
+            voiceProfiles: voiceProfiles))
+        self.ownerVoice = voiceProfiles.load()
         self.batteryLogger = BatteryTestLogger(container: context.container)
 
         let location = services.locationService
@@ -208,6 +213,30 @@ final class RecordingCoordinator {
     func deleteEverything() {
         listening.stop()
         processor.deleteEverything()
+        ownerVoice = nil
+    }
+
+    // MARK: Your voice ("Me")
+
+    /// Saves the owner's voice from the ~30 s setup recording.
+    func enrollVoice(samples: [Float]) async throws {
+        ownerVoice = try await processor.enrollOwnerVoice(samples: samples)
+    }
+
+    /// The user marked a speaker as "Me": learn from it while the audio still exists.
+    func learnVoice(from conversation: Conversation, speakerKey: String) {
+        Task {
+            if await processor.learnOwnerVoice(from: conversation, speakerKey: speakerKey) {
+                ownerVoice = voiceProfiles.load()
+            }
+        }
+    }
+
+    func refreshOwnerVoice() { ownerVoice = voiceProfiles.load() }
+
+    func deleteVoice() {
+        voiceProfiles.delete()
+        ownerVoice = nil
     }
 
     func makeRecallEngine() -> RecallEngine {

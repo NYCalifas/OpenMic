@@ -52,3 +52,45 @@ struct SpeakerWindowTests {
         #expect(next.map(\.speakerKey) == ["2"])
     }
 }
+
+@Suite("Owner voice profile")
+struct VoiceProfileTests {
+    let me: [Float] = [1, 0.2, 0, 0]
+    let maya: [Float] = [0, 0.1, 1, 0.3]
+
+    @Test func matchesOwnerAmongSpeakers() {
+        let profile = VoiceProfile(voice: me)
+        let match = profile.matchOwner(in: ["1": maya, "2": [0.9, 0.25, 0.05, 0]])
+        #expect(match?.key == "2")
+        #expect((match?.score ?? 0) >= VoiceProfile.matchThreshold)
+    }
+
+    @Test func noMatchWhenOwnerIsAbsent() {
+        #expect(VoiceProfile(voice: me).matchOwner(in: ["1": maya]) == nil)
+        #expect(VoiceProfile(voice: me).matchOwner(in: ["1": [1, 0]]) == nil)   // size mismatch
+    }
+
+    @Test func learningMovesTowardNewSamples() {
+        var profile = VoiceProfile(voice: me)
+        let cold: [Float] = [1, 0.6, 0, 0]          // same voice, a cold
+        let before = profile.similarity(cold)
+        profile.add(cold)
+        #expect(profile.samples == 2)
+        #expect(profile.similarity(cold) > before)
+        #expect(profile.similarity(me) > 0.9)
+    }
+
+    @Test func emptyProfileIsUnusable() {
+        let profile = VoiceProfile(voice: [])
+        #expect(!profile.isUsable)
+        #expect(profile.similarity(me) == 0)
+    }
+
+    @Test func stitcherExposesAverageVoices() {
+        var stitcher = SpeakerWindows.Stitcher()
+        _ = stitcher.add([SpeakerTurn(speakerKey: "A", start: 0, end: 5)], voices: ["A": [2, 0]])
+        _ = stitcher.add([SpeakerTurn(speakerKey: "B", start: 0, end: 5)], voices: ["B": [1, 0.1]])
+        #expect(stitcher.speakerVoices["1"]?.count == 2)
+        #expect(stitcher.speakerVoices["1"]?[0] == 1.5)
+    }
+}

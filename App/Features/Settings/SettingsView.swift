@@ -14,6 +14,8 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.speakToAsk) private var speakToAsk = false
     @State private var confirmDeleteAll = false
     @State private var remindersDenied = false
+    @State private var settingUpVoice = false
+    @State private var confirmDeleteVoice = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -52,6 +54,29 @@ struct SettingsView: View {
                         Text("2 min of silence").tag(120.0)
                         Text("5 min of silence").tag(300.0)
                     }
+                }
+
+                Section {
+                    if let voice = coordinator.ownerVoice, voice.isUsable {
+                        LabeledContent("Recognize me", value: "On")
+                        LabeledContent("Voice samples", value: "\(voice.samples)")
+                        Button("Set Up Again") { settingUpVoice = true }
+                        Button("Delete My Voice", role: .destructive) { confirmDeleteVoice = true }
+                    } else {
+                        Button {
+                            settingUpVoice = true
+                        } label: {
+                            Label("Set Up Your Voice", systemImage: "person.wave.2")
+                        }
+                    }
+                } header: {
+                    Text("Your Voice")
+                } footer: {
+                    Text("""
+                        Read for 30 seconds so OpenMic can label you as "Me" in new conversations. It keeps learning when \
+                        you tap a speaker and choose "This is me". Your voice profile stays on this iPhone; other people's \
+                        voices are never stored.
+                        """)
                 }
 
                 Section {
@@ -158,8 +183,15 @@ struct SettingsView: View {
             .confirmationDialog("Delete all conversations?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
                 Button("Delete Everything", role: .destructive) { coordinator.deleteEverything() }
             } message: {
-                Text("This permanently removes every transcript, summary and audio file. This can't be undone.")
+                Text("This permanently removes every transcript, summary, audio file and your voice profile. This can't be undone.")
             }
+            .confirmationDialog("Delete your voice profile?", isPresented: $confirmDeleteVoice, titleVisibility: .visible) {
+                Button("Delete My Voice", role: .destructive) { coordinator.deleteVoice() }
+            } message: {
+                Text("OpenMic will stop labeling you automatically. Names already in conversations stay.")
+            }
+            .sheet(isPresented: $settingUpVoice) { VoiceSetupView() }
+            .onAppear { coordinator.refreshOwnerVoice() }
         }
     }
 }

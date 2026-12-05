@@ -10,6 +10,8 @@ public enum OpenMicError: Error, Equatable, Sendable {
     case speechModelUnavailable(locale: String)
     case transcriptionFailed(String)
     case diarizationUnavailable
+    /// Voice setup didn't pick up enough of the user's speech.
+    case voiceNotHeard
     case intelligenceUnavailable(String)
     case intelligenceContextTooLong
     case storageFull
@@ -22,6 +24,7 @@ public enum OpenMicError: Error, Equatable, Sendable {
         case .microphonePermissionDenied, .speechPermissionDenied: .openSettings
         case .storageFull: .freeUpSpace
         case .diarizationUnavailable, .intelligenceContextTooLong: .none
+        case .voiceNotHeard: .none
         default: .retry
         }
     }
@@ -46,6 +49,7 @@ extension OpenMicError: LocalizedError {
         case .speechModelUnavailable(let locale): "The speech model for \(locale) isn't downloaded yet."
         case .transcriptionFailed: "A conversation couldn't be transcribed."
         case .diarizationUnavailable: "Speaker labels aren't available for this conversation."
+        case .voiceNotHeard: "OpenMic couldn't hear your voice clearly."
         case .intelligenceUnavailable: "Summaries are unavailable right now."
         case .intelligenceContextTooLong: "This conversation is too long to summarize in one pass."
         case .storageFull: "Your iPhone is almost out of storage."

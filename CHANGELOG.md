@@ -4,6 +4,12 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added (build 11)
+- **Your voice ("Me"):** Settings › Your Voice records a 30-second reading. New conversations then label you as "Me" automatically, so your to-dos are attributed to you.
+  - Tapping a speaker and choosing "This is me" teaches OpenMic more, while that conversation's audio still exists ("Keep audio recordings" on).
+  - Very close automatic matches also refine your voice over time (colds, rooms, AirPods).
+  - The profile is stored only on this iPhone, excluded from backups, and removed by "Delete My Voice" or "Delete everything". Other people's voices are never stored.
+
 ### Changed (build 11)
 - Gap markers say why listening paused: "(Phone call)" for Phone, FaceTime and VoIP calls, "(AirPods disconnected)", "(Mic muted)" or "(Another app)".
 

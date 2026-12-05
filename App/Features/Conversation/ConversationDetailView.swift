@@ -394,6 +394,8 @@ struct ConversationDetailView: View {
                 return item
             }
             coordinator.commitEdits(to: conversation)
+            // Marking yourself teaches OpenMic your voice (while this conversation's audio exists).
+            if newName.caseInsensitiveCompare("Me") == .orderedSame { coordinator.learnVoice(from: conversation, speakerKey: key) }
         }
         if !conversation.summary.isEmpty { conversation.needsSummaryUpdate = true }
     }

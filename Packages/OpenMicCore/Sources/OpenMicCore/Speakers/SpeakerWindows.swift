@@ -68,6 +68,12 @@ public enum SpeakerWindows {
             return turns.map { SpeakerTurn(speakerKey: mapping[$0.speakerKey] ?? $0.speakerKey, start: $0.start, end: $0.end) }
         }
 
+        /// Average voice per conversation-wide speaker key ("1", "2", …), for
+        /// matching against the owner's enrolled voice.
+        public var speakerVoices: [String: [Float]] {
+            voices.mapValues { entry in entry.sum.map { $0 / Float(entry.count) } }
+        }
+
         private mutating func remember(_ voice: [Float], as key: String) {
             guard !voice.isEmpty else { return }
             let known = voices[key]

@@ -19,12 +19,13 @@ struct ConversationProcessorTests {
                        conditions: FakeConditions = FakeConditions(),
                        reminders: FakeReminders? = nil,
                        embedder: EmbeddingProviding = FakeEmbedder(),
+                       voices: FakeVoiceStore? = nil,
                        now: Date? = nil) -> ConversationProcessor {
         let clock = now ?? t0.addingTimeInterval(3_600)
         return ConversationProcessor(context: container.mainContext, dependencies: .init(
             transcriber: transcriber, diarizer: diarizer, embedder: embedder, summarizer: summarizer,
             audioStore: store, location: nil, conditions: conditions, background: background,
-            settings: settings, reminders: reminders, now: { clock }))
+            settings: settings, reminders: reminders, voiceProfiles: voices, now: { clock }))
     }
 
     func segment(_ name: String, at offset: TimeInterval, length: TimeInterval = 20) -> CapturedSegment {
@@ -72,6 +73,65 @@ struct ConversationProcessorTests {
         #expect(store.deleted == ["a.m4a"])                  // audio deleted by default
         #expect(processor.pendingCount == 0)
         #expect(processor.lastError == nil)
+    }
+
+    // MARK: Your voice ("Me")
+
+    func twoSpeakerConversation(_ processor: ConversationProcessor) async throws -> Conversation {
+        transcriber.linesByFile["a.m4a"] = [
+            TranscribedLine(start: 0, end: 4, text: "We moved the launch to Friday."),
+            TranscribedLine(start: 5, end: 9, text: "Okay, I will tell design about the new launch date today."),
+        ]
+        diarizer.turns = [SpeakerTurn(speakerKey: "A", start: 0, end: 4.5), SpeakerTurn(speakerKey: "B", start: 4.5, end: 10)]
+        processor.enqueue(segment("a.m4a", at: 0))
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+        return try #require(try conversations().first)
+    }
+
+    @Test func recognizesOwnerVoiceAsMe() async throws {
+        let voices = FakeVoiceStore(VoiceProfile(voice: [0, 1, 0.1]))
+        diarizer.voices = ["A": [1, 0, 0], "B": [0, 0.95, 0.1]]
+        let conversation = try await twoSpeakerConversation(makeProcessor(voices: voices))
+        #expect(conversation.speakerName(for: "1") == "Speaker 1")
+        #expect(conversation.speakerName(for: "2") == "Me")
+        #expect(summarizer.receivedTranscripts.first?.contains("Me: Okay, I will") == true)
+        #expect(voices.profile?.samples == 2)                    // a near-exact match refines the profile
+    }
+
+    @Test func noOwnerMatchLeavesSpeakersUnnamed() async throws {
+        let voices = FakeVoiceStore(VoiceProfile(voice: [0, 0, 1]))
+        diarizer.voices = ["A": [1, 0, 0], "B": [0, 1, 0]]
+        let conversation = try await twoSpeakerConversation(makeProcessor(voices: voices))
+        #expect(conversation.speakerNames.isEmpty)
+        #expect(voices.profile?.samples == 1)
+    }
+
+    @Test func enrollmentUsesTheLongestTalker() async throws {
+        let voices = FakeVoiceStore()
+        diarizer.turns = [SpeakerTurn(speakerKey: "A", start: 0, end: 25), SpeakerTurn(speakerKey: "B", start: 25, end: 27)]
+        diarizer.voices = ["A": [1, 0], "B": [0, 1]]
+        let profile = try await makeProcessor(voices: voices).enrollOwnerVoice(samples: [Float](repeating: 0, count: 16_000 * 30))
+        #expect(profile.similarity([1, 0]) > 0.99)
+        #expect(voices.profile == profile)
+
+        diarizer.voices = [:]                                     // nobody clearly heard
+        var failure: OpenMicError?
+        do { _ = try await makeProcessor(voices: voices).enrollOwnerVoice(samples: [0]) } catch { failure = error as? OpenMicError }
+        #expect(failure == .voiceNotHeard)
+    }
+
+    @Test func markingMeLearnsWhileAudioExists() async throws {
+        let voices = FakeVoiceStore()
+        let processor = makeProcessor(settings: isolatedSettings([SettingsKey.keepAudio: true]), voices: voices)
+        let conversation = try await twoSpeakerConversation(processor)
+        diarizer.voices = ["A": [1, 0], "B": [0.2, 1]]
+        #expect(await processor.learnOwnerVoice(from: conversation, speakerKey: "2"))
+        #expect(voices.profile?.isUsable == true)
+
+        conversation.audioClips = []                              // audio deleted after transcription
+        #expect(await processor.learnOwnerVoice(from: conversation, speakerKey: "2") == false)
+        #expect(voices.profile?.samples == 1)
     }
 
     @Test func keepAudioSetting() async throws {

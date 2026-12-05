@@ -78,8 +78,21 @@ final class FakeTranscriber: TranscriptionProviding, @unchecked Sendable {
 
 final class FakeDiarizer: SpeakerDiarizing, @unchecked Sendable {
     var turns: [SpeakerTurn] = []
+    /// Average voice per speaker key; empty = no embeddings (like NoOpDiarizer).
+    var voices: [String: [Float]] = [:]
     func prepare() async throws {}
     func diarize(samples: [Float]) async throws -> [SpeakerTurn] { turns }
+    func diarizeWithVoices(samples: [Float]) async throws -> (turns: [SpeakerTurn], voices: [String: [Float]]) {
+        (turns, voices)
+    }
+}
+
+final class FakeVoiceStore: VoiceProfileStoring, @unchecked Sendable {
+    var profile: VoiceProfile?
+    init(_ profile: VoiceProfile? = nil) { self.profile = profile }
+    func load() -> VoiceProfile? { profile }
+    func save(_ profile: VoiceProfile) throws { self.profile = profile }
+    func delete() { profile = nil }
 }
 
 /// Bag-of-words embedding over a tiny vocabulary: deterministic and good enough
@@ -133,7 +146,7 @@ final class FakeAudioStore: AudioStoring, @unchecked Sendable {
         for (index, clip) in clips.sorted(by: { $0.startedAt < $1.startedAt }).enumerated() {
             offsets[clip.fileName] = Double(index) * 10
         }
-        return ([Float](repeating: 0, count: 16_000 * max(1, clips.count)), offsets)
+        return ([Float](repeating: 0, count: 16_000 * 10 * max(1, clips.count)), offsets)   // 10 s per clip
     }
     func delete(_ fileName: String) { deleted.append(fileName) }
     func deleteAll() { deletedAll = true }
