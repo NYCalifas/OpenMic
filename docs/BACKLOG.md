@@ -2,6 +2,12 @@
 
 Ideas and decisions parked for later. Move an item into a PR when it's picked up.
 
+## Release
+- **Upload to TestFlight with an App Store Connect API key.** Xcode's Apple account sign-in expired twice on 2026-12-05 and blocked the uploads for builds 8 and 10.
+  - Create an App Store Connect API key (.p8, App Manager role) and store it outside the repo.
+  - Put its IDs in the gitignored `Config/asc.env` (`ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_PATH`). The Makefile already passes them to xcodebuild.
+  - Harvey will create the key later.
+
 ## Design
 - **Layered Liquid Glass app icon.** Build a layered version of the current waveform icon in Apple's Icon Composer (`.icon`), with separate background, glow and bars layers, plus light, dark and tinted appearances. The current flat 1024 px icon stays until then. Harvey approved the current icon on 2026-12-05.
 
