@@ -4,6 +4,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Fixed (build 10)
+- Crash when another app (for example a voice assistant or dictation) took the mic while listening. Auto-resume restarted the mic while the old audio tap was still installed. The tap is now released when the interruption begins and cleared before every start.
+
 ### Added (build 9)
 - **Auto-resume:** when a call, Siri or another app (e.g. a voice assistant) takes the mic, OpenMic checks every 5 s and resumes on its own as soon as the mic is free. It asks for a tap only after 30 minutes.
 - **Gap markers:** "Paused 2:14–2:31 PM (call)" on Today and inside a conversation's transcript, for any pause you didn't ask for (call, another app, audio device change, iOS closing the app).

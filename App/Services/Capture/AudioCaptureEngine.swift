@@ -78,6 +78,10 @@ final class AudioCaptureEngine: AudioCapturing {
         guard inputFormat.sampleRate > 0 else { throw OpenMicError.microphoneUnavailable }
         try processor.configure(inputFormat: inputFormat)
 
+        // A second tap on the same bus is a fatal AVAudioEngine assertion. After an
+        // interruption the old tap can still be installed, so always clear it first.
+        if engine.isRunning { engine.stop() }
+        input.removeTap(onBus: 0)
         input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat, block: Self.tapBlock(for: processor))
         engine.prepare()
         do {
@@ -142,6 +146,10 @@ final class AudioCaptureEngine: AudioCapturing {
                 guard let self, let typeRaw, let type = AVAudioSession.InterruptionType(rawValue: typeRaw) else { return }
                 switch type {
                 case .began:
+                    // iOS has stopped the engine; release the tap too so the
+                    // automatic restart can install a fresh one.
+                    self.engine.inputNode.removeTap(onBus: 0)
+                    self.engine.stop()
                     self.processor.flush()
                     self.isRunning = false
                     self.onEvent?(.interruptionBegan)
@@ -171,6 +179,7 @@ final class AudioCaptureEngine: AudioCapturing {
                                             object: session, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                self.engine.inputNode.removeTap(onBus: 0)
                 self.isRunning = false
                 self.processor.flush()
                 self.onEvent?(.mediaServicesReset)
