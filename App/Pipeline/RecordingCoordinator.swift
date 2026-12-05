@@ -112,6 +112,14 @@ final class RecordingCoordinator {
     func syncAllReminders() { processor.syncAllReminders() }
     var talkTimeLedger: TalkTimeLedger { services.settings.talkTimeLedger }
 
+    /// Learned words plus people's names, to help dictation hear them.
+    var vocabularyHints: [String] {
+        let names = ((try? processor.context.fetch(FetchDescriptor<Conversation>())) ?? [])
+            .flatMap { $0.speakerNames.values }
+            .filter { $0 != "Me" }
+        return Array(Set(services.settings.personalVocabulary.terms + names)).sorted().prefix(100).map { $0 }
+    }
+
     /// Groups located conversations into Places and syncs their names.
     func refreshPlaces() {
         let located = (try? processor.context.fetch(FetchDescriptor<Conversation>(

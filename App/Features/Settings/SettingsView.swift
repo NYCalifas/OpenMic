@@ -11,6 +11,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.intelligenceProvider) private var provider: IntelligenceProvider = .onDevice
     @AppStorage(SettingsKey.locationTagging) private var locationOn = false
     @AppStorage(SettingsKey.remindersSync) private var remindersOn = false
+    @AppStorage(SettingsKey.speakToAsk) private var speakToAsk = false
     @State private var confirmDeleteAll = false
     @State private var remindersDenied = false
     @Environment(\.dismiss) private var dismiss
@@ -64,6 +65,17 @@ struct SettingsView: View {
                     Text("Location")
                 } footer: {
                     Text("Uses low-power place detection, not continuous GPS. Choose \"Always\" so places are noted while your iPhone is locked. Locations never leave this iPhone.")
+                }
+
+                Section {
+                    Toggle("Speak to ask by default", isOn: $speakToAsk)
+                } header: {
+                    Text("Ask")
+                } footer: {
+                    Text("""
+                        Tap the Ask field and just talk. Your question is sent when you pause. Speech is recognized on this \
+                        iPhone, and background listening pauses while you ask so your question isn't saved as a conversation.
+                        """)
                 }
 
                 Section {

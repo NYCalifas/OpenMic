@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import OpenMicCore
 
@@ -54,5 +55,37 @@ struct EnergyVADTests {
         var vad = EnergyVAD()
         let event = [Float]().withUnsafeBufferPointer { vad.process($0, sampleRate: 16_000) }
         #expect(event == .silence)
+    }
+}
+
+@Suite("Dictation endpointing")
+struct DictationEndpointerTests {
+    let t0 = Date(timeIntervalSince1970: 1_000)
+
+    @Test func submitsAfterPause() {
+        var endpointer = DictationEndpointer(startedAt: t0)
+        endpointer.update(text: "When is", at: t0.addingTimeInterval(1))
+        endpointer.update(text: "When is my dentist appointment", at: t0.addingTimeInterval(2))
+        #expect(endpointer.decision(at: t0.addingTimeInterval(3)) == nil)
+        #expect(endpointer.decision(at: t0.addingTimeInterval(3.6)) == .submit)
+    }
+
+    @Test func sameTextDoesNotResetTheTimer() {
+        var endpointer = DictationEndpointer(startedAt: t0)
+        endpointer.update(text: "Hello there", at: t0.addingTimeInterval(1))
+        endpointer.update(text: "Hello there ", at: t0.addingTimeInterval(2))
+        #expect(endpointer.decision(at: t0.addingTimeInterval(2.6)) == .submit)
+    }
+
+    @Test func givesUpWhenNothingIsSaid() {
+        let endpointer = DictationEndpointer(startedAt: t0)
+        #expect(endpointer.decision(at: t0.addingTimeInterval(5)) == nil)
+        #expect(endpointer.decision(at: t0.addingTimeInterval(8)) == .noSpeech)
+    }
+
+    @Test func capsLongDictation() {
+        var endpointer = DictationEndpointer(startedAt: t0, silence: 100)
+        endpointer.update(text: "a", at: t0.addingTimeInterval(1))
+        #expect(endpointer.decision(at: t0.addingTimeInterval(61)) == .submit)
     }
 }

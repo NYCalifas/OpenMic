@@ -1,3 +1,4 @@
+import OpenMicCore
 import SwiftData
 import SwiftUI
 
@@ -11,6 +12,11 @@ struct AskView: View {
     @State private var draft = ""
     @State private var exchanges: [Exchange] = []
     @FocusState private var composerFocused: Bool
+    @AppStorage(SettingsKey.speakToAsk) private var speakToAsk = false
+    @State private var dictation = DictationService()
+    /// The user switched to the keyboard for this question (speak-to-ask mode).
+    @State private var typingInstead = false
+    @State private var dictationError: String?
 
     struct Exchange: Identifiable {
         let id = UUID()
@@ -79,24 +85,65 @@ struct AskView: View {
     private var composer: some View {
         GlassEffectContainer {
             HStack(alignment: .bottom, spacing: 10) {
-                TextField("Ask about your conversations", text: $draft, axis: .vertical)
-                    .lineLimit(1...5)
-                    .focused($composerFocused)
-                    .submitLabel(.send)
-                    .onSubmit { send() }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                if dictation.isActive {
+                    DictationBar(dictation: dictation) {
+                        Task { await dictation.finish(submit: false) }
+                    } onKeyboard: {
+                        switchToKeyboard()
+                    }
+                } else if speakToAsk && !typingInstead {
+                    // Speak-to-ask: the field is a big tap target that starts listening.
+                    Button { startDictation() } label: {
+                        HStack {
+                            Image(systemName: "mic.fill").foregroundStyle(.tint)
+                            Text(dictationError ?? "Ask about your conversations")
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                     .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
-
-                Button(action: send) {
-                    Image(systemName: "arrow.up")
-                        .font(.body.weight(.semibold))
+                    .accessibilityHint("Starts listening. Your question is sent when you stop talking.")
+                    Button("Type Instead", systemImage: "keyboard") { switchToKeyboard() }
+                        .labelStyle(.iconOnly)
                         .frame(width: 44, height: 44)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                } else {
+                    TextField("Ask about your conversations", text: $draft, axis: .vertical)
+                        .lineLimit(1...5)
+                        .focused($composerFocused)
+                        .submitLabel(.send)
+                        .onSubmit { send() }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .padding(.trailing, 28)
+                        .overlay(alignment: .trailing) {
+                            if draft.isEmpty {
+                                Button("Dictate", systemImage: "mic") { startDictation() }
+                                    .labelStyle(.iconOnly)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.trailing, 12)
+                            }
+                        }
+                        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
                 }
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.circle)
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isBusy)
-                .accessibilityLabel("Ask")
+
+                if !dictation.isActive && !(speakToAsk && !typingInstead) {
+                    Button(action: send) {
+                        Image(systemName: "arrow.up")
+                            .font(.body.weight(.semibold))
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.circle)
+                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isBusy)
+                    .accessibilityLabel("Ask")
+                }
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
@@ -106,10 +153,39 @@ struct AskView: View {
 
     private func send() { ask(draft) }
 
+    // MARK: Dictation
+
+    private func startDictation() {
+        guard !isBusy else { return }
+        composerFocused = false
+        dictationError = nil
+        coordinator.listening.suspendForDictation()       // the question isn't a conversation
+        Task {
+            do {
+                try await dictation.start(vocabulary: coordinator.vocabularyHints) { question in
+                    coordinator.listening.resumeAfterDictation()
+                    if let question { ask(question) }
+                }
+            } catch {
+                coordinator.listening.resumeAfterDictation()
+                dictationError = "Couldn't start listening. Tap to try again, or type."
+            }
+        }
+    }
+
+    private func switchToKeyboard() {
+        let heard = dictation.text
+        if dictation.isActive { Task { await dictation.finish(submit: false) } }
+        if !heard.isEmpty { draft = heard }
+        typingInstead = true
+        composerFocused = true
+    }
+
     private func ask(_ question: String) {
         let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isBusy else { return }
         draft = ""
+        typingInstead = false
         let exchange = Exchange(question: trimmed)
         exchanges.append(exchange)
         Task {
@@ -230,5 +306,46 @@ private struct ConversationLookupView: View {
         } else {
             ContentUnavailableView("Conversation deleted", systemImage: "trash")
         }
+    }
+}
+
+/// Live dictation: pulsing mic, words as they're heard, cancel and keyboard.
+private struct DictationBar: View {
+    let dictation: DictationService
+    let onCancel: () -> Void
+    let onKeyboard: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Button("Cancel", systemImage: "xmark", action: onCancel)
+                .labelStyle(.iconOnly)
+                .frame(width: 44, height: 44)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+            HStack(spacing: 10) {
+                Image(systemName: "waveform")
+                    .foregroundStyle(.red)
+                    .symbolEffect(.variableColor.iterative, isActive: dictation.state == .listening)
+                    .scaleEffect(1 + CGFloat(dictation.level) * 0.3)
+                    .animation(.smooth(duration: 0.1), value: dictation.level)
+                Text(dictation.text.isEmpty ? "Listening…" : dictation.text)
+                    .foregroundStyle(dictation.text.isEmpty ? .secondary : .primary)
+                    .lineLimit(1...4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentTransition(.interpolate)
+                    .animation(.snappy, value: dictation.text)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .glassEffect(.regular.tint(.red.opacity(0.12)), in: .rect(cornerRadius: 22))
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(dictation.text.isEmpty ? "Listening" : "Heard: \(dictation.text)")
+            Button("Type Instead", systemImage: "keyboard", action: onKeyboard)
+                .labelStyle(.iconOnly)
+                .frame(width: 44, height: 44)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+        }
+        .sensoryFeedback(.start, trigger: dictation.state == .listening)
     }
 }

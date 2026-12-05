@@ -13,6 +13,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Reminders-style completion: the circle checks with a light haptic, the row slides into Done after about a second, with an Undo toast.
 - **Apple Reminders sync** (opt-in): your own to-dos go to an "OpenMic" list; completion syncs both ways.
 - Today's tiles are tappable: **Conversations today** opens Library filtered to today, **My open to-dos** opens To-dos › Mine, and **Talk time today** opens Insights. Insights shows today and all-time talk time, a 7- or 30-day chart, and time by person or place.
+- **Speak to ask** (Settings › Ask, off by default): tapping the Ask field starts on-device dictation with live text. The question sends itself about 1.5 s after you stop talking. Cancel or switch to the keyboard at any time. Background listening pauses while you ask. In typing mode, a mic button dictates once.
 - **Places redesign:** each pin is one Place, grouping conversations within about 100 m. Pins show a count badge and grow with activity.
   - Names are picked automatically: Home or Work from when you talk there, Gym from the place name, otherwise the point of interest or address. Renaming a place applies to every conversation there.
   - Zoomed out, nearby places cluster ("3 places · 87"). You can filter by time (Today, Week, Month, All) and by person, and switch between Map and List. List ranks places.

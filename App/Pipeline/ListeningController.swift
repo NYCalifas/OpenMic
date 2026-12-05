@@ -90,9 +90,41 @@ final class ListeningController {
 
     func dismissError() { lastError = nil }
 
+    // MARK: Ask dictation
+
+    /// True while the mic is lent to Ask dictation, so the user's question
+    /// isn't saved as a conversation.
+    private(set) var isSuspendedForDictation = false
+
+    /// Pauses capture without changing the user's listening intent.
+    func suspendForDictation() {
+        guard capture.isRunning else { return }
+        isSuspendedForDictation = true
+        isCapturingSpeech = false
+        capture.stop()
+    }
+
+    func resumeAfterDictation() {
+        guard isSuspendedForDictation else { return }
+        isSuspendedForDictation = false
+        do {
+            try capture.start()
+        } catch {
+            send(.engineFailed(isPermissionError: false))   // supervisor retries with backoff
+        }
+    }
+
     // MARK: Event loop
 
     private func handle(_ event: CaptureEvent) {
+        // Ask dictation owns the mic: its session changes must not restart capture.
+        // (A segment flushed just before the pause still counts.)
+        if isSuspendedForDictation {
+            switch event {
+            case .segment, .interruptionBegan: break
+            default: return
+            }
+        }
         switch event {
         case .level(let value): level = value
         case .speechStarted: isCapturingSpeech = true
