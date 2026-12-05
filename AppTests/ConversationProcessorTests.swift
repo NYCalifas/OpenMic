@@ -134,6 +134,47 @@ struct ConversationProcessorTests {
         #expect(voices.profile?.samples == 1)
     }
 
+    @Test func recognizesRememberedPeopleOnlyWhenOn() async throws {
+        let voices = FakeVoiceStore()
+        voices.people = [KnownVoice(name: "Maya", profile: VoiceProfile(voice: [1, 0, 0]), consentedAt: t0)]
+        diarizer.voices = ["A": [1, 0.05, 0], "B": [0, 1, 0]]
+        let off = try await twoSpeakerConversation(makeProcessor(voices: voices))
+        #expect(off.speakerNames.isEmpty)                         // "Recognize people I name" is off by default
+
+        container.mainContext.delete(off)
+        try container.mainContext.save()
+        let on = try await twoSpeakerConversation(makeProcessor(settings: isolatedSettings([SettingsKey.recognizeOthers: true]),
+                                                                voices: voices))
+        #expect(on.speakerName(for: "1") == "Maya")
+        #expect(on.speakerNames["2"] == nil)
+    }
+
+    @Test func unsureMatchIsOnlySuggested() async throws {
+        let voices = FakeVoiceStore()
+        voices.people = [KnownVoice(name: "Maya", profile: VoiceProfile(voice: [1, 0, 0]), consentedAt: t0)]
+        diarizer.voices = ["A": [1, 1, 0], "B": [0, 0, 1]]           // cosine 0.71 with Maya
+        let conversation = try await twoSpeakerConversation(
+            makeProcessor(settings: isolatedSettings([SettingsKey.recognizeOthers: true]), voices: voices))
+        #expect(conversation.speakerNames.isEmpty)
+        #expect(conversation.speakerSuggestions["1"] == "Maya")
+        #expect(conversation.displayName(for: "1") == "Maya?")
+        #expect(summarizer.receivedTranscripts.first?.contains("Maya") == false)   // not used until confirmed
+    }
+
+    @Test func rememberingNeedsAudio() async throws {
+        let voices = FakeVoiceStore()
+        let processor = makeProcessor(settings: isolatedSettings([SettingsKey.keepAudio: true]), voices: voices)
+        let conversation = try await twoSpeakerConversation(processor)
+        diarizer.voices = ["A": [1, 0], "B": [0.2, 1]]
+        #expect(await processor.rememberVoice(of: "Maya", from: conversation, speakerKey: "1") == .remembered)
+        #expect(await processor.rememberVoice(of: "maya", from: conversation, speakerKey: "1") == .updated)
+        #expect(voices.people.map(\.name) == ["Maya"])
+        #expect(voices.people.first?.profile.samples == 2)
+        conversation.audioClips = []
+        #expect(await processor.rememberVoice(of: "Sam", from: conversation, speakerKey: "2") == .noAudio)
+        #expect(voices.people.count == 1)
+    }
+
     @Test func keepAudioSetting() async throws {
         transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 5, text: "one two three four five six seven eight nine")]
         let processor = makeProcessor(settings: isolatedSettings([SettingsKey.keepAudio: true]))

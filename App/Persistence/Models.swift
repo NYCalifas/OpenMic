@@ -37,6 +37,9 @@ final class Conversation {
 
     /// Diarizer key ("1", "2", …) → display name ("Me", "Maya"). Set by the user per conversation.
     var speakerNames: [String: String] = [:]
+    /// Names OpenMic is fairly but not fully sure of ("Maya?"), shown for the user to confirm.
+    /// Never used in summaries until confirmed.
+    var speakerSuggestions: [String: String] = [:]
     /// Audio clips that make up this conversation, kept until diarization finishes.
     var audioClips: [AudioClipRef] = []
 
@@ -90,6 +93,11 @@ final class Conversation {
 
     func speakerName(for key: String) -> String {
         speakerNames[key] ?? "Speaker \(key)"
+    }
+
+    /// For the screen only: an unconfirmed suggestion shows as "Maya?".
+    func displayName(for key: String) -> String {
+        speakerNames[key] ?? speakerSuggestions[key].map { "\($0)?" } ?? "Speaker \(key)"
     }
 
     /// To-dos the user hasn't deleted.

@@ -21,6 +21,8 @@ public enum SettingsKey {
     /// Last time capture was confirmed alive (gap marker after iOS closes the app).
     public static let listeningHeartbeat = "listeningHeartbeat"
     public static let micChoice = "micChoice"
+    /// Recognize people the user chose to remember (with their consent). Off by default.
+    public static let recognizeOthers = "recognizeOthers"
 }
 
 public enum ProcessingMode: String, CaseIterable, Identifiable, Sendable {

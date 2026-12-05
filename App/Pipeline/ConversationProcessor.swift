@@ -450,7 +450,7 @@ final class ConversationProcessor {
             let windows = SpeakerWindows.plan(clips.map { (id: $0, duration: $0.endedAt.timeIntervalSince($0.startedAt)) },
                                               maxDuration: Self.diarizationWindow)
             var stitcher = SpeakerWindows.Stitcher()
-            defer { recognizeOwner(in: conversation, voices: stitcher.speakerVoices) }
+            defer { recognizeSpeakers(in: conversation, voices: stitcher.speakerVoices) }
             for window in windows {
                 let (samples, offsets) = try deps.audioStore.loadSamples(of: window)
                 guard !samples.isEmpty else { continue }
@@ -472,50 +472,88 @@ final class ConversationProcessor {
         }
     }
 
-    // MARK: Owner voice ("Me")
+    // MARK: Voices ("Me" and people you chose to remember)
 
-    /// Labels the speaker whose voice matches the enrolled profile as "Me". A very
-    /// close match also refines the profile, so it keeps up with colds, rooms and mics.
-    /// Other speakers' voices are only compared in memory and never stored.
-    private func recognizeOwner(in conversation: Conversation, voices: [String: [Float]]) {
-        guard let store = deps.voiceProfiles, var profile = store.load(), profile.isUsable,
-              !conversation.speakerNames.values.contains(where: { $0.caseInsensitiveCompare("Me") == .orderedSame }),
-              let match = profile.matchOwner(in: voices), conversation.speakerNames[match.key] == nil,
-              conversation.segments.contains(where: { $0.speakerKey == match.key }) else { return }
-        conversation.speakerNames[match.key] = "Me"
-        log.info("Recognized your voice (score \(match.score, format: .fixed(precision: 2)))")
-        if match.score >= VoiceProfile.learnThreshold, let voice = voices[match.key] {
-            profile.add(voice, at: deps.now())
-            try? store.save(profile)
+    /// Names speakers whose voice matches you ("Me") or someone you remembered with
+    /// their consent. Fairly-sure matches become suggestions ("Maya?") for you to confirm.
+    /// Very close matches refine that profile. Other voices are compared in memory only.
+    private func recognizeSpeakers(in conversation: Conversation, voices: [String: [Float]]) {
+        guard let store = deps.voiceProfiles, !voices.isEmpty else { return }
+        let owner = store.load().flatMap { $0.isUsable ? $0 : nil }
+        var people = deps.settings.recognizeOthers ? store.loadPeople() : []
+        guard owner != nil || !people.isEmpty else { return }
+        let present = Set(conversation.segments.compactMap(\.speakerKey))
+        let matches = VoiceMatcher.assign(speakers: voices.filter { present.contains($0.key) }, owner: owner,
+                                          people: people, taken: conversation.speakerNames)
+        var ownerProfile = owner
+        var peopleChanged = false
+        for (key, match) in matches {
+            if match.isSuggestion {
+                conversation.speakerSuggestions[key] = match.name
+                continue
+            }
+            conversation.speakerNames[key] = match.name
+            log.info("Recognized a voice (score \(match.score, format: .fixed(precision: 2)))")
+            guard match.score >= VoiceProfile.learnThreshold, let voice = voices[key] else { continue }
+            if let id = match.personID, let index = people.firstIndex(where: { $0.id == id }) {
+                people[index].profile.add(voice, at: deps.now())
+                peopleChanged = true
+            } else if match.personID == nil {
+                ownerProfile?.add(voice, at: deps.now())
+            }
         }
+        if let ownerProfile, ownerProfile != owner { try? store.save(ownerProfile) }
+        if peopleChanged { try? store.savePeople(people) }
     }
 
     /// Sets up the profile from a ~30 s reading. Uses the longest talker in the
     /// recording, so a short background voice doesn't become "you".
     func enrollOwnerVoice(samples: [Float]) async throws -> VoiceProfile {
         guard let store = deps.voiceProfiles else { throw OpenMicError.diarizationUnavailable }
-        let result = try await deps.diarizer.diarizeWithVoices(samples: samples)
-        let talk = Dictionary(result.turns.map { ($0.speakerKey, $0.end - $0.start) }, uniquingKeysWith: +)
-        guard let main = talk.max(by: { $0.value < $1.value })?.key,
-              let voice = result.voices[main], !voice.isEmpty else { throw OpenMicError.voiceNotHeard }
+        guard let voice = try await dominantVoice(in: samples) else { throw OpenMicError.voiceNotHeard }
         let profile = VoiceProfile(voice: voice, at: deps.now())
         try store.save(profile)
         return profile
     }
 
-    /// Learns from the user marking a speaker as "Me". Needs that conversation's
-    /// audio, which is only kept when "Keep audio recordings" is on (or before it's
-    /// processed). Returns whether the profile was updated.
+    /// Learns from the user marking a speaker as "Me". Returns whether the profile was updated.
     @discardableResult
     func learnOwnerVoice(from conversation: Conversation, speakerKey key: String) async -> Bool {
-        guard let store = deps.voiceProfiles else { return false }
-        let mine = conversation.segments.filter { $0.speakerKey == key }
+        guard let store = deps.voiceProfiles, let voice = await voice(of: key, in: conversation) else { return false }
+        var profile = store.load() ?? VoiceProfile(voice: [])
+        profile.add(voice, at: deps.now())
+        do { try store.save(profile) } catch { return false }
+        return true
+    }
+
+    enum RememberResult: Equatable { case remembered, updated, noAudio }
+
+    /// Remembers (or refines) a person's voice. Call only after the user confirmed
+    /// that person agreed to be recognized. Without audio, nothing is stored.
+    func rememberVoice(of name: String, from conversation: Conversation, speakerKey key: String) async -> RememberResult {
+        guard let store = deps.voiceProfiles, let voice = await voice(of: key, in: conversation) else { return .noAudio }
+        var people = store.loadPeople()
+        let result: RememberResult
+        if let index = people.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            people[index].profile.add(voice, at: deps.now())
+            result = .updated
+        } else {
+            people.append(KnownVoice(name: name, profile: VoiceProfile(voice: voice, at: deps.now()), consentedAt: deps.now()))
+            result = .remembered
+        }
+        do { try store.savePeople(people) } catch { return .noAudio }
+        return result
+    }
+
+    /// One speaker's average voice, from this conversation's audio (only while it still
+    /// exists). Uses that speaker's lines only, capped at 2 minutes.
+    private func voice(of key: String, in conversation: Conversation) async -> [Float]? {
+        let lines = conversation.segments.filter { $0.speakerKey == key }
         let clips = conversation.audioClips.filter { clip in
-            mine.contains { $0.startedAt >= clip.startedAt.addingTimeInterval(-0.5) && $0.startedAt <= clip.endedAt }
+            lines.contains { $0.startedAt >= clip.startedAt.addingTimeInterval(-0.5) && $0.startedAt <= clip.endedAt }
         }.sorted { $0.startedAt < $1.startedAt }
-        guard !clips.isEmpty else { return false }
+        guard !clips.isEmpty else { return nil }
         do {
-            // Only this speaker's lines, capped at 2 minutes: plenty for a voice sample.
             var window: [AudioClipRef] = []
             var length: TimeInterval = 0
             for clip in clips where length < 120 {
@@ -524,28 +562,30 @@ final class ConversationProcessor {
             }
             let (all, offsets) = try deps.audioStore.loadSamples(of: window)
             var samples: [Float] = []
-            for segment in mine {
+            for line in lines {
                 guard let clip = window.first(where: {
-                    segment.startedAt >= $0.startedAt.addingTimeInterval(-0.5) && segment.startedAt <= $0.endedAt
+                    line.startedAt >= $0.startedAt.addingTimeInterval(-0.5) && line.startedAt <= $0.endedAt
                 }), let offset = offsets[clip.fileName] else { continue }
                 let rate = AudioFormat.sampleRate
-                let from = max(0, Int((offset + segment.startedAt.timeIntervalSince(clip.startedAt)) * rate))
-                let to = min(all.count, Int((offset + segment.endedAt.timeIntervalSince(clip.startedAt)) * rate))
+                let from = max(0, Int((offset + line.startedAt.timeIntervalSince(clip.startedAt)) * rate))
+                let to = min(all.count, Int((offset + line.endedAt.timeIntervalSince(clip.startedAt)) * rate))
                 if from < to { samples.append(contentsOf: all[from..<to]) }
             }
-            guard samples.count >= Int(AudioFormat.sampleRate * 3) else { return false }   // too little to learn from
-            let result = try await deps.diarizer.diarizeWithVoices(samples: samples)
-            let talk = Dictionary(result.turns.map { ($0.speakerKey, $0.end - $0.start) }, uniquingKeysWith: +)
-            guard let main = talk.max(by: { $0.value < $1.value })?.key,
-                  let voice = result.voices[main], !voice.isEmpty else { return false }
-            var profile = store.load() ?? VoiceProfile(voice: [])
-            profile.add(voice, at: deps.now())
-            try store.save(profile)
-            return true
+            guard samples.count >= Int(AudioFormat.sampleRate * 3) else { return nil }   // too little to learn from
+            return try await dominantVoice(in: samples)
         } catch {
-            log.error("Couldn't learn your voice: \(error.localizedDescription)")
-            return false
+            log.error("Couldn't read a voice: \(error.localizedDescription)")
+            return nil
         }
+    }
+
+    private func dominantVoice(in samples: [Float]) async throws -> [Float]? {
+        let result = try await deps.diarizer.diarizeWithVoices(samples: samples)
+        let talk = Dictionary(result.turns.map { ($0.speakerKey, $0.end - $0.start) }, uniquingKeysWith: +)
+        guard let main = talk.max(by: { $0.value < $1.value })?.key, let voice = result.voices[main], !voice.isEmpty else {
+            return nil
+        }
+        return voice
     }
 
     // MARK: Index
@@ -650,6 +690,7 @@ final class ConversationProcessor {
         save()
         deps.audioStore.deleteAll()
         deps.voiceProfiles?.delete()
+        deps.voiceProfiles?.deletePeople()
         refreshPendingCount()
     }
 

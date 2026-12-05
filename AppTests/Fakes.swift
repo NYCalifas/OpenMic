@@ -93,6 +93,10 @@ final class FakeVoiceStore: VoiceProfileStoring, @unchecked Sendable {
     func load() -> VoiceProfile? { profile }
     func save(_ profile: VoiceProfile) throws { self.profile = profile }
     func delete() { profile = nil }
+    var people: [KnownVoice] = []
+    func loadPeople() -> [KnownVoice] { people }
+    func savePeople(_ people: [KnownVoice]) throws { self.people = people }
+    func deletePeople() { people = [] }
 }
 
 /// Bag-of-words embedding over a tiny vocabulary: deterministic and good enough

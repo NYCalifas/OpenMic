@@ -221,3 +221,118 @@ struct TaskEditSheet: View {
 
     private var allOwners: [String] { owners.contains(task.owner) ? owners : owners + [task.owner] }
 }
+
+// MARK: - Speaker name
+
+/// "Who is this?": name a speaker, confirm a "Maya?" suggestion, or remember a voice.
+/// Remembering someone needs the user to confirm that person agreed (biometric consent).
+struct SpeakerNameSheet: View {
+    let initialName: String
+    /// What OpenMic thinks ("Maya"), when it's fairly but not fully sure.
+    let suggestion: String?
+    /// "Recognize people I name" is on in Settings.
+    let canRemember: Bool
+    /// Voices can only be learned while the conversation's audio exists ("Keep audio recordings").
+    let hasAudio: Bool
+    /// Names already remembered (consent on file).
+    let remembered: [String]
+    let onSave: (_ name: String, _ remember: Bool) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var remember = false
+    @State private var confirmed = false
+    @FocusState private var nameFocused: Bool
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var isMe: Bool { trimmed.caseInsensitiveCompare("Me") == .orderedSame }
+    private var isRemembered: Bool { remembered.contains { $0.caseInsensitiveCompare(trimmed) == .orderedSame } }
+    private var canSave: Bool { !remember || confirmed }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let suggestion {
+                    Section {
+                        Button {
+                            finish(suggestion, remember: false)
+                        } label: {
+                            Label("Yes, it's \(suggestion)", systemImage: "checkmark.circle")
+                        }
+                    } footer: {
+                        Text("OpenMic thinks this sounds like \(suggestion), but isn't sure.")
+                    }
+                }
+                Section {
+                    TextField("Name", text: $name)
+                        .focused($nameFocused)
+                        .textContentType(.name)
+                        .submitLabel(.done)
+                        .onSubmit { if canSave { finish(name, remember: remember) } }
+                    Button("This is me", systemImage: "person.crop.circle") { finish("Me", remember: false) }
+                } footer: {
+                    Text("Names stay in this conversation unless you remember the voice.")
+                }
+                if canRemember, !trimmed.isEmpty, !isMe {
+                    Section {
+                        if !hasAudio, !isRemembered {
+                            Label("Remember \(trimmed)'s voice", systemImage: "waveform.slash")
+                                .foregroundStyle(.secondary)
+                        } else if isRemembered {
+                            Label("OpenMic already recognizes \(trimmed)", systemImage: "waveform.badge.checkmark")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Toggle("Remember \(trimmed)'s voice", isOn: $remember.animation())
+                            if remember {
+                                Button {
+                                    confirmed.toggle()
+                                } label: {
+                                    Label {
+                                        Text("I confirm \(trimmed) agreed to be recognized")
+                                            .foregroundStyle(.primary)
+                                    } icon: {
+                                        Image(systemName: confirmed ? "checkmark.square.fill" : "square")
+                                            .foregroundStyle(confirmed ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                                    }
+                                }
+                                .accessibilityAddTraits(confirmed ? .isSelected : [])
+                                .sensoryFeedback(.selection, trigger: confirmed)
+                            }
+                        }
+                    } footer: {
+                        if !hasAudio, !isRemembered {
+                            Text("This conversation's audio was deleted after transcription. Turn on Keep audio recordings in Settings to remember voices.")
+                        } else if remember, !isRemembered {
+                            Text("""
+                                Their voice profile stays on this iPhone and labels them in future conversations. \
+                                Remove it anytime in Settings › Remembered Voices.
+                                """)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Who Is This?")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", systemImage: "checkmark") { finish(name, remember: remember) }
+                        .disabled(!canSave)
+                }
+            }
+            .onAppear {
+                name = initialName
+                if suggestion == nil { nameFocused = true }
+            }
+            .onChange(of: trimmed) { remember = false; confirmed = false }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func finish(_ value: String, remember: Bool) {
+        onSave(value, remember && confirmed)
+        dismiss()
+    }
+}

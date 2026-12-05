@@ -94,3 +94,40 @@ struct VoiceProfileTests {
         #expect(stitcher.speakerVoices["1"]?[0] == 1.5)
     }
 }
+
+@Suite("Voice matcher")
+struct VoiceMatcherTests {
+    let me = VoiceProfile(voice: [1, 0, 0])
+    let maya = KnownVoice(name: "Maya", profile: VoiceProfile(voice: [0, 1, 0]), consentedAt: .now)
+    let sam = KnownVoice(name: "Sam", profile: VoiceProfile(voice: [0, 0, 1]), consentedAt: .now)
+
+    @Test func labelsYouAndRememberedPeople() {
+        let result = VoiceMatcher.assign(speakers: ["1": [0.98, 0.1, 0], "2": [0.05, 1, 0.05], "3": [0.5, 0.5, 0.5]],
+                                         owner: me, people: [maya, sam])
+        #expect(result["1"]?.name == "Me")
+        #expect(result["2"]?.name == "Maya")
+        #expect(result["2"]?.isSuggestion == false)
+        #expect(result["3"] == nil)                       // nobody close enough
+    }
+
+    @Test func mediumConfidenceIsOnlyASuggestion() {
+        let result = VoiceMatcher.assign(speakers: ["1": [0, 1, 0.75]], owner: nil, people: [maya])   // cosine 0.8 → label
+        #expect(result["1"]?.isSuggestion == false)
+        let unsure = VoiceMatcher.assign(speakers: ["1": [0, 1, 1]], owner: nil, people: [maya])       // 0.707 → "Maya?"
+        #expect(unsure["1"]?.name == "Maya")
+        #expect(unsure["1"]?.isSuggestion == true)
+    }
+
+    @Test func eachPersonClaimsOneSpeaker() {
+        let result = VoiceMatcher.assign(speakers: ["1": [0, 1, 0.1], "2": [0, 1, 0.3]], owner: nil, people: [maya])
+        #expect(result["1"]?.name == "Maya")
+        #expect(result["2"] == nil)
+    }
+
+    @Test func userNamesWin() {
+        let result = VoiceMatcher.assign(speakers: ["1": [0, 1, 0], "2": [1, 0, 0]], owner: me, people: [maya],
+                                         taken: ["1": "Maya"])
+        #expect(result["1"] == nil)
+        #expect(result["2"]?.name == "Me")
+    }
+}

@@ -12,6 +12,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.locationTagging) private var locationOn = false
     @AppStorage(SettingsKey.remindersSync) private var remindersOn = false
     @AppStorage(SettingsKey.speakToAsk) private var speakToAsk = false
+    @AppStorage(SettingsKey.recognizeOthers) private var recognizeOthers = false
     @State private var confirmDeleteAll = false
     @State private var remindersDenied = false
     @State private var settingUpVoice = false
@@ -74,8 +75,26 @@ struct SettingsView: View {
                 } footer: {
                     Text("""
                         Read for 30 seconds so OpenMic can label you as "Me" in new conversations. It keeps learning when \
-                        you tap a speaker and choose "This is me". Your voice profile stays on this iPhone; other people's \
-                        voices are never stored.
+                        you tap a speaker and choose "This is me" (needs Keep audio recordings on). Your voice profile stays on this iPhone.
+                        """)
+                }
+
+                Section {
+                    Toggle("Recognize people I name", isOn: $recognizeOthers)
+                    if recognizeOthers || !coordinator.rememberedPeople.isEmpty {
+                        NavigationLink {
+                            RememberedVoicesView()
+                        } label: {
+                            LabeledContent("Remembered Voices", value: "\(coordinator.rememberedPeople.count)")
+                        }
+                    }
+                } header: {
+                    Text("Other People")
+                } footer: {
+                    Text("""
+                        When on, naming a speaker offers "Remember voice", only after you confirm that person agreed. \
+                        OpenMic then labels them, or suggests "Maya?" when it isn't sure. Voices stay on this iPhone. \
+                        Nobody else's voice is stored without that confirmation. Learning a voice needs Keep audio recordings on.
                         """)
                 }
 
@@ -183,7 +202,7 @@ struct SettingsView: View {
             .confirmationDialog("Delete all conversations?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
                 Button("Delete Everything", role: .destructive) { coordinator.deleteEverything() }
             } message: {
-                Text("This permanently removes every transcript, summary, audio file and your voice profile. This can't be undone.")
+                Text("This permanently removes every transcript, summary, audio file and remembered voice. This can't be undone.")
             }
             .confirmationDialog("Delete your voice profile?", isPresented: $confirmDeleteVoice, titleVisibility: .visible) {
                 Button("Delete My Voice", role: .destructive) { coordinator.deleteVoice() }
@@ -192,6 +211,43 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $settingUpVoice) { VoiceSetupView() }
             .onAppear { coordinator.refreshOwnerVoice() }
+        }
+    }
+}
+
+/// People whose voices the user chose to remember, with when they agreed.
+struct RememberedVoicesView: View {
+    @Environment(RecordingCoordinator.self) private var coordinator
+    @State private var forgetting: KnownVoice?
+
+    var body: some View {
+        List {
+            if coordinator.rememberedPeople.isEmpty {
+                ContentUnavailableView("No Remembered Voices", systemImage: "person.2.wave.2",
+                                       description: Text("Tap a speaker in a conversation, name them, and choose Remember voice."))
+            }
+            ForEach(coordinator.rememberedPeople) { person in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(person.name)
+                    Text("Agreed \(person.consentedAt.formatted(date: .abbreviated, time: .omitted)) · \(person.profile.samples) samples")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .swipeActions {
+                    Button("Forget", systemImage: "trash", role: .destructive) { forgetting = person }
+                }
+            }
+        }
+        .navigationTitle("Remembered Voices")
+        .confirmationDialog("Forget \(forgetting?.name ?? "")'s voice?",
+                            isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }),
+                            titleVisibility: .visible) {
+            Button("Forget Voice", role: .destructive) {
+                if let forgetting { coordinator.forgetPerson(forgetting.id) }
+                forgetting = nil
+            }
+        } message: {
+            Text("Their voice profile is deleted from this iPhone. Names already in conversations stay.")
         }
     }
 }

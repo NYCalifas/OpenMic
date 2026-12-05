@@ -17,7 +17,8 @@ struct ConversationDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var confirmDelete = false
     @State private var renamingKey: String?
-    @State private var nameDraft = ""
+    @State private var voiceNotice: String?
+    @AppStorage(SettingsKey.recognizeOthers) private var recognizeOthers = false
     @State private var isUpdating = false
 
     // Source links
@@ -108,13 +109,19 @@ struct ConversationDetailView: View {
                 coordinator.commitEdits(to: conversation)
             }
         }
-        .alert("Who is this?", isPresented: Binding(get: { renamingKey != nil }, set: { if !$0 { renamingKey = nil } })) {
-            TextField("Name", text: $nameDraft)
-            Button("This is me") { saveName("Me") }
-            Button("Save") { saveName(nameDraft) }
-            Button("Cancel", role: .cancel) { renamingKey = nil }
-        } message: {
-            Text("Name this speaker for this conversation.")
+        .sheet(isPresented: Binding(get: { renamingKey != nil }, set: { if !$0 { renamingKey = nil } })) {
+            if let key = renamingKey {
+                SpeakerNameSheet(initialName: conversation.speakerNames[key] ?? "",
+                                 suggestion: conversation.speakerNames[key] == nil ? conversation.speakerSuggestions[key] : nil,
+                                 canRemember: recognizeOthers,
+                                 hasAudio: !conversation.audioClips.isEmpty,
+                                 remembered: coordinator.rememberedPeople.map(\.name)) { name, remember in
+                    saveName(name, remember: remember)
+                }
+            }
+        }
+        .alert(voiceNotice ?? "", isPresented: Binding(get: { voiceNotice != nil }, set: { if !$0 { voiceNotice = nil } })) {
+            Button("OK", role: .cancel) { voiceNotice = nil }
         }
         .confirmationDialog("Delete this conversation?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
@@ -199,10 +206,9 @@ struct ConversationDetailView: View {
                     HStack(spacing: 8) {
                         ForEach(conversation.speakerKeys, id: \.self) { key in
                             Button {
-                                nameDraft = conversation.speakerNames[key] ?? ""
                                 renamingKey = key
                             } label: {
-                                Label(conversation.speakerName(for: key), systemImage: SpeakerStyle.symbol(for: conversation.speakerName(for: key)))
+                                Label(conversation.displayName(for: key), systemImage: SpeakerStyle.symbol(for: conversation.speakerName(for: key)))
                             }
                             .buttonStyle(.glass)
                             .tint(SpeakerStyle.color(for: key))
@@ -212,7 +218,7 @@ struct ConversationDetailView: View {
             } header: {
                 Text("People")
             } footer: {
-                Text("Tap a speaker to name them. Names stay in this conversation only; OpenMic doesn't store other people's voiceprints.")
+                Text("Tap a speaker to name them. OpenMic only remembers someone's voice when you confirm they agreed.")
             }
         }
     }
@@ -379,12 +385,29 @@ struct ConversationDetailView: View {
         return names
     }
 
-    private func saveName(_ name: String) {
+    /// - Parameter remember: the user checked "I confirm … agreed to be recognized".
+    private func saveName(_ name: String, remember: Bool = false) {
         guard let key = renamingKey else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let oldName = conversation.speakerName(for: key)
         conversation.speakerNames[key] = trimmed.isEmpty ? nil : trimmed
+        conversation.speakerSuggestions[key] = nil
         renamingKey = nil
+        let isMe = trimmed.caseInsensitiveCompare("Me") == .orderedSame
+        // Someone already remembered (consent on file) keeps improving when confirmed.
+        let alreadyRemembered = coordinator.rememberedPeople.contains { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }
+        if !trimmed.isEmpty, !isMe, remember || (recognizeOthers && alreadyRemembered) {
+            Task {
+                let result = await coordinator.rememberVoice(of: trimmed, from: conversation, speakerKey: key)
+                switch result {
+                case .remembered: voiceNotice = "OpenMic will recognize \(trimmed) from now on."
+                case .updated: break
+                case .noAudio where remember:
+                    voiceNotice = "This conversation's audio is already deleted, so \(trimmed)'s voice wasn't saved. Try again in a newer conversation."
+                case .noAudio: break
+                }
+            }
+        }
         // To-dos attributed to "Speaker 1" follow the new name (so naming yourself "Me" makes them yours).
         let newName = conversation.speakerName(for: key)
         if newName != oldName {
@@ -395,7 +418,7 @@ struct ConversationDetailView: View {
             }
             coordinator.commitEdits(to: conversation)
             // Marking yourself teaches OpenMic your voice (while this conversation's audio exists).
-            if newName.caseInsensitiveCompare("Me") == .orderedSame { coordinator.learnVoice(from: conversation, speakerKey: key) }
+            if isMe { coordinator.learnVoice(from: conversation, speakerKey: key) }
         }
         if !conversation.summary.isEmpty { conversation.needsSummaryUpdate = true }
     }
@@ -478,7 +501,7 @@ private struct TranscriptRow: View {
                 }
             } label: {
                 if let key = segment.speakerKey {
-                    Text(conversation.speakerName(for: key))
+                    Text(conversation.displayName(for: key))
                         .fontWeight(.semibold)
                         .foregroundStyle(SpeakerStyle.color(for: key))
                 } else {

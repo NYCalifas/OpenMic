@@ -8,7 +8,13 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - **Your voice ("Me"):** Settings › Your Voice records a 30-second reading. New conversations then label you as "Me" automatically, so your to-dos are attributed to you.
   - Tapping a speaker and choosing "This is me" teaches OpenMic more, while that conversation's audio still exists ("Keep audio recordings" on).
   - Very close automatic matches also refine your voice over time (colds, rooms, AirPods).
-  - The profile is stored only on this iPhone, excluded from backups, and removed by "Delete My Voice" or "Delete everything". Other people's voices are never stored.
+  - The profile is stored only on this iPhone, excluded from backups, and removed by "Delete My Voice" or "Delete everything".
+- **Recognize people you name (off by default):** Settings › Other People › "Recognize people I name".
+  - When you name a speaker, "Remember [name]'s voice" appears. It saves only after you check "I confirm [name] agreed to be recognized".
+  - Future conversations label remembered people automatically. When OpenMic is fairly but not fully sure, the speaker shows as "Maya?"; tap to confirm. Suggestions aren't used in summaries until confirmed.
+  - Settings › Remembered Voices lists each person with the date they agreed, and lets you forget them one by one.
+- Learning from a name ("This is me" or "Remember voice") needs **Keep audio recordings** on; audio is still deleted right after transcription by default (Harvey's choice, 2026-12-05).
+- Naming a speaker now opens a "Who Is This?" sheet instead of an alert.
 
 ### Changed (build 11)
 - Gap markers say why listening paused: "(Phone call)" for Phone, FaceTime and VoIP calls, "(AirPods disconnected)", "(Mic muted)" or "(Another app)".

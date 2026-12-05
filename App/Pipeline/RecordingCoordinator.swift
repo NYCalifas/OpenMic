@@ -30,6 +30,8 @@ final class RecordingCoordinator {
     private let voiceProfiles: VoiceProfileStoring = FileVoiceProfileStore()
     /// The enrolled "Me" voice, or nil before setup.
     private(set) var ownerVoice: VoiceProfile?
+    /// People the user chose to remember, with their consent.
+    private(set) var rememberedPeople: [KnownVoice] = []
     private let services: AppServices
     private var closeTimer: Timer?
 
@@ -56,6 +58,7 @@ final class RecordingCoordinator {
             reminders: services.reminders,
             voiceProfiles: voiceProfiles))
         self.ownerVoice = voiceProfiles.load()
+        self.rememberedPeople = voiceProfiles.loadPeople()
         self.batteryLogger = BatteryTestLogger(container: context.container)
 
         let location = services.locationService
@@ -214,6 +217,7 @@ final class RecordingCoordinator {
         listening.stop()
         processor.deleteEverything()
         ownerVoice = nil
+        rememberedPeople = []
     }
 
     // MARK: Your voice ("Me")
@@ -232,7 +236,25 @@ final class RecordingCoordinator {
         }
     }
 
-    func refreshOwnerVoice() { ownerVoice = voiceProfiles.load() }
+    func refreshOwnerVoice() {
+        ownerVoice = voiceProfiles.load()
+        rememberedPeople = voiceProfiles.loadPeople()
+    }
+
+    /// Remembers a person's voice. Only call after the user confirmed they agreed.
+    func rememberVoice(of name: String, from conversation: Conversation, speakerKey: String) async
+        -> ConversationProcessor.RememberResult {
+        let result = await processor.rememberVoice(of: name, from: conversation, speakerKey: speakerKey)
+        rememberedPeople = voiceProfiles.loadPeople()
+        return result
+    }
+
+    func forgetPerson(_ id: UUID) {
+        var people = voiceProfiles.loadPeople()
+        people.removeAll { $0.id == id }
+        try? voiceProfiles.savePeople(people)
+        rememberedPeople = people
+    }
 
     func deleteVoice() {
         voiceProfiles.delete()

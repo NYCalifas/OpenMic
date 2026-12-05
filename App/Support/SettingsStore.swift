@@ -52,6 +52,8 @@ struct SettingsStore: @unchecked Sendable {
         nonmutating set { defaults.set(newValue.rawValue, forKey: SettingsKey.micChoice) }
     }
 
+    var recognizeOthers: Bool { defaults.bool(forKey: SettingsKey.recognizeOthers) }
+
     var listeningHeartbeat: Date? {
         get { defaults.object(forKey: SettingsKey.listeningHeartbeat) as? Date }
         nonmutating set { defaults.set(newValue, forKey: SettingsKey.listeningHeartbeat) }
