@@ -2,11 +2,14 @@ import Foundation
 
 /// A transcript line as the core sees it (decoupled from SwiftData models).
 public struct TranscriptLine: Sendable, Equatable {
+    /// Segment id, when the line comes from a stored transcript (used for source links).
+    public var id: UUID?
     public var start: Date
     public var text: String
     public var speakerKey: String?
 
-    public init(start: Date, text: String, speakerKey: String? = nil) {
+    public init(id: UUID? = nil, start: Date, text: String, speakerKey: String? = nil) {
+        self.id = id
         self.start = start
         self.text = text
         self.speakerKey = speakerKey

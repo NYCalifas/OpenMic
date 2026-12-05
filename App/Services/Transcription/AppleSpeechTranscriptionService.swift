@@ -31,12 +31,18 @@ actor AppleSpeechTranscriptionService: TranscriptionProviding {
         }
     }
 
-    func transcribe(fileURL: URL) async throws -> [TranscribedLine] {
+    func transcribe(fileURL: URL, vocabulary: [String]) async throws -> [TranscribedLine] {
         if locale == nil { try await prepare() }
         guard let locale else { throw OpenMicError.speechModelUnavailable(locale: Locale.current.identifier) }
 
         let transcriber = makeTranscriber(locale: locale)
         let analyzer = SpeechAnalyzer(modules: [transcriber])
+        if !vocabulary.isEmpty {
+            // Names and words the user corrected before (see PersonalVocabulary).
+            let context = AnalysisContext()
+            context.contextualStrings = [.general: vocabulary]
+            try await analyzer.setContext(context)
+        }
 
         // Collect results concurrently with feeding audio in.
         let collector = Task { () throws -> [TranscribedLine] in

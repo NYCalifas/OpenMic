@@ -61,6 +61,7 @@ struct PlacesView: View {
                 }
             }
             .navigationTitle("Places")
+            .settingsButton()
             .navigationDestination(for: Conversation.self) { ConversationDetailView(conversation: $0) }
             .sheet(item: $selected) { place in
                 PlaceSheet(place: place)

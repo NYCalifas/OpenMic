@@ -42,7 +42,8 @@ final class RecordingCoordinator {
             location: services.locationService,
             conditions: services.conditions,
             background: services.background,
-            settings: services.settings))
+            settings: services.settings,
+            reminders: services.reminders))
         self.batteryLogger = BatteryTestLogger(container: context.container)
 
         let location = services.locationService
@@ -99,6 +100,31 @@ final class RecordingCoordinator {
     func processAll() async { await processor.processAll() }
     func processIfAllowed() async { await processor.processIfAllowed() }
     func resummarize(_ conversation: Conversation) async { await processor.resummarize(conversation) }
+    func editSegment(_ segment: TranscriptSegment, text: String) { processor.editSegment(segment, text: text) }
+    func revertSegment(_ segment: TranscriptSegment) { processor.revertSegment(segment) }
+    func reassignSpeaker(of segment: TranscriptSegment, to key: String) { processor.reassignSpeaker(of: segment, to: key) }
+    func commitEdits(to conversation: Conversation) { processor.commitEdits(to: conversation) }
+    func updateTask(_ id: UUID, in conversation: Conversation, _ change: (inout TaskItem) -> Void) {
+        processor.updateTask(id, in: conversation, change)
+    }
+    func syncAllReminders() { processor.syncAllReminders() }
+
+    /// Turns Reminders sync on (asking for access the first time) or off.
+    /// Returns whether sync is on afterwards.
+    func setRemindersSync(_ on: Bool) async -> Bool {
+        let defaults = services.settings.defaults
+        guard on else {
+            defaults.set(false, forKey: SettingsKey.remindersSync)
+            return false
+        }
+        guard let service = services.reminders as? RemindersSyncService, await service.requestAccess() else {
+            defaults.set(false, forKey: SettingsKey.remindersSync)
+            return false
+        }
+        defaults.set(true, forKey: SettingsKey.remindersSync)
+        processor.syncAllReminders()
+        return true
+    }
     func purge(olderThanDays days: Int) { processor.purge(olderThanDays: days) }
 
     func deleteEverything() {
@@ -118,6 +144,7 @@ final class RecordingCoordinator {
     func sceneBecameActive() {
         listening.appBecameActive()
         processor.purge(olderThanDays: services.settings.retentionDays)
+        processor.pullReminderChanges()
         if processor.closeConversationIfIdle() || processor.pendingCount > 0 {
             Task { await processor.processIfAllowed() }
         }

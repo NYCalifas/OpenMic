@@ -52,6 +52,7 @@ struct LibraryView: View {
                 }
             }
             .navigationTitle("Library")
+            .settingsButton()
             .searchable(text: $filter, prompt: "Filter by title or topic")
         } detail: {
             if let selection {

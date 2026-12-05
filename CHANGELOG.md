@@ -3,7 +3,17 @@
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- **Transcript editing (the transcript is the source of truth):** tap a line to fix it, tap a name to change who said it. The original text is kept with Revert. An "Update summary" banner regenerates the summary while keeping pins, edits and to-do state.
+- **Source links:** summary sentences (subtle dotted underline), key points and to-dos jump to the lines they came from, highlight them with an inline Edit button, and offer "Back to summary".
+- **Direct edits:** pin or edit summary sentences and key points; edit, reassign, tag, date or delete to-dos.
+- **Learned words:** a word corrected twice becomes a transcription hint (SpeechAnalyzer contextual strings). Manage in Settings.
+- **To-dos tab:** smart lists (Mine, Waiting, Upcoming, Done), group by date, person, conversation or place, tag filter, swipe to complete, snooze, reassign or delete.
+- AI-extracted due dates and suggested tags (Work, Personal, Follow-up, Errand).
+- Reminders-style completion: the circle checks with a light haptic, the row slides into Done after about a second, with an Undo toast.
+- **Apple Reminders sync** (opt-in): your own to-dos go to an "OpenMic" list; completion syncs both ways.
 ### Changed
+- Settings moved from the tab bar to a gear button on Today, Library, Places and To-dos.
 - Ask is now a chat-style thread. The question field is pinned at the bottom in a Liquid Glass bar above the keyboard and tab bar (TestFlight feedback).
 ### Added
 - TestFlight pipeline: `make archive` / `make testflight`, automatic signing through Config/Signing.xcconfig plus a gitignored Local.xcconfig, ExportOptions, export compliance key, placeholder app icon, and docs/RELEASING.md.

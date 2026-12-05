@@ -48,7 +48,9 @@ struct TranscribedLine: Sendable, Equatable {
 
 protocol TranscriptionProviding: Sendable {
     func prepare() async throws
-    func transcribe(fileURL: URL) async throws -> [TranscribedLine]
+    /// - Parameter vocabulary: names and words the user keeps correcting; used as
+    ///   recognition hints (SpeechAnalyzer contextual strings). May be empty.
+    func transcribe(fileURL: URL, vocabulary: [String]) async throws -> [TranscribedLine]
 }
 
 protocol SpeakerDiarizing: Sendable {
@@ -64,19 +66,37 @@ protocol EmbeddingProviding: Sendable {
     func embed(_ text: String) -> [Float]?
 }
 
+/// A generated sentence plus the numbered transcript lines it came from.
+struct SourcedLine: Sendable, Equatable {
+    var text: String
+    var lines: [Int] = []
+}
+
+/// A generated to-do plus the numbered transcript lines it came from.
+struct DigestTask: Sendable, Equatable {
+    var owner: String
+    var task: String
+    var lines: [Int] = []
+    var dueDate: Date?
+    var tags: [TaskTag] = []
+}
+
 /// Provider-neutral summary (no FoundationModels types), so fakes and future
 /// providers (BYO API key, Sign in with ChatGPT) produce the same shape.
+/// Line numbers refer to `NumberedTranscript` ("[3] Maya: …").
 struct SummaryDigest: Sendable, Equatable {
     var title: String
-    var summary: String
-    var keyPoints: [String]
-    var actionItems: [ActionItem]
+    var summary: [SourcedLine]
+    var keyPoints: [SourcedLine]
+    var actionItems: [DigestTask]
     var topics: [String]
 }
 
 protocol Summarizing: Sendable {
     var isAvailable: Bool { get }
-    func digest(for labeledTranscript: String) async throws -> SummaryDigest
+    /// - Parameter numberedTranscript: `NumberedTranscript.text` ("[n] Speaker: text" per line).
+    /// - Parameter date: when the conversation happened (to resolve "Friday" into a due date).
+    func digest(for numberedTranscript: String, date: Date) async throws -> SummaryDigest
 }
 
 struct RecallExcerpt: Sendable, Equatable {
@@ -91,6 +111,19 @@ protocol RecallAnswering: Sendable {
     var isAvailable: Bool { get }
     /// Returns the answer and the 1-based numbers of the excerpts it relied on.
     func answer(question: String, excerpts: [RecallExcerpt]) async throws -> (answer: String, cited: [Int])
+}
+
+// MARK: Reminders
+
+/// Mirrors the user's own to-dos into Apple Reminders (opt-in, an "OpenMic" list).
+@MainActor
+protocol RemindersSyncing: AnyObject {
+    var isEnabled: Bool { get }
+    /// Creates, updates or removes the reminder for a to-do.
+    /// Returns the reminder id to store, or nil when there is (now) no reminder.
+    func push(_ item: TaskItem, notes: String) -> String?
+    /// Whether the reminder is completed in Reminders; nil if it no longer exists.
+    func isCompleted(reminderID: String) -> Bool?
 }
 
 // MARK: Storage, location, system

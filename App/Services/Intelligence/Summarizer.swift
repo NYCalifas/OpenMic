@@ -4,6 +4,17 @@ import OpenMicCore
 
 // MARK: - Guided-generation output
 
+private let linesGuide = "Numbers of the transcript lines this comes from, for example [3, 4]. Use the [n] at the start of each line."
+
+@Generable
+struct SourcedSentence {
+    @Guide(description: "One sentence.")
+    var text: String
+
+    @Guide(description: linesGuide)
+    var lines: [Int]
+}
+
 @Generable
 struct ActionItemDigest {
     @Guide(description: "Who committed to doing it, exactly as labeled in the transcript (for example \"Me\", \"Maya\" or \"Speaker 2\").")
@@ -11,6 +22,15 @@ struct ActionItemDigest {
 
     @Guide(description: "The task, starting with a verb. Include any deadline that was said.")
     var task: String
+
+    @Guide(description: linesGuide)
+    var lines: [Int]
+
+    @Guide(description: "Due date as YYYY-MM-DD if a day was said or clearly implied (resolve words like \"Friday\" from the conversation date). Empty if none.")
+    var dueDate: String
+
+    @Guide(description: "The best category for this task.", .anyOf(TaskTag.allCases.map(\.rawValue)))
+    var tag: String
 }
 
 @Generable
@@ -18,11 +38,12 @@ struct ConversationDigest {
     @Guide(description: "A short, specific title for the conversation, at most 6 words.")
     var title: String
 
-    @Guide(description: "A neutral 2 to 3 sentence summary of what was discussed and decided, naming who said what.")
-    var summary: String
+    @Guide(description: "A neutral 2 to 3 sentence summary of what was discussed and decided, naming who said what. One entry per sentence.",
+           .maximumCount(3))
+    var summary: [SourcedSentence]
 
     @Guide(description: "Important facts, decisions, names, dates and numbers mentioned.", .maximumCount(6))
-    var keyPoints: [String]
+    var keyPoints: [SourcedSentence]
 
     @Guide(description: "Commitments a speaker made for themselves or accepted when asked. Empty if none.", .maximumCount(8))
     var actionItems: [ActionItemDigest]
@@ -103,36 +124,49 @@ struct FoundationModelsSummarizer: Summarizing {
 
     private static let instructions = """
     You summarize transcripts of real conversations captured by the user's phone.
-    Each line starts with the speaker's label; "Me" is the phone's owner.
+    Each line starts with its number in brackets, like [12], then the speaker's label; "Me" is the phone's owner.
+    For every sentence, key point and to-do, cite the numbers of the lines it is based on.
     Transcripts may contain recognition errors and missing words; never invent details.
     Attribute decisions and commitments to the speaker who made them.
     Be factual, concise and neutral.
     """
 
-    func digest(for labeledTranscript: String) async throws -> SummaryDigest {
+    func digest(for numberedTranscript: String, date: Date) async throws -> SummaryDigest {
         guard isAvailable else { throw OpenMicError.intelligenceUnavailable(ModelFactory.unavailableReason ?? "") }
         do {
             let budget = ModelFactory.wordsPerPass
             let text: String
-            if Chunker.wordCount(labeledTranscript) <= budget {
-                text = labeledTranscript
+            if Chunker.wordCount(numberedTranscript) <= budget {
+                text = numberedTranscript
             } else {
                 // Map: condense slices into speaker-attributed notes. Reduce: summarise the notes.
                 var notes: [String] = []
-                for slice in Chunker.slices(of: labeledTranscript, maxWords: budget) {
+                for slice in Chunker.slices(of: numberedTranscript, maxWords: budget) {
                     try Task.checkCancellation()
                     let response = try await ModelFactory.session(instructions: Self.instructions).respond(
-                        to: "Write terse bullet notes of facts, decisions and who committed to what in this part of a conversation:\n\n\(slice)")
+                        to: "Write terse bullet notes of facts, decisions and who committed to what in this part of a conversation. End each note with the [n] line numbers it comes from:\n\n\(slice)")
                     notes.append(response.content)
                 }
                 text = "Notes from a long conversation:\n" + notes.joined(separator: "\n")
             }
             let digest = try await ModelFactory.session(instructions: Self.instructions).respond(
-                to: "Summarize this conversation transcript:\n\n\(text)",
+                to: """
+                Conversation date: \(date.formatted(.dateTime.weekday(.wide).year().month().day()))
+
+                Summarize this conversation transcript:
+
+                \(text)
+                """,
                 generating: ConversationDigest.self
             ).content
-            return SummaryDigest(title: digest.title, summary: digest.summary, keyPoints: digest.keyPoints,
-                                 actionItems: digest.actionItems.map { ActionItem(owner: $0.owner, task: $0.task) },
+            return SummaryDigest(title: digest.title,
+                                 summary: digest.summary.map { SourcedLine(text: $0.text, lines: $0.lines) },
+                                 keyPoints: digest.keyPoints.map { SourcedLine(text: $0.text, lines: $0.lines) },
+                                 actionItems: digest.actionItems.map {
+                                     DigestTask(owner: $0.owner, task: $0.task, lines: $0.lines,
+                                                dueDate: DueDateParser.parse($0.dueDate),
+                                                tags: TaskTag(loose: $0.tag).map { [$0] } ?? [])
+                                 },
                                  topics: digest.topics)
         } catch let error as LanguageModelSession.GenerationError {
             if case .exceededContextWindowSize = error { throw OpenMicError.intelligenceContextTooLong }

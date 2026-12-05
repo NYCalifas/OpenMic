@@ -1,0 +1,174 @@
+import Foundation
+import Testing
+@testable import OpenMicCore
+
+@Suite("Source links")
+struct SourceLinkTests {
+    let t0 = Date(timeIntervalSince1970: 1_000)
+
+    @Test func numbersLinesAndMapsBackToSegments() {
+        let a = UUID(), b = UUID(), c = UUID()
+        let lines = [
+            TranscriptLine(id: a, start: t0, text: "We moved the launch to Friday.", speakerKey: "1"),
+            TranscriptLine(id: b, start: t0, text: "   ", speakerKey: "2"),
+            TranscriptLine(id: c, start: t0, text: "I'll tell design.", speakerKey: "2"),
+        ]
+        let numbered = NumberedTranscript(lines: lines) { $0 == "1" ? "Me" : "Maya" }
+        #expect(numbered.text == "[1] Me: We moved the launch to Friday.\n[2] Maya: I'll tell design.")
+        #expect(numbered.sourceIDs(for: [2, 1, 2, 9]) == [a, c])
+    }
+
+    @Test func matcherFindsBestLines() {
+        let a = UUID(), b = UUID()
+        let lines = [(id: a, text: "Budget review is Tuesday"), (id: b, text: "Launch moves to Friday")]
+        #expect(SourceMatcher.match("The launch is now Friday", in: lines) == [b])
+        #expect(SourceMatcher.match("", in: lines).isEmpty)
+    }
+}
+
+@Suite("Summary merge")
+struct SummaryMergeTests {
+    @Test func lockedTextsSurviveRegeneration() {
+        let pinned = SourcedText(text: "Launch moved to Friday.", isPinned: true)
+        let edited = SourcedText(text: "John owns the deck.", isUserEdited: true)
+        let existing = [pinned, SourcedText(text: "Old sentence."), edited]
+        let fresh = [SourcedText(text: "Launch moved to Friday"), SourcedText(text: "Design gets a heads-up.")]
+        let merged = SummaryMerge.mergeTexts(existing: existing, fresh: fresh)
+        #expect(merged.map(\.text) == ["Launch moved to Friday.", "Design gets a heads-up.", "John owns the deck."])
+    }
+
+    @Test func editedTextReplacesItsRegeneratedVersion() {
+        let src = UUID()
+        let edited = SourcedText(text: "Launch moved to Friday the 14th", sourceIDs: [src], isUserEdited: true)
+        let fresh = [SourcedText(text: "Launch moved to Friday", sourceIDs: [src])]
+        #expect(SummaryMerge.mergeTexts(existing: [edited], fresh: fresh) == [edited])
+    }
+
+    @Test func tasksKeepUserState() {
+        let src = UUID()
+        let due = Date(timeIntervalSince1970: 5_000)
+        let done = TaskItem(task: "Send the deck to design", owner: "Me", sourceIDs: [src], isDone: true, dueDate: due)
+        let deleted = TaskItem(task: "Book a room", owner: "Maya", isDeleted: true)
+        let edited = TaskItem(task: "Call John about pricing", owner: "John", isUserEdited: true)
+        let fresh = [
+            TaskItem(task: "Send deck to design team", owner: "Me", sourceIDs: [src]),
+            TaskItem(task: "Book a room", owner: "Maya"),
+            TaskItem(task: "Call Jon about pricing", owner: "Me"),
+            TaskItem(task: "Draft release notes", owner: "Me"),
+        ]
+        let merged = SummaryMerge.mergeTasks(existing: [done, deleted, edited], fresh: fresh)
+        #expect(merged.count == 4)
+        #expect(merged[0].id == done.id && merged[0].isDone && merged[0].dueDate == due)
+        #expect(merged[1].isDeleted)
+        #expect(merged[2].task == "Call John about pricing" && merged[2].owner == "John")
+        #expect(merged[3].task == "Draft release notes" && !merged[3].hasUserState)
+    }
+
+    @Test func untouchedStaleTasksDrop() {
+        let stale = TaskItem(task: "Something nobody said", owner: "Me")
+        let merged = SummaryMerge.mergeTasks(existing: [stale], fresh: [])
+        #expect(merged.isEmpty)
+    }
+}
+
+@Suite("Personal vocabulary")
+struct VocabularyTests {
+    @Test func findsWordSubstitutions() {
+        let subs = TextDiff.substitutions(from: "Jon said the cubernetes rollout slipped.",
+                                          to: "John said the Kubernetes rollout slipped.")
+        #expect(subs.map(\.from) == ["Jon", "cubernetes"])
+        #expect(subs.map(\.to) == ["John", "Kubernetes"])
+    }
+
+    @Test func ignoresLongRewrites() {
+        #expect(TextDiff.substitutions(from: "a b c d e", to: "v w x y z").isEmpty)
+    }
+
+    @Test func learnsAfterTwoCorrections() {
+        var vocab = PersonalVocabulary()
+        vocab.learn(from: "Ask Jon", to: "Ask John")
+        #expect(vocab.terms.isEmpty)
+        vocab.learn(from: "Jon agreed", to: "John agreed")
+        #expect(vocab.terms == ["John"])
+        vocab.remove("John")
+        #expect(vocab.terms.isEmpty)
+    }
+
+    @Test func skipsCaseOnlyAndStopWordEdits() {
+        var vocab = PersonalVocabulary()
+        for _ in 0..<3 {
+            vocab.learn(from: "ask maya", to: "ask Maya")
+            vocab.learn(from: "an apple", to: "the apple")
+        }
+        #expect(vocab.terms.isEmpty)
+    }
+}
+
+@Suite("To-do board")
+struct TaskBoardTests {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let conversation = UUID()
+
+    func entry(_ task: String, owner: String = "Me", due: TimeInterval? = nil, done: Bool = false,
+               tags: [TaskTag] = [], snoozed: TimeInterval? = nil, place: String? = nil) -> TaskEntry {
+        var item = TaskItem(task: task, owner: owner, dueDate: due.map { now.addingTimeInterval($0) }, tags: tags,
+                            snoozedUntil: snoozed.map { now.addingTimeInterval($0) })
+        if done { item.setDone(true, at: now) }
+        return TaskEntry(item: item, conversationID: conversation, conversationTitle: "Sync", conversationDate: now, placeName: place)
+    }
+
+    @Test func smartLists() {
+        let entries = [
+            entry("a"), entry("b", owner: "Maya"), entry("c", due: 86_400), entry("d", done: true),
+            entry("e", snoozed: 3_600), entry("f", tags: [.errand]),
+        ]
+        #expect(TaskBoard.filter(entries, list: .mine, now: now).map(\.item.task) == ["a", "c", "f"])
+        #expect(TaskBoard.filter(entries, list: .waiting, now: now).map(\.item.task) == ["b"])
+        #expect(TaskBoard.filter(entries, list: .upcoming, now: now).map(\.item.task) == ["c", "e"])
+        #expect(TaskBoard.filter(entries, list: .done, now: now).map(\.item.task) == ["d"])
+        #expect(TaskBoard.filter(entries, list: .mine, tag: .errand, now: now).map(\.item.task) == ["f"])
+    }
+
+    @Test func groupsByPersonWithMeFirst() {
+        let entries = [entry("a", owner: "Zoe"), entry("b"), entry("c", owner: "Adam")]
+        let groups = TaskBoard.groups(entries, by: .person, list: .waiting, now: now)
+        #expect(groups.map(\.title) == ["Me", "Adam", "Zoe"])
+    }
+
+    @Test func groupsByDate() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let entries = [entry("late", due: -86_400 * 2), entry("soon", due: 86_400), entry("none")]
+        let groups = TaskBoard.groups(entries, by: .date, list: .mine, now: now, calendar: calendar)
+        #expect(groups.map(\.title) == ["Overdue", "Tomorrow", "No Date"])
+    }
+
+    @Test func groupsByPlaceWithUnknownLast() {
+        let entries = [entry("a"), entry("b", place: "Office")]
+        #expect(TaskBoard.groups(entries, by: .place, list: .mine, now: now).map(\.title) == ["Office", "No place"])
+    }
+
+    @Test func parsesDueDatesAndTags() {
+        #expect(DueDateParser.parse("2026-12-15") != nil)
+        #expect(DueDateParser.parse("") == nil)
+        #expect(DueDateParser.parse("next week") == nil)
+        #expect(TaskTag(loose: "follow up") == .followUp)
+        #expect(TaskTag(loose: "WORK") == .work)
+        #expect(TaskTag(loose: "misc") == nil)
+    }
+
+    @Test func decodesOlderTaskData() throws {
+        let json = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","task":"Call","owner":"Me"}"#
+        let item = try JSONDecoder().decode(TaskItem.self, from: Data(json.utf8))
+        #expect(item.tags.isEmpty && !item.isDone && item.sourceIDs.isEmpty)
+    }
+
+    @Test func mergeKeepsSnoozeAndReminderLink() {
+        var old = TaskItem(task: "Send the deck", owner: "Me", snoozedUntil: now, reminderID: "R1")
+        old.setDone(true, at: now)
+        let fresh = TaskItem(task: "Send the deck", owner: "Me", dueDate: now)
+        let merged = SummaryMerge.mergeTasks(existing: [old], fresh: [fresh])
+        #expect(merged.first?.reminderID == "R1" && merged.first?.snoozedUntil == now)
+        #expect(merged.first?.dueDate == now && merged.first?.completedAt == now)
+    }
+}

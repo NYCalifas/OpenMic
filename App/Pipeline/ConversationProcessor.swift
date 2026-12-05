@@ -31,6 +31,7 @@ final class ConversationProcessor {
         var conditions: DeviceConditionsProviding
         var background: BackgroundProcessingScheduling
         var settings: SettingsStore
+        var reminders: RemindersSyncing?
         var now: @MainActor () -> Date = { .now }
     }
 
@@ -134,7 +135,8 @@ final class ConversationProcessor {
                 continue
             }
             do {
-                let lines = try await deps.transcriber.transcribe(fileURL: deps.audioStore.url(for: item.fileName))
+                let lines = try await deps.transcriber.transcribe(fileURL: deps.audioStore.url(for: item.fileName),
+                                                                  vocabulary: deps.settings.personalVocabulary.terms)
                 for line in lines {
                     let segment = TranscriptSegment(startedAt: item.startedAt.addingTimeInterval(line.start),
                                                     endedAt: item.startedAt.addingTimeInterval(line.end),
@@ -180,7 +182,8 @@ final class ConversationProcessor {
         }
     }
 
-    /// Re-run after the user renames speakers, so action items use real names.
+    /// Re-run after the user renames speakers or corrects the transcript.
+    /// Pinned or edited sentences and the user's to-do state are kept (SummaryMerge).
     func resummarize(_ conversation: Conversation) async {
         await summarize(conversation)
         save()
@@ -189,12 +192,9 @@ final class ConversationProcessor {
     private func summarize(_ conversation: Conversation) async {
         if deps.summarizer.isAvailable {
             do {
-                let digest = try await deps.summarizer.digest(for: conversation.labeledTranscript)
-                conversation.title = digest.title
-                conversation.summary = digest.summary
-                conversation.keyPoints = digest.keyPoints
-                conversation.actionItems = digest.actionItems
-                conversation.topics = digest.topics
+                let numbered = NumberedTranscript(lines: conversation.transcriptLines, speakerName: conversation.speakerName(for:))
+                let digest = try await deps.summarizer.digest(for: numbered.text, date: conversation.startedAt)
+                apply(digest, from: numbered, to: conversation)
             } catch {
                 // Keep the transcript searchable even when summaries fail.
                 report((error as? OpenMicError) ?? .intelligenceUnavailable(error.localizedDescription))
@@ -205,6 +205,134 @@ final class ConversationProcessor {
         }
         index(conversation)
         conversation.status = .summarized
+    }
+
+    private func apply(_ digest: SummaryDigest, from numbered: NumberedTranscript, to conversation: Conversation) {
+        conversation.backfillSourcedItems()     // older conversations: keep the user's state when merging
+        func sourced(_ line: SourcedLine) -> SourcedText {
+            SourcedText(text: line.text, sourceIDs: numbered.sourceIDs(for: line.lines))
+        }
+        conversation.title = digest.title
+        conversation.summaryItems = SummaryMerge.mergeTexts(existing: conversation.summaryItems, fresh: digest.summary.map(sourced))
+        conversation.keyPointItems = SummaryMerge.mergeTexts(existing: conversation.keyPointItems, fresh: digest.keyPoints.map(sourced))
+        conversation.taskItems = SummaryMerge.mergeTasks(existing: conversation.taskItems, fresh: digest.actionItems.map {
+            TaskItem(task: $0.task, owner: $0.owner, sourceIDs: numbered.sourceIDs(for: $0.lines),
+                     dueDate: $0.dueDate, tags: $0.tags)
+        })
+        conversation.topics = digest.topics
+        conversation.needsSummaryUpdate = false
+        conversation.syncMirrors()
+        pushReminders(for: conversation)
+    }
+
+    // MARK: Editing (the transcript is the source of truth)
+
+    /// Corrects a transcript line. Keeps what speech recognition heard, learns
+    /// repeated corrections as vocabulary, and flags the summary as out of date.
+    func editSegment(_ segment: TranscriptSegment, text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != segment.text, let conversation = segment.conversation else { return }
+        var vocabulary = deps.settings.personalVocabulary
+        vocabulary.learn(from: segment.text, to: trimmed)
+        deps.settings.personalVocabulary = vocabulary
+        if segment.originalText == nil { segment.originalText = segment.text }
+        segment.text = trimmed
+        if segment.originalText == trimmed { segment.originalText = nil }
+        transcriptChanged(conversation)
+    }
+
+    /// Restores what speech recognition originally heard.
+    func revertSegment(_ segment: TranscriptSegment) {
+        guard let original = segment.originalText, let conversation = segment.conversation else { return }
+        segment.text = original
+        segment.originalText = nil
+        transcriptChanged(conversation)
+    }
+
+    /// Fixes who said a line (diarization mistakes).
+    func reassignSpeaker(of segment: TranscriptSegment, to key: String) {
+        guard segment.speakerKey != key, let conversation = segment.conversation else { return }
+        segment.speakerKey = key
+        transcriptChanged(conversation)
+    }
+
+    /// Saves direct edits to summary items and to-dos (no regeneration needed).
+    func commitEdits(to conversation: Conversation) {
+        conversation.syncMirrors()
+        pushReminders(for: conversation)
+        save()
+    }
+
+    /// Changes one to-do (complete, reassign, snooze, delete…) and syncs it everywhere.
+    func updateTask(_ id: UUID, in conversation: Conversation, _ change: (inout TaskItem) -> Void) {
+        guard let index = conversation.taskItems.firstIndex(where: { $0.id == id }) else { return }
+        var item = conversation.taskItems[index]
+        let wasDone = item.isDone
+        change(&item)
+        if item.isDone != wasDone { item.completedAt = item.isDone ? deps.now() : nil }
+        conversation.taskItems[index] = item
+        commitEdits(to: conversation)
+    }
+
+    // MARK: Reminders
+
+    /// Mirrors this conversation's to-dos into Reminders (only "Me" items are kept there).
+    private func pushReminders(for conversation: Conversation) {
+        guard let reminders = deps.reminders, reminders.isEnabled else { return }
+        let notes = "From \"\(conversation.title)\" · \(conversation.startedAt.formatted(date: .abbreviated, time: .shortened))"
+        var items = conversation.taskItems
+        var changed = false
+        for index in items.indices {
+            guard items[index].isMine || items[index].reminderID != nil else { continue }
+            let id = reminders.push(items[index], notes: notes)
+            if id != items[index].reminderID {
+                items[index].reminderID = id
+                changed = true
+            }
+        }
+        if changed { conversation.taskItems = items }
+    }
+
+    /// After turning sync on: push every conversation.
+    func syncAllReminders() {
+        for conversation in (try? context.fetch(FetchDescriptor<Conversation>())) ?? [] {
+            pushReminders(for: conversation)
+        }
+        save()
+    }
+
+    /// Picks up to-dos completed (or reopened) in the Reminders app.
+    func pullReminderChanges() {
+        guard let reminders = deps.reminders, reminders.isEnabled else { return }
+        var dirty = false
+        for conversation in (try? context.fetch(FetchDescriptor<Conversation>())) ?? [] {
+            var items = conversation.taskItems
+            var changed = false
+            for index in items.indices {
+                guard let reminderID = items[index].reminderID, !items[index].isDeleted else { continue }
+                guard let completed = reminders.isCompleted(reminderID: reminderID) else {
+                    items[index].reminderID = nil      // deleted in Reminders: stop syncing, keep the to-do
+                    changed = true
+                    continue
+                }
+                if completed != items[index].isDone {
+                    items[index].setDone(completed, at: deps.now())
+                    changed = true
+                }
+            }
+            if changed {
+                conversation.taskItems = items
+                conversation.syncMirrors()
+                dirty = true
+            }
+        }
+        if dirty { save() }
+    }
+
+    private func transcriptChanged(_ conversation: Conversation) {
+        conversation.needsSummaryUpdate = !conversation.summaryItems.isEmpty || !conversation.summary.isEmpty
+        index(conversation)       // Ask uses the corrected text right away
+        save()
     }
 
     private func applyFallbackTitle(to conversation: Conversation) {

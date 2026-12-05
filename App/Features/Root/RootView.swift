@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum AppTab: Hashable { case today, library, places, settings, ask }
+enum AppTab: Hashable { case today, library, places, tasks, ask }
 
 /// iOS 26/27 navigation: a floating Liquid Glass tab bar that minimises on scroll,
 /// an "Ask" tab with a chat-style composer, and a bottom accessory (like Music's
@@ -19,8 +19,8 @@ struct RootView: View {
             Tab("Places", systemImage: "map", value: AppTab.places) {
                 PlacesView()
             }
-            Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
-                SettingsView()
+            Tab("To-dos", systemImage: "checklist", value: AppTab.tasks) {
+                TasksView()
             }
             Tab("Ask", systemImage: "sparkle.magnifyingglass", value: AppTab.ask) {
                 AskView()

@@ -10,7 +10,10 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.vadSensitivity) private var sensitivity = 0.5
     @AppStorage(SettingsKey.intelligenceProvider) private var provider: IntelligenceProvider = .onDevice
     @AppStorage(SettingsKey.locationTagging) private var locationOn = false
+    @AppStorage(SettingsKey.remindersSync) private var remindersOn = false
     @State private var confirmDeleteAll = false
+    @State private var remindersDenied = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
@@ -64,6 +67,27 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Sync my to-dos to Reminders", isOn: Binding(
+                        get: { remindersOn },
+                        set: { wanted in
+                            Task {
+                                let isOn = await coordinator.setRemindersSync(wanted)
+                                remindersDenied = wanted && !isOn
+                            }
+                        }))
+                    if remindersDenied || (remindersOn && RemindersSyncService.isDenied) {
+                        Button("Allow Access in Settings") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                        }
+                    }
+                    NavigationLink("Learned words") { VocabularyView() }
+                } header: {
+                    Text("To-dos & Transcripts")
+                } footer: {
+                    Text("Your own to-dos go to an \"OpenMic\" list in Reminders. Checking one off in either app syncs both ways. Learned words are names and terms you corrected twice; they help future transcripts.")
+                }
+
+                Section {
                     Toggle("Keep audio recordings", isOn: $keepAudio)
                     Picker("Delete conversations after", selection: $retentionDays) {
                         Text("7 days").tag(7)
@@ -108,11 +132,39 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", systemImage: "checkmark") { dismiss() }
+                }
+            }
             .confirmationDialog("Delete all conversations?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
                 Button("Delete Everything", role: .destructive) { coordinator.deleteEverything() }
             } message: {
                 Text("This permanently removes every transcript, summary and audio file. This can't be undone.")
             }
         }
+    }
+}
+
+/// Names and terms learned from transcript corrections (on device only).
+struct VocabularyView: View {
+    @State private var vocabulary = SettingsStore().personalVocabulary
+
+    var body: some View {
+        List {
+            ForEach(vocabulary.terms, id: \.self) { Text($0) }
+                .onDelete { offsets in
+                    let terms = vocabulary.terms
+                    offsets.forEach { vocabulary.remove(terms[$0]) }
+                    SettingsStore().personalVocabulary = vocabulary
+                }
+        }
+        .overlay {
+            if vocabulary.terms.isEmpty {
+                ContentUnavailableView("No learned words yet", systemImage: "character.book.closed",
+                                       description: Text("When you correct the same word twice in a transcript, OpenMic learns it."))
+            }
+        }
+        .navigationTitle("Learned words")
     }
 }

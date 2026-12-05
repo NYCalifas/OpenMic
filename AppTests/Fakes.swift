@@ -61,7 +61,9 @@ final class FakeTranscriber: TranscriptionProviding, @unchecked Sendable {
     var linesByFile: [String: [TranscribedLine]] = [:]
     var failingFiles: Set<String> = []
     func prepare() async throws {}
-    func transcribe(fileURL: URL) async throws -> [TranscribedLine] {
+    private(set) var receivedVocabulary: [[String]] = []
+    func transcribe(fileURL: URL, vocabulary: [String]) async throws -> [TranscribedLine] {
+        receivedVocabulary.append(vocabulary)
         if failingFiles.contains(fileURL.lastPathComponent) { throw OpenMicError.transcriptionFailed("fake") }
         return linesByFile[fileURL.lastPathComponent] ?? []
     }
@@ -88,13 +90,15 @@ final class FakeSummarizer: Summarizing, @unchecked Sendable {
     var isAvailable = true
     var shouldFail = false
     private(set) var receivedTranscripts: [String] = []
-    func digest(for labeledTranscript: String) async throws -> SummaryDigest {
-        receivedTranscripts.append(labeledTranscript)
+    var digest = SummaryDigest(title: "Launch sync",
+                               summary: [SourcedLine(text: "Discussed the launch.", lines: [1])],
+                               keyPoints: [SourcedLine(text: "Launch moved to Friday", lines: [1])],
+                               actionItems: [DigestTask(owner: "Me", task: "Tell design", lines: [2], tags: [.work])],
+                               topics: ["launch"])
+    func digest(for numberedTranscript: String, date: Date) async throws -> SummaryDigest {
+        receivedTranscripts.append(numberedTranscript)
         if shouldFail { throw OpenMicError.intelligenceUnavailable("fake") }
-        return SummaryDigest(title: "Launch sync", summary: "Discussed the launch.",
-                             keyPoints: ["Launch moved to Friday"],
-                             actionItems: [ActionItem(owner: "Me", task: "Tell design")],
-                             topics: ["launch"])
+        return digest
     }
 }
 
@@ -133,4 +137,22 @@ func isolatedSettings(_ values: [String: Any] = [:]) -> SettingsStore {
 @MainActor
 final class Recorder<Value> {
     var values: [Value] = []
+}
+
+@MainActor
+final class FakeReminders: RemindersSyncing {
+    var isEnabled = true
+    /// reminder id → (title, completed)
+    var reminders: [String: (title: String, done: Bool)] = [:]
+    private var next = 0
+    func push(_ item: TaskItem, notes: String) -> String? {
+        guard item.isMine, !item.isDeleted else {
+            if let id = item.reminderID { reminders[id] = nil }
+            return nil
+        }
+        let id = item.reminderID ?? { next += 1; return "R\(next)" }()
+        reminders[id] = (item.task, item.isDone)
+        return id
+    }
+    func isCompleted(reminderID: String) -> Bool? { reminders[reminderID]?.done }
 }

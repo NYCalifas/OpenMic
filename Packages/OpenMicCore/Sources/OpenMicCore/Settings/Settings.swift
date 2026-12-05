@@ -10,6 +10,11 @@ public enum SettingsKey {
     public static let consentVersion = "consentVersion"
     public static let consentDate = "consentDate"
     public static let wantsListening = "wantsListening"
+    public static let personalVocabulary = "personalVocabulary"
+    public static let remindersSync = "remindersSync"
+    public static let remindersListID = "remindersListID"
+    public static let tasksList = "tasksList"
+    public static let tasksGrouping = "tasksGrouping"
 }
 
 public enum ProcessingMode: String, CaseIterable, Identifiable, Sendable {

@@ -17,12 +17,13 @@ struct ConversationProcessorTests {
 
     func makeProcessor(settings: SettingsStore = isolatedSettings(),
                        conditions: FakeConditions = FakeConditions(),
+                       reminders: FakeReminders? = nil,
                        now: Date? = nil) -> ConversationProcessor {
         let clock = now ?? t0.addingTimeInterval(3_600)
         return ConversationProcessor(context: container.mainContext, dependencies: .init(
             transcriber: transcriber, diarizer: diarizer, embedder: FakeEmbedder(), summarizer: summarizer,
             audioStore: store, location: nil, conditions: conditions, background: background,
-            settings: settings, now: { clock }))
+            settings: settings, reminders: reminders, now: { clock }))
     }
 
     func segment(_ name: String, at offset: TimeInterval, length: TimeInterval = 20) -> CapturedSegment {
@@ -61,7 +62,11 @@ struct ConversationProcessorTests {
         #expect(conversation.title == "Launch sync")
         #expect(conversation.actionItems == [ActionItem(owner: "Me", task: "Tell design")])
         #expect(conversation.orderedSegments.map(\.speakerKey) == ["1", "2"])
-        #expect(summarizer.receivedTranscripts.first?.hasPrefix("Speaker 1: We moved") == true)
+        #expect(summarizer.receivedTranscripts.first?.hasPrefix("[1] Speaker 1: We moved") == true)
+        let segments = conversation.orderedSegments
+        #expect(conversation.keyPointItems.first?.sourceIDs == [segments[0].id])
+        #expect(conversation.taskItems.first?.sourceIDs == [segments[1].id])
+        #expect(conversation.summary == "Discussed the launch.")
         #expect(!conversation.chunks.isEmpty)
         #expect(store.deleted == ["a.m4a"])                  // audio deleted by default
         #expect(processor.pendingCount == 0)
@@ -151,5 +156,98 @@ struct ConversationProcessorTests {
         #expect(try conversations().isEmpty)
         #expect(store.deletedAll)
         #expect(processor.pendingCount == 0)
+    }
+
+    // MARK: Editing
+
+    func summarizedConversation(_ processor: ConversationProcessor) async throws -> Conversation {
+        transcriber.linesByFile["a.m4a"] = [
+            TranscribedLine(start: 0, end: 4, text: "Jon moved the launch to Friday."),
+            TranscribedLine(start: 5, end: 9, text: "Okay, I will tell design about the new launch date today."),
+        ]
+        processor.enqueue(segment("a.m4a", at: 0))
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+        return try #require(try conversations().first)
+    }
+
+    @Test func editingTranscriptKeepsOriginalAndFlagsSummary() async throws {
+        let settings = isolatedSettings()
+        let processor = makeProcessor(settings: settings)
+        let conversation = try await summarizedConversation(processor)
+        let line = conversation.orderedSegments[0]
+
+        processor.editSegment(line, text: "John moved the launch to Friday.")
+        #expect(line.text == "John moved the launch to Friday.")
+        #expect(line.originalText == "Jon moved the launch to Friday.")
+        #expect(conversation.needsSummaryUpdate)
+        #expect(conversation.chunks.contains { $0.text.contains("John moved") })
+
+        processor.revertSegment(line)
+        #expect(line.text == "Jon moved the launch to Friday.")
+        #expect(!line.isEdited)
+    }
+
+    @Test func updateSummaryKeepsUserEdits() async throws {
+        let processor = makeProcessor()
+        let conversation = try await summarizedConversation(processor)
+        conversation.taskItems[0].isDone = true
+        conversation.keyPointItems[0].text = "Launch moved to Friday the 14th"
+        conversation.keyPointItems[0].isUserEdited = true
+        processor.editSegment(conversation.orderedSegments[0], text: "John moved the launch to Friday.")
+
+        await processor.resummarize(conversation)
+        #expect(!conversation.needsSummaryUpdate)
+        #expect(conversation.taskItems.count == 1 && conversation.taskItems[0].isDone)
+        #expect(conversation.keyPointItems.map(\.text) == ["Launch moved to Friday the 14th"])
+        #expect(conversation.keyPoints == ["Launch moved to Friday the 14th"])
+    }
+
+    @Test func repeatedCorrectionsBecomeTranscriptionHints() async throws {
+        let settings = isolatedSettings()
+        let processor = makeProcessor(settings: settings)
+        let conversation = try await summarizedConversation(processor)
+        processor.editSegment(conversation.orderedSegments[0], text: "John moved the launch to Friday.")
+        processor.revertSegment(conversation.orderedSegments[0])
+        processor.editSegment(conversation.orderedSegments[0], text: "John moved the launch to Friday.")
+        #expect(settings.personalVocabulary.terms == ["John"])
+
+        transcriber.linesByFile["b.m4a"] = [TranscribedLine(start: 0, end: 4, text: "hello")]
+        processor.enqueue(segment("b.m4a", at: 7_200))
+        await processor.processAll()
+        #expect(transcriber.receivedVocabulary.last == ["John"])
+    }
+
+    @Test func reassigningSpeakerFlagsSummary() async throws {
+        diarizer.turns = [SpeakerTurn(speakerKey: "1", start: 0, end: 4.5), SpeakerTurn(speakerKey: "2", start: 4.5, end: 10)]
+        let processor = makeProcessor()
+        let conversation = try await summarizedConversation(processor)
+        processor.reassignSpeaker(of: conversation.orderedSegments[1], to: "1")
+        #expect(conversation.orderedSegments.map(\.speakerKey) == ["1", "1"])
+        #expect(conversation.needsSummaryUpdate)
+    }
+
+    // MARK: To-dos and Reminders
+
+    @Test func completingATaskSyncsEverywhere() async throws {
+        let reminders = FakeReminders()
+        let processor = makeProcessor(reminders: reminders)
+        let conversation = try await summarizedConversation(processor)
+        let task = try #require(conversation.taskItems.first)
+        #expect(task.tags == [.work])
+        let reminderID = try #require(task.reminderID)                 // pushed after summarizing
+        #expect(reminders.reminders[reminderID]?.done == false)
+
+        processor.updateTask(task.id, in: conversation) { $0.isDone = true }
+        #expect(conversation.taskItems[0].isDone && conversation.taskItems[0].completedAt != nil)
+        #expect(reminders.reminders[reminderID]?.done == true)
+
+        reminders.reminders[reminderID]?.done = false                  // reopened in the Reminders app
+        processor.pullReminderChanges()
+        #expect(!conversation.taskItems[0].isDone)
+
+        processor.updateTask(task.id, in: conversation) { $0.owner = "Maya" }   // not mine anymore
+        #expect(reminders.reminders.isEmpty)
+        #expect(conversation.taskItems[0].reminderID == nil)
     }
 }

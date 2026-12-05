@@ -20,6 +20,16 @@ struct SettingsStore: @unchecked Sendable {
         let value = defaults.double(forKey: SettingsKey.conversationGapSeconds)
         return value > 0 ? value : 120
     }
+    /// Words the user keeps correcting, used as transcription hints. Stored on device only.
+    var personalVocabulary: PersonalVocabulary {
+        get {
+            guard let data = defaults.data(forKey: SettingsKey.personalVocabulary),
+                  let value = try? JSONDecoder().decode(PersonalVocabulary.self, from: data) else { return PersonalVocabulary() }
+            return value
+        }
+        nonmutating set { defaults.set(try? JSONEncoder().encode(newValue), forKey: SettingsKey.personalVocabulary) }
+    }
+
     var vadSensitivity: Double { defaults.object(forKey: SettingsKey.vadSensitivity) as? Double ?? 0.5 }
 
     var wantsListening: Bool {

@@ -22,6 +22,15 @@ final class Conversation {
     var keyPoints: [String] = []
     var actionItems: [ActionItem] = []
     var topics: [String] = []
+
+    // Editable, source-linked versions of the summary (the plain fields above
+    // mirror these for lists and search). See OpenMicCore/Editing.
+    var summaryItems: [SourcedText] = []
+    var keyPointItems: [SourcedText] = []
+    var taskItems: [TaskItem] = []
+    /// The transcript changed since the summary was generated.
+    var needsSummaryUpdate: Bool = false
+
     var statusRaw: String = ConversationStatus.recording.rawValue
 
     /// Diarizer key ("1", "2", …) → display name ("Me", "Maya"). Set by the user per conversation.
@@ -60,7 +69,7 @@ final class Conversation {
 
     /// Plain lines for OpenMicCore (chunking, labeled transcript).
     var transcriptLines: [TranscriptLine] {
-        orderedSegments.map { TranscriptLine(start: $0.startedAt, text: $0.text, speakerKey: $0.speakerKey) }
+        orderedSegments.map { TranscriptLine(id: $0.id, start: $0.startedAt, text: $0.text, speakerKey: $0.speakerKey) }
     }
 
     /// Transcript with speaker turns, e.g. "Me: …\nSpeaker 2: …" — what the LLM sees.
@@ -74,6 +83,30 @@ final class Conversation {
 
     func speakerName(for key: String) -> String {
         speakerNames[key] ?? "Speaker \(key)"
+    }
+
+    /// To-dos the user hasn't deleted.
+    var visibleTasks: [TaskItem] { taskItems.filter { !$0.isDeleted } }
+
+    /// Copies the editable items into the plain fields used by lists and search.
+    func syncMirrors() {
+        summary = summaryItems.map(\.text).joined(separator: " ")
+        keyPoints = keyPointItems.map(\.text)
+        actionItems = visibleTasks.map { ActionItem(owner: $0.owner, task: $0.task) }
+    }
+
+    /// Conversations summarized before source links existed (and sample data) only
+    /// have plain fields: split them into items and find likely sources by keywords.
+    func backfillSourcedItems() {
+        guard summaryItems.isEmpty, keyPointItems.isEmpty, taskItems.isEmpty else { return }
+        let lines = orderedSegments.map { (id: $0.id, text: $0.text) }
+        var sentences: [String] = []
+        summary.enumerateSubstrings(in: summary.startIndex..., options: .bySentences) { sentence, _, _, _ in
+            if let text = sentence?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty { sentences.append(text) }
+        }
+        summaryItems = sentences.map { SourcedText(text: $0, sourceIDs: SourceMatcher.match($0, in: lines)) }
+        keyPointItems = keyPoints.map { SourcedText(text: $0, sourceIDs: SourceMatcher.match($0, in: lines)) }
+        taskItems = actionItems.map { TaskItem(task: $0.task, owner: $0.owner, sourceIDs: SourceMatcher.match($0.task, in: lines)) }
     }
 }
 
@@ -107,7 +140,11 @@ final class TranscriptSegment {
     /// Diarizer speaker key ("1", "2", …), stable within one conversation.
     /// Display names live in `Conversation.speakerNames`.
     var speakerKey: String?
+    /// What speech recognition heard, kept when the user corrects the text (for Revert).
+    var originalText: String?
     var conversation: Conversation?
+
+    var isEdited: Bool { originalText != nil }
 
     init(startedAt: Date, endedAt: Date, text: String, speakerKey: String? = nil) {
         self.startedAt = startedAt

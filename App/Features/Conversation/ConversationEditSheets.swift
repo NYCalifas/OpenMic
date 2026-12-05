@@ -1,0 +1,223 @@
+import OpenMicCore
+import SwiftUI
+
+/// Fix one transcript line. Shows what speech recognition heard, with Revert.
+struct SegmentEditSheet: View {
+    let segment: TranscriptSegment
+    let speaker: String?
+    let onSave: (String) -> Void
+    let onRevert: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("What was said", text: $draft, axis: .vertical)
+                        .lineLimit(3...10)
+                        .focused($focused)
+                } header: {
+                    Text(speaker ?? "Transcript line")
+                } footer: {
+                    Text("Ask uses your fix right away. Names you correct twice are learned for future transcripts, on this iPhone only.")
+                }
+                if let original = segment.originalText {
+                    Section("Originally heard") {
+                        Text(original).foregroundStyle(.secondary)
+                        Button("Revert to original", systemImage: "arrow.uturn.backward") {
+                            onRevert()
+                            dismiss()
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Edit line")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", systemImage: "checkmark") {
+                        onSave(draft)
+                        dismiss()
+                    }
+                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft == segment.text)
+                }
+            }
+            .onAppear {
+                draft = segment.text
+                focused = true
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// Edit a single line of generated text (a key point).
+struct TextEditSheet: View {
+    let title: String
+    let text: String
+    let onSave: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField(title, text: $draft, axis: .vertical).lineLimit(2...6)
+                } footer: {
+                    Text("Edited text is kept when the summary is updated.")
+                }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", systemImage: "checkmark") {
+                        onSave(draft.trimmingCharacters(in: .whitespacesAndNewlines))
+                        dismiss()
+                    }
+                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .onAppear { draft = text }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+/// Edit or pin summary sentences. Pinned and edited sentences survive "Update summary".
+struct SummaryEditSheet: View {
+    let items: [SourcedText]
+    let onSave: ([SourcedText]) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var drafts: [SourcedText] = []
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach($drafts) { $item in
+                        HStack(alignment: .firstTextBaseline) {
+                            TextField("Sentence", text: $item.text, axis: .vertical)
+                            Button {
+                                item.isPinned.toggle()
+                            } label: {
+                                Image(systemName: item.isPinned ? "pin.fill" : "pin")
+                                    .foregroundStyle(item.isPinned ? Color.accentColor : .secondary)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel(item.isPinned ? "Unpin" : "Pin")
+                        }
+                    }
+                    .onDelete { drafts.remove(atOffsets: $0) }
+                } footer: {
+                    Text("Pinned and edited sentences are kept when the summary is updated.")
+                }
+            }
+            .navigationTitle("Edit summary")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", systemImage: "checkmark") {
+                        onSave(drafts.compactMap { draft in
+                            var item = draft
+                            item.text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !item.text.isEmpty else { return nil }
+                            if items.first(where: { $0.id == item.id })?.text != item.text { item.isUserEdited = true }
+                            return item
+                        })
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear { drafts = items }
+        }
+    }
+}
+
+/// Edit a to-do: wording, who owns it, due date, or delete it.
+struct TaskEditSheet: View {
+    let task: TaskItem
+    let owners: [String]
+    let onSave: (TaskItem) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = TaskItem(task: "", owner: "Me")
+    @State private var hasDueDate = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("To-do") {
+                    TextField("Task", text: $draft.task, axis: .vertical).lineLimit(1...4)
+                    Picker("Owner", selection: $draft.owner) {
+                        ForEach(allOwners, id: \.self) { Text($0).tag($0) }
+                    }
+                }
+                Section("Tags") {
+                    ForEach(TaskTag.allCases) { tag in
+                        Button {
+                            if draft.tags.contains(tag) { draft.tags.removeAll { $0 == tag } } else { draft.tags.append(tag) }
+                        } label: {
+                            HStack {
+                                Label(tag.rawValue, systemImage: tag.symbol).foregroundStyle(tag.color)
+                                Spacer()
+                                if draft.tags.contains(tag) { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                            }
+                        }
+                    }
+                }
+                Section {
+                    Toggle("Due date", isOn: $hasDueDate.animation())
+                    if hasDueDate {
+                        DatePicker("Due", selection: Binding(get: { draft.dueDate ?? .now }, set: { draft.dueDate = $0 }),
+                                   displayedComponents: .date)
+                            .datePickerStyle(.graphical)
+                    }
+                }
+                Section {
+                    Button("Delete To-do", systemImage: "trash", role: .destructive) {
+                        var deleted = task
+                        deleted.isDeleted = true
+                        onSave(deleted)
+                        dismiss()
+                    }
+                }
+            }
+            .navigationTitle("Edit To-do")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", systemImage: "checkmark") {
+                        var updated = draft
+                        updated.task = updated.task.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !hasDueDate { updated.dueDate = nil } else if updated.dueDate == nil { updated.dueDate = .now }
+                        if updated.task != task.task || updated.owner != task.owner || updated.tags != task.tags { updated.isUserEdited = true }
+                        onSave(updated)
+                        dismiss()
+                    }
+                    .disabled(draft.task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .onAppear {
+                draft = task
+                hasDueDate = task.dueDate != nil
+            }
+        }
+    }
+
+    private var allOwners: [String] { owners.contains(task.owner) ? owners : owners + [task.owner] }
+}

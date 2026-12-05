@@ -47,6 +47,7 @@ struct TodayView: View {
             }
             .navigationTitle("Today")
             .navigationDestination(for: Conversation.self) { ConversationDetailView(conversation: $0) }
+            .settingsButton()
             .toolbar {
                 #if DEBUG
                 ToolbarItem(placement: .topBarTrailing) {
