@@ -84,7 +84,10 @@ struct SettingsView: View {
                 } header: {
                     Text("To-dos & Transcripts")
                 } footer: {
-                    Text("Your own to-dos go to an \"OpenMic\" list in Reminders. Checking one off in either app syncs both ways. Learned words are names and terms you corrected twice; they help future transcripts.")
+                    Text("""
+                        Your own to-dos go to an "OpenMic" list in Reminders. Checking one off in either app syncs both ways. \
+                        Learned words are names and terms you corrected twice; they help future transcripts.
+                        """)
                 }
 
                 Section {
