@@ -1,0 +1,179 @@
+import Foundation
+import FoundationModels
+import OpenMicCore
+
+// MARK: - Guided-generation output
+
+@Generable
+struct ActionItemDigest {
+    @Guide(description: "Who committed to doing it, exactly as labeled in the transcript (for example \"Me\", \"Maya\" or \"Speaker 2\").")
+    var owner: String
+
+    @Guide(description: "The task, starting with a verb. Include any deadline that was said.")
+    var task: String
+}
+
+@Generable
+struct ConversationDigest {
+    @Guide(description: "A short, specific title for the conversation, at most 6 words.")
+    var title: String
+
+    @Guide(description: "A neutral 2 to 3 sentence summary of what was discussed and decided, naming who said what.")
+    var summary: String
+
+    @Guide(description: "Important facts, decisions, names, dates and numbers mentioned.", .maximumCount(6))
+    var keyPoints: [String]
+
+    @Guide(description: "Commitments a speaker made for themselves or accepted when asked. Empty if none.", .maximumCount(8))
+    var actionItems: [ActionItemDigest]
+
+    @Guide(description: "One to three short lowercase topic tags.", .maximumCount(3))
+    var topics: [String]
+}
+
+// MARK: - Model choice (the "hybrid" switch)
+
+/// Where summaries and answers are generated. Audio and transcription never leave
+/// the device in any mode; only the transcript TEXT is sent for `.privateCloud`.
+enum IntelligenceProvider: String, CaseIterable, Identifiable {
+    /// Apple on-device model: free, offline, ~8K-token context on iOS 27.
+    case onDevice
+    /// Apple Private Cloud Compute: larger model and context (~32K), no API keys,
+    /// free for developers under Apple's download threshold. Requires Apple's
+    /// managed PCC entitlement; falls back to on-device automatically.
+    case privateCloud
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .onDevice: "On device"
+        case .privateCloud: "Private Cloud Compute"
+        }
+    }
+}
+
+/// Builds sessions for the chosen provider with automatic fallback.
+/// Adding Claude or another server model later = one more case here, backed by a
+/// `LanguageModel` conformance that calls your own backend proxy (never ship API keys).
+enum ModelFactory {
+    static var current: IntelligenceProvider {
+        IntelligenceProvider(rawValue: UserDefaults.standard.string(forKey: SettingsKey.intelligenceProvider) ?? "") ?? .onDevice
+    }
+
+    static var effective: IntelligenceProvider {
+        if current == .privateCloud, PrivateCloudComputeLanguageModel().isAvailable { return .privateCloud }
+        return .onDevice
+    }
+
+    static var isAvailable: Bool {
+        SystemLanguageModel.default.isAvailable || PrivateCloudComputeLanguageModel().isAvailable
+    }
+
+    static func session(instructions: String) -> LanguageModelSession {
+        switch effective {
+        case .privateCloud:
+            LanguageModelSession(model: PrivateCloudComputeLanguageModel(), instructions: instructions)
+        case .onDevice:
+            LanguageModelSession(model: SystemLanguageModel.default, instructions: instructions)
+        }
+    }
+
+    /// Words of transcript per request, leaving room for instructions and output.
+    static var wordsPerPass: Int { effective == .privateCloud ? 14_000 : 3_500 }
+
+    static var unavailableReason: String? {
+        if isAvailable { return nil }
+        switch SystemLanguageModel.default.availability {
+        case .available: return nil
+        case .unavailable(.deviceNotEligible): return "This iPhone doesn't support Apple Intelligence."
+        case .unavailable(.appleIntelligenceNotEnabled): return "Turn on Apple Intelligence in Settings to get summaries."
+        case .unavailable(.modelNotReady): return "Apple Intelligence is still downloading. Summaries will appear soon."
+        case .unavailable: return "Summaries aren't available right now."
+        }
+    }
+}
+
+// MARK: - Summarizer
+
+/// Summarises a speaker-labeled transcript with Apple Foundation Models
+/// (on device or Private Cloud Compute), map-reduce style when it is longer
+/// than the model's context window.
+struct FoundationModelsSummarizer: Summarizing {
+    var isAvailable: Bool { ModelFactory.isAvailable }
+
+    private static let instructions = """
+    You summarize transcripts of real conversations captured by the user's phone.
+    Each line starts with the speaker's label; "Me" is the phone's owner.
+    Transcripts may contain recognition errors and missing words; never invent details.
+    Attribute decisions and commitments to the speaker who made them.
+    Be factual, concise and neutral.
+    """
+
+    func digest(for labeledTranscript: String) async throws -> SummaryDigest {
+        guard isAvailable else { throw OpenMicError.intelligenceUnavailable(ModelFactory.unavailableReason ?? "") }
+        do {
+            let budget = ModelFactory.wordsPerPass
+            let text: String
+            if Chunker.wordCount(labeledTranscript) <= budget {
+                text = labeledTranscript
+            } else {
+                // Map: condense slices into speaker-attributed notes. Reduce: summarise the notes.
+                var notes: [String] = []
+                for slice in Chunker.slices(of: labeledTranscript, maxWords: budget) {
+                    try Task.checkCancellation()
+                    let response = try await ModelFactory.session(instructions: Self.instructions).respond(
+                        to: "Write terse bullet notes of facts, decisions and who committed to what in this part of a conversation:\n\n\(slice)")
+                    notes.append(response.content)
+                }
+                text = "Notes from a long conversation:\n" + notes.joined(separator: "\n")
+            }
+            let digest = try await ModelFactory.session(instructions: Self.instructions).respond(
+                to: "Summarize this conversation transcript:\n\n\(text)",
+                generating: ConversationDigest.self
+            ).content
+            return SummaryDigest(title: digest.title, summary: digest.summary, keyPoints: digest.keyPoints,
+                                 actionItems: digest.actionItems.map { ActionItem(owner: $0.owner, task: $0.task) },
+                                 topics: digest.topics)
+        } catch let error as LanguageModelSession.GenerationError {
+            if case .exceededContextWindowSize = error { throw OpenMicError.intelligenceContextTooLong }
+            throw OpenMicError.intelligenceUnavailable(error.localizedDescription)
+        }
+    }
+}
+
+// MARK: - Recall answers
+
+@Generable
+struct RecallResponse {
+    @Guide(description: "A direct, concise answer to the question using only the excerpts. If the excerpts do not contain the answer, say you couldn't find it.")
+    var answer: String
+
+    @Guide(description: "Numbers of the excerpts that support the answer, for example [1, 3].")
+    var citedExcerpts: [Int]
+}
+
+struct FoundationModelsRecallAnswerer: RecallAnswering {
+    var isAvailable: Bool { ModelFactory.isAvailable }
+
+    func answer(question: String, excerpts: [RecallExcerpt]) async throws -> (answer: String, cited: [Int]) {
+        let context = excerpts.map { excerpt in
+            let place = excerpt.placeName.map { " at \($0)" } ?? ""
+            return "[\(excerpt.number)] \(excerpt.date.formatted(date: .abbreviated, time: .shortened))\(place) — \(excerpt.conversationTitle):\n\(excerpt.text)"
+        }.joined(separator: "\n\n")
+
+        let session = ModelFactory.session(instructions: """
+        You help the user remember things from their own past conversations.
+        Excerpts are labeled by speaker; "Me" is the user. Say who said what.
+        Answer using only the numbered excerpts provided. Excerpts are speech transcripts
+        and may contain recognition errors. Never invent facts. Mention when it was said.
+        Today is \(Date.now.formatted(date: .complete, time: .omitted)).
+        """)
+        do {
+            let response = try await session.respond(to: "Excerpts:\n\(context)\n\nQuestion: \(question)",
+                                                     generating: RecallResponse.self)
+            return (response.content.answer, response.content.citedExcerpts)
+        } catch {
+            throw OpenMicError.intelligenceUnavailable(error.localizedDescription)
+        }
+    }
+}

@@ -1,0 +1,99 @@
+import Foundation
+import OpenMicCore
+import Testing
+@testable import OpenMic
+
+@MainActor
+@Suite("ListeningController")
+struct ListeningControllerTests {
+    let capture = FakeCapture()
+    let permissions = FakePermissions()
+    let notifications = FakeNotifications()
+    let settings = isolatedSettings()
+
+    func makeController() -> ListeningController {
+        ListeningController(capture: capture, permissions: permissions, notifications: notifications,
+                            settings: settings, policy: RetryPolicy(maxAttempts: 3, baseDelay: 0, maxDelay: 0),
+                            sleep: { _ in })
+    }
+
+    @Test func startPersistsIntentAndListens() async {
+        let controller = makeController()
+        await controller.start()
+        #expect(controller.isListening)
+        #expect(capture.isRunning)
+        #expect(settings.wantsListening)
+        controller.stop()
+        #expect(!capture.isRunning)
+        #expect(!settings.wantsListening)
+    }
+
+    @Test func deniedMicrophoneShowsError() async {
+        permissions.microphone = .notDetermined
+        permissions.grantOnRequest = false
+        let controller = makeController()
+        await controller.start()
+        #expect(!controller.wantsListening)
+        #expect(controller.lastError == .microphonePermissionDenied)
+        #expect(capture.startCalls == 0)
+    }
+
+    @Test func phoneCallPausesThenResumes() async {
+        let controller = makeController()
+        await controller.start()
+        capture.emit(.interruptionBegan)
+        #expect(controller.state == .interrupted)
+        capture.emit(.interruptionEnded(shouldResume: true))
+        #expect(controller.isListening)
+        #expect(capture.startCalls == 2)
+    }
+
+    @Test func failedRestartRetriesThenNotifies() async throws {
+        let controller = makeController()
+        await controller.start()
+        capture.failuresBeforeSuccess = 5
+        capture.emit(.routeChanged)
+        // Retries run on tasks with a zero-length sleep; give them a moment.
+        for _ in 0..<500 where notifications.paused.isEmpty { await Task.yield() }
+        #expect(notifications.paused == [.restartFailed])
+        #expect(controller.state == .paused(.restartFailed))
+        #expect(controller.wantsListening)   // intent survives; Resume restarts
+        capture.failuresBeforeSuccess = 0
+        await controller.toggle()
+        #expect(controller.isListening)
+    }
+
+    @Test func reportsListeningChangesOnce() async {
+        let controller = makeController()
+        let changes = Recorder<Bool>()
+        controller.onListeningChanged = { listening, _ in changes.values.append(listening) }
+        await controller.start()
+        controller.stop()
+        #expect(changes.values == [true, false])
+    }
+
+    @Test func relaunchResumesInForeground() {
+        settings.wantsListening = true
+        let controller = makeController()
+        controller.restore(isForeground: true)
+        #expect(controller.isListening)
+    }
+
+    @Test func relaunchInBackgroundNotifies() {
+        settings.wantsListening = true
+        let controller = makeController()
+        controller.restore(isForeground: false)
+        #expect(notifications.paused == [.appWasTerminated])
+        controller.appBecameActive()
+        #expect(controller.isListening)
+    }
+
+    @Test func segmentsAreForwarded() async {
+        let controller = makeController()
+        let received = Recorder<CapturedSegment>()
+        controller.onSegment = { received.values.append($0) }
+        let segment = CapturedSegment(fileName: "a.m4a", startedAt: .now, endedAt: .now)
+        capture.emit(.segment(segment))
+        #expect(received.values == [segment])
+    }
+}

@@ -1,0 +1,102 @@
+import AVFoundation
+import BackgroundTasks
+import Foundation
+import OpenMicCore
+import Speech
+import UIKit
+import UserNotifications
+import os
+
+struct SystemDeviceConditions: DeviceConditionsProviding {
+    init() { UIDevice.current.isBatteryMonitoringEnabled = true }
+
+    var isCharging: Bool {
+        let state = UIDevice.current.batteryState
+        return state == .charging || state == .full
+    }
+
+    var thermalIsSerious: Bool {
+        ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
+    }
+}
+
+struct SystemPermissions: PermissionsProviding {
+    var microphone: PermissionStatus {
+        switch AVAudioApplication.shared.recordPermission {
+        case .granted: .granted
+        case .denied: .denied
+        default: .notDetermined
+        }
+    }
+
+    var speech: PermissionStatus {
+        switch SFSpeechRecognizer.authorizationStatus() {
+        case .authorized: .granted
+        case .denied, .restricted: .denied
+        default: .notDetermined
+        }
+    }
+
+    func requestMicrophone() async -> Bool { await AVAudioApplication.requestRecordPermission() }
+
+    func requestSpeech() async -> Bool {
+        await withCheckedContinuation { continuation in
+            SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0 == .authorized) }
+        }
+    }
+
+    func requestNotifications() async -> Bool {
+        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+    }
+}
+
+/// "Listening paused" alerts with a Resume button. The action launches the app
+/// in the foreground, which is when iOS allows the microphone to start again.
+struct NotificationService: NotificationScheduling {
+    static let pausedID = "listening-paused"
+    static let category = "LISTENING_PAUSED"
+    static let resumeAction = "RESUME_LISTENING"
+
+    func registerCategories() {
+        let resume = UNNotificationAction(identifier: Self.resumeAction, title: "Resume Listening",
+                                          options: [.foreground])
+        let category = UNNotificationCategory(identifier: Self.category, actions: [resume], intentIdentifiers: [])
+        UNUserNotificationCenter.current().setNotificationCategories([category])
+    }
+
+    func notifyPaused(_ reason: ListeningSupervisor.PauseReason) {
+        let content = UNMutableNotificationContent()
+        content.title = "Listening paused"
+        content.body = switch reason {
+        case .interruptionNotResumable: "A call or another app used the microphone. Tap to resume."
+        case .restartFailed: "OpenMic couldn't restart the microphone. Tap to resume."
+        case .permissionDenied: "Microphone access is off. Turn it on in Settings to keep listening."
+        case .appWasTerminated: "iOS closed OpenMic. Tap to resume listening."
+        }
+        content.categoryIdentifier = Self.category
+        content.interruptionLevel = .timeSensitive
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: Self.pausedID, content: content, trigger: nil))
+    }
+
+    func clearPaused() {
+        let center = UNUserNotificationCenter.current()
+        center.removeDeliveredNotifications(withIdentifiers: [Self.pausedID])
+        center.removePendingNotificationRequests(withIdentifiers: [Self.pausedID])
+    }
+}
+
+/// Battery saver: transcribe later, only on external power.
+struct BackgroundTaskScheduler: BackgroundProcessingScheduling {
+    let identifier: String
+    private let log = Logger(subsystem: "app.openmic", category: "background")
+
+    func scheduleProcessing() {
+        let request = BGProcessingTaskRequest(identifier: identifier)
+        request.requiresExternalPower = true
+        request.requiresNetworkConnectivity = false   // everything is on device
+        do { try BGTaskScheduler.shared.submit(request) } catch {
+            log.debug("BG submit skipped: \(error.localizedDescription)")
+        }
+    }
+}
