@@ -53,9 +53,9 @@ struct SystemPermissions: PermissionsProviding {
 /// "Listening paused" alerts with a Resume button. The action launches the app
 /// in the foreground, which is when iOS allows the microphone to start again.
 struct NotificationService: NotificationScheduling {
-    static let pausedID = "listening-paused"
-    static let category = "LISTENING_PAUSED"
-    static let resumeAction = "RESUME_LISTENING"
+    nonisolated static let pausedID = "listening-paused"
+    nonisolated static let category = "LISTENING_PAUSED"
+    nonisolated static let resumeAction = "RESUME_LISTENING"
 
     func registerCategories() {
         let resume = UNNotificationAction(identifier: Self.resumeAction, title: "Resume Listening",

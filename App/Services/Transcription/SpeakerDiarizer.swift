@@ -34,23 +34,29 @@ struct NoOpDiarizer: SpeakerDiarizing {
 /// Offline (whole-conversation) diarization: most accurate; runs after a conversation
 /// closes, ideally while charging. Models download once (tens of MB).
 actor FluidAudioDiarizer: SpeakerDiarizing {
-    private var manager: OfflineDiarizerManager?
+    /// FluidAudio's manager isn't Sendable. It only mutates while `prepareModels()`
+    /// runs (inside this actor), so handing the prepared instance to `process` is safe.
+    private struct PreparedManager: @unchecked Sendable {
+        let manager: OfflineDiarizerManager
+    }
+
+    private var prepared: PreparedManager?
 
     func prepare() async throws {
-        guard manager == nil else { return }
+        guard prepared == nil else { return }
         let manager = OfflineDiarizerManager(config: OfflineDiarizerConfig())
         do {
             try await manager.prepareModels()
         } catch {
             throw OpenMicError.diarizationUnavailable
         }
-        self.manager = manager
+        prepared = PreparedManager(manager: manager)
     }
 
     func diarize(samples: [Float]) async throws -> [SpeakerTurn] {
-        if manager == nil { try await prepare() }
-        guard let manager, !samples.isEmpty else { return [] }
-        let result = try await manager.process(audio: samples)
+        if prepared == nil { try await prepare() }
+        guard let prepared, !samples.isEmpty else { return [] }
+        let result = try await prepared.manager.process(audio: samples)
         return SpeakerTurns.normalize(result.segments.map {
             (id: "\($0.speakerId)", start: Double($0.startTimeSeconds), end: Double($0.endTimeSeconds))
         })

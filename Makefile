@@ -2,7 +2,7 @@
 .PHONY: bootstrap project build test test-core lint format clean
 
 SCHEME := OpenMic
-DESTINATION ?= platform=iOS Simulator,name=iPhone 17 Pro
+DESTINATION ?= platform=iOS Simulator,name=iPhone 18 Pro
 
 bootstrap:            ## Install tools (macOS)
 	brew install xcodegen swiftlint
