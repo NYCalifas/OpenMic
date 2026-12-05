@@ -22,10 +22,12 @@ struct OpenMicApp: App {
         AppDelegate.coordinator = coordinator
 
         // Must be registered before launch finishes.
+        // `using: .main` delivers the launch handler on the main queue, matching the
+        // main-actor isolation the closure inherits here.
         BGTaskScheduler.shared.register(forTaskWithIdentifier: RecordingCoordinator.processingTaskID,
-                                        using: nil) { task in
+                                        using: .main) { task in
             guard let task = task as? BGProcessingTask else { return }
-            Task { @MainActor in coordinator.handleBackgroundTask(task) }
+            MainActor.assumeIsolated { coordinator.handleBackgroundTask(task) }
         }
     }
 

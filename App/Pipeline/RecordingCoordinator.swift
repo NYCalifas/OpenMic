@@ -129,7 +129,8 @@ final class RecordingCoordinator {
             await processor.processAll()
             task.setTaskCompleted(success: !Task.isCancelled)
         }
-        task.expirationHandler = { work.cancel() }
+        // Called on a background queue: must not inherit main-actor isolation.
+        task.expirationHandler = { @Sendable in work.cancel() }
     }
 
     // Closes a conversation after the silence gap while the app keeps listening.

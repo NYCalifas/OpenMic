@@ -50,10 +50,7 @@ final class AudioCaptureEngine: AudioCapturing {
         guard inputFormat.sampleRate > 0 else { throw OpenMicError.microphoneUnavailable }
         try processor.configure(inputFormat: inputFormat)
 
-        let processor = self.processor
-        input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { buffer, _ in
-            processor.handle(buffer)
-        }
+        input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat, block: Self.tapBlock(for: processor))
         engine.prepare()
         do {
             try engine.start()
@@ -77,6 +74,13 @@ final class AudioCaptureEngine: AudioCapturing {
     func rebuild() {
         stop()
         engine = AVAudioEngine()
+    }
+
+    /// The tap runs on a real-time audio thread. Building the block in a nonisolated
+    /// context keeps it from inheriting main-actor isolation, which Swift 6 checks at
+    /// runtime (`dispatch_assert_queue` crash).
+    private nonisolated static func tapBlock(for processor: CaptureProcessor) -> AVAudioNodeTapBlock {
+        { @Sendable buffer, _ in processor.handle(buffer) }
     }
 
     private func configureSession() throws {
