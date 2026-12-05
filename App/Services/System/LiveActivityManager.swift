@@ -25,7 +25,8 @@ final class LiveActivityManager {
         lastState = state
         let content = ActivityContent(state: state, staleDate: nil)
         if let activity {
-            Task { await activity.update(content) }
+            let id = activity.id
+            Task { await Self.update(id: id, content: content) }
             return
         }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
@@ -40,6 +41,16 @@ final class LiveActivityManager {
         lastState = nil
         guard let activity else { return }
         self.activity = nil
-        Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        let id = activity.id
+        Task { await Self.end(id: id) }
+    }
+
+    // Activity isn't Sendable: pass its id and look it up off the main actor.
+    private nonisolated static func update(id: String, content: ActivityContent<ListeningActivityAttributes.ContentState>) async {
+        await Activity<ListeningActivityAttributes>.activities.first { $0.id == id }?.update(content)
+    }
+
+    private nonisolated static func end(id: String) async {
+        await Activity<ListeningActivityAttributes>.activities.first { $0.id == id }?.end(nil, dismissalPolicy: .immediate)
     }
 }

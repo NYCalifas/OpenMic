@@ -50,20 +50,29 @@ public enum SpeakerWindows {
                 } else if order.contains(local), !taken.contains(local) {
                     best = (local, 1)            // no embeddings: keep the diarizer's own order
                 }
-                let key = best?.key ?? {
-                    let new = String(order.count + 1)
-                    order.append(new)
-                    return new
-                }()
+                guard let key = best?.key else { continue }       // new speaker: numbered below
                 mapping[local] = key
                 taken.insert(key)
-                if !voice.isEmpty {
-                    let known = voices[key]
-                    let sum = known.map { zip($0.sum, voice).map(+) } ?? voice
-                    voices[key] = (sum, (known?.count ?? 0) + 1)
-                }
+                remember(voice, as: key)
+            }
+            // New speakers are numbered in the order they first speak, so the first
+            // voice of a conversation is "Speaker 1".
+            let firstSpoke = Dictionary(turns.map { ($0.speakerKey, $0.start) }, uniquingKeysWith: min)
+            for local in firstSpoke.keys.sorted(by: { firstSpoke[$0, default: 0] < firstSpoke[$1, default: 0] })
+            where mapping[local] == nil {
+                let key = String(order.count + 1)
+                order.append(key)
+                mapping[local] = key
+                remember(windowVoices[local] ?? [], as: key)
             }
             return turns.map { SpeakerTurn(speakerKey: mapping[$0.speakerKey] ?? $0.speakerKey, start: $0.start, end: $0.end) }
+        }
+
+        private mutating func remember(_ voice: [Float], as key: String) {
+            guard !voice.isEmpty else { return }
+            let known = voices[key]
+            let sum = known.map { zip($0.sum, voice).map(+) } ?? voice
+            voices[key] = (sum, (known?.count ?? 0) + 1)
         }
 
         static func cosine(_ a: [Float], _ b: [Float]) -> Float {
