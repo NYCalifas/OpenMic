@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import OpenMicCore
 
@@ -116,5 +117,23 @@ struct OpenMicErrorTests {
         #expect(!OpenMicError.microphonePermissionDenied.isTransient)
         #expect(OpenMicError.transcriptionFailed("x").isTransient)
         #expect(OpenMicError.audioEngineFailed("secret detail").errorDescription?.contains("secret") == false)
+    }
+}
+
+@Suite("withTimeout")
+struct TimeoutTests {
+    @Test func returnsValueWhenFast() async {
+        let value = await withTimeout(seconds: 2) { 42 }
+        #expect(value == 42)
+    }
+
+    @Test func returnsNilWhenOperationNeverFinishes() async {
+        let start = Date()
+        let value: Int? = await withTimeout(seconds: 0.2) {
+            // Simulates a system callback that never fires and ignores cancellation.
+            await withCheckedContinuation { (_: CheckedContinuation<Int, Never>) in }
+        }
+        #expect(value == nil)
+        #expect(Date().timeIntervalSince(start) < 2)
     }
 }

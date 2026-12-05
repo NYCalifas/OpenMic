@@ -63,6 +63,18 @@ struct OnboardingTests {
         #expect(flow.step == .done)
     }
 
+    @Test func speechCanBeSkipped() {
+        var flow = OnboardingFlow()
+        flow.answers.acknowledgedRecordingLaws = true
+        flow.answers.acknowledgedNoSecretRecording = true
+        flow.answers.isAdult = true
+        flow.answers.microphoneGranted = true
+        while flow.step != .speech { flow.advance() }
+        #expect(!flow.canContinue)
+        flow.answers.speechSkipped = true
+        #expect(flow.canContinue)
+    }
+
     @Test func backGoesToPreviousStep() {
         var flow = OnboardingFlow()
         flow.advance(); flow.advance()

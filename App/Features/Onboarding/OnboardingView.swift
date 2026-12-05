@@ -15,6 +15,12 @@ struct OnboardingView: View {
     @State private var flow = OnboardingFlow()
     @State private var isRequesting = false
     @State private var notificationsGranted: Bool?
+    /// Set when a permission prompt didn't answer in time.
+    @State private var timedOut: OnboardingFlow.Step?
+
+    /// Permission prompts normally answer in under a second once the user taps;
+    /// past this, something is wrong (e.g. the Simulator's speech service).
+    private static let permissionTimeout: Double = 20
 
     private let permissions = SystemPermissions()
     private let settings = SettingsStore()
@@ -81,21 +87,64 @@ struct OnboardingView: View {
         case .microphone:
             PermissionStep(symbol: "mic.fill", title: "Microphone",
                            text: "Needed to hear conversations. OpenMic only listens after you tap Start.",
-                           status: permissions.microphone, isRequesting: isRequesting) {
-                await request { flow.answers.microphoneGranted = await permissions.requestMicrophone() }
+                           status: permissions.microphone, isRequesting: isRequesting,
+                           timedOut: timedOut == .microphone) {
+                await request(.microphone) {
+                    let granted = await withTimeout(seconds: Self.permissionTimeout) {
+                        await SystemPermissions.requestMicrophoneAccess()
+                    }
+                    if let granted { flow.answers.microphoneGranted = granted }
+                    return granted != nil
+                }
             }
         case .speech:
             PermissionStep(symbol: "text.bubble.fill", title: "Speech recognition",
                            text: "Turns speech into text on this iPhone.",
-                           status: permissions.speech, isRequesting: isRequesting) {
-                await request { flow.answers.speechGranted = await permissions.requestSpeech() }
+                           status: flow.answers.speechSkipped ? .notDetermined : permissions.speech,
+                           isRequesting: isRequesting,
+                           timedOut: timedOut == .speech) {
+                await request(.speech) {
+                    let granted = await withTimeout(seconds: Self.permissionTimeout) {
+                        await SystemPermissions.requestSpeechAuthorization()
+                    }
+                    if let granted { flow.answers.speechGranted = granted }
+                    return granted != nil
+                }
             }
+            if !flow.answers.speechGranted {
+                Button("Skip for Now") {
+                    flow.answers.speechSkipped = true
+                    flow.advance()
+                }
+                .buttonStyle(.borderless)
+                .padding(.top, 8)
+                Text("You can turn it on later in Settings. OpenMic will ask again before transcribing.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            #if targetEnvironment(simulator)
+            Label("""
+                In the Simulator, speech permission and on-device models can be unavailable. \
+                Use Today › ••• › Load sample day to explore the app.
+                """, systemImage: "info.circle")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .padding(.top, 8)
+            #endif
         case .notifications:
             PermissionStep(symbol: "bell.badge.fill", title: "Notifications (optional)",
                            text: "So you know if a call or iOS pauses listening, with a button to resume.",
                            status: notificationsGranted.map { $0 ? .granted : .denied } ?? .notDetermined,
-                           isRequesting: isRequesting) {
-                await request { notificationsGranted = await permissions.requestNotifications() }
+                           isRequesting: isRequesting,
+                           timedOut: timedOut == .notifications) {
+                await request(.notifications) {
+                    let granted = await withTimeout(seconds: Self.permissionTimeout) {
+                        await SystemPermissions.requestNotificationAccess()
+                    }
+                    if let granted { notificationsGranted = granted }
+                    return granted != nil
+                }
             }
         case .location:
             StepHeader(symbol: "mappin.and.ellipse", title: "Places (optional)",
@@ -151,9 +200,11 @@ struct OnboardingView: View {
 
     // MARK: Actions
 
-    private func request(_ work: () async -> Void) async {
+    /// Runs a permission request; `work` returns false if it timed out.
+    private func request(_ step: OnboardingFlow.Step, _ work: () async -> Bool) async {
         isRequesting = true
-        await work()
+        timedOut = nil
+        if !(await work()) { timedOut = step }
         isRequesting = false
     }
 
@@ -203,11 +254,20 @@ private struct PermissionStep: View {
     let text: String
     let status: PermissionStatus
     let isRequesting: Bool
+    var timedOut = false
     let request: () async -> Void
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         StepHeader(symbol: symbol, title: title, text: text)
+        if timedOut, status == .notDetermined, !isRequesting {
+            Label("iOS didn't respond. Try again, or skip and turn it on later in Settings.",
+                  systemImage: "exclamationmark.triangle.fill")
+                .font(.footnote)
+                .foregroundStyle(.orange)
+                .multilineTextAlignment(.center)
+                .padding(.bottom, 8)
+        }
         switch status {
         case .granted:
             Label("Allowed", systemImage: "checkmark.circle.fill")
@@ -225,7 +285,11 @@ private struct PermissionStep: View {
             }
         case .notDetermined:
             Button { Task { await request() } } label: {
-                if isRequesting { ProgressView() } else { Text("Allow \(title.replacingOccurrences(of: " (optional)", with: ""))") }
+                if isRequesting {
+                    ProgressView()
+                } else {
+                    Text(timedOut ? "Try Again" : "Allow \(title.replacingOccurrences(of: " (optional)", with: ""))")
+                }
             }
             .buttonStyle(.glass)
             .controlSize(.large)

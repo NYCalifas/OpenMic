@@ -58,6 +58,12 @@ final class ListeningController {
             lastError = .microphonePermissionDenied
             return
         }
+        // Speech permission may have been skipped during onboarding: ask now, without
+        // blocking the microphone (clips queue up until transcription is allowed).
+        if permissions.speech == .notDetermined {
+            let permissions = self.permissions
+            Task { _ = await permissions.requestSpeech() }
+        }
         userInitiated = true
         send(.userStarted)
     }

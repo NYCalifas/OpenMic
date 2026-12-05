@@ -37,15 +37,28 @@ struct SystemPermissions: PermissionsProviding {
         }
     }
 
-    func requestMicrophone() async -> Bool { await AVAudioApplication.requestRecordPermission() }
+    func requestMicrophone() async -> Bool { await Self.requestMicrophoneAccess() }
 
-    func requestSpeech() async -> Bool {
-        await withCheckedContinuation { continuation in
-            SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0 == .authorized) }
+    nonisolated static func requestMicrophoneAccess() async -> Bool {
+        await AVAudioApplication.requestRecordPermission()
+    }
+
+    func requestSpeech() async -> Bool { await Self.requestSpeechAuthorization() }
+
+    /// `requestAuthorization` calls back on a background queue. Keeping this
+    /// nonisolated (and the callback @Sendable) avoids inheriting main-actor
+    /// isolation, which can stall or trap under Swift 6 runtime checks.
+    nonisolated static func requestSpeechAuthorization() async -> Bool {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            SFSpeechRecognizer.requestAuthorization { @Sendable status in
+                continuation.resume(returning: status == .authorized)
+            }
         }
     }
 
-    func requestNotifications() async -> Bool {
+    func requestNotifications() async -> Bool { await Self.requestNotificationAccess() }
+
+    nonisolated static func requestNotificationAccess() async -> Bool {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
     }
 }

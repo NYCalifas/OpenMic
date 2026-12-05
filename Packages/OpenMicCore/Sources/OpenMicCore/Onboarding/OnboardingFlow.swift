@@ -12,6 +12,9 @@ public struct OnboardingFlow: Sendable, Equatable {
         public var isAdult = false
         public var microphoneGranted = false
         public var speechGranted = false
+        /// The user chose "Skip for now" (e.g. the prompt didn't respond). Listening
+        /// still works; transcription asks again when it first needs permission.
+        public var speechSkipped = false
         public init() {}
     }
 
@@ -28,14 +31,14 @@ public struct OnboardingFlow: Sendable, Equatable {
         return Double(index) / Double(max(1, steps.count - 1))
     }
 
-    /// Required steps block Continue until satisfied. Notifications, location and
-    /// AI provider are optional and never block.
+    /// Required steps block Continue until satisfied. Speech can be skipped (it can
+    /// be granted later); notifications, location and AI provider never block.
     public var canContinue: Bool {
         switch step {
         case .consent:
             answers.acknowledgedRecordingLaws && answers.acknowledgedNoSecretRecording && answers.isAdult
         case .microphone: answers.microphoneGranted
-        case .speech: answers.speechGranted
+        case .speech: answers.speechGranted || answers.speechSkipped
         default: true
         }
     }
