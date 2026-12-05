@@ -58,10 +58,13 @@ struct ConversationDetailView: View {
             }
             .overlay(alignment: .bottom) {
                 VStack(spacing: 8) {
+                    // One floating control at a time so they don't cover the transcript.
                     if let undo = completion.undo {
                         UndoToast(item: undo) { completion.performUndo() }
+                            .padding(.bottom, 12)
+                    } else {
+                        backButton(proxy)
                     }
-                    backButton(proxy)
                 }
             }
         }
@@ -359,8 +362,19 @@ struct ConversationDetailView: View {
     private func saveName(_ name: String) {
         guard let key = renamingKey else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let oldName = conversation.speakerName(for: key)
         conversation.speakerNames[key] = trimmed.isEmpty ? nil : trimmed
         renamingKey = nil
+        // To-dos attributed to "Speaker 1" follow the new name (so naming yourself "Me" makes them yours).
+        let newName = conversation.speakerName(for: key)
+        if newName != oldName {
+            conversation.taskItems = conversation.taskItems.map { item in
+                var item = item
+                if item.owner.caseInsensitiveCompare(oldName) == .orderedSame { item.owner = newName }
+                return item
+            }
+            coordinator.commitEdits(to: conversation)
+        }
         if !conversation.summary.isEmpty { conversation.needsSummaryUpdate = true }
     }
 

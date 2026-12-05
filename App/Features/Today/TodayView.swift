@@ -139,16 +139,32 @@ struct LevelMeter: View {
 // MARK: - Stats & processing
 
 struct StatsRow: View {
+    /// Today's conversations.
     let conversations: [Conversation]
+    @Environment(AppRouter.self) private var router
+    /// Every conversation, for open to-dos (not just today's).
+    @Query private var everything: [Conversation]
+    @State private var showInsights = false
+
+    private var myOpenTodos: Int {
+        everything.reduce(0) { $0 + $1.visibleTasks.filter { $0.isMine && !$0.isDone }.count }
+    }
 
     var body: some View {
         HStack(spacing: 12) {
-            StatTile(value: "\(conversations.count)", label: "Conversations", symbol: "bubble.left.and.bubble.right")
-            StatTile(value: conversations.reduce(0) { $0 + $1.duration }.compactDuration,
-                     label: "Talk time", symbol: "clock")
-            StatTile(value: "\(conversations.reduce(0) { $0 + $1.actionItems.filter { $0.owner == "Me" }.count })",
-                     label: "My to-dos", symbol: "checklist")
+            Button { router.openTodaysConversations() } label: {
+                StatTile(value: "\(conversations.count)", label: "Conversations today", symbol: "bubble.left.and.bubble.right")
+            }
+            Button { showInsights = true } label: {
+                StatTile(value: conversations.reduce(0) { $0 + $1.duration }.compactDuration,
+                         label: "Talk time today", symbol: "clock")
+            }
+            Button { router.openMyTodos() } label: {
+                StatTile(value: "\(myOpenTodos)", label: "My open to-dos", symbol: "checklist")
+            }
         }
+        .buttonStyle(.plain)
+        .sheet(isPresented: $showInsights) { InsightsView() }
     }
 }
 
@@ -166,7 +182,9 @@ struct StatTile: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
         .background(.background.secondary, in: .rect(cornerRadius: 22))
+        .contentShape(.rect(cornerRadius: 22))
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
     }
 }
 

@@ -178,6 +178,7 @@ final class ConversationProcessor {
             await labelSpeakers(in: conversation)
             if !deps.settings.keepAudio { deleteAudio(of: conversation) }
             await summarize(conversation)
+            recordTalkTime(of: [conversation])
             save()
         }
     }
@@ -272,6 +273,43 @@ final class ConversationProcessor {
         if item.isDone != wasDone { item.completedAt = item.isDone ? deps.now() : nil }
         conversation.taskItems[index] = item
         commitEdits(to: conversation)
+    }
+
+    // MARK: Upgrades
+
+    /// Conversations summarized by an earlier build only have plain summary fields;
+    /// give them editable, source-linked items so their to-dos show up everywhere.
+    func upgradeLegacySummaries() {
+        let summarized = ConversationStatus.summarized.rawValue
+        let all = (try? context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == summarized }))) ?? []
+        var changed = false
+        for conversation in all where conversation.taskItems.isEmpty && conversation.summaryItems.isEmpty
+            && (!conversation.actionItems.isEmpty || !conversation.summary.isEmpty) {
+            conversation.backfillSourcedItems()
+            changed = true
+        }
+        if changed { save() }
+    }
+
+    // MARK: Talk time
+
+    private func recordTalkTime(of conversations: [Conversation]) {
+        var ledger = deps.settings.talkTimeLedger
+        for conversation in conversations {
+            ledger.record(conversation.id, start: conversation.startedAt, duration: conversation.duration)
+        }
+        deps.settings.talkTimeLedger = ledger
+    }
+
+    /// First launch with the ledger: count conversations already on this iPhone.
+    func seedTalkTimeIfNeeded() {
+        guard !deps.settings.talkTimeLedger.isSeeded else { return }
+        let summarized = ConversationStatus.summarized.rawValue
+        let existing = (try? context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == summarized }))) ?? []
+        recordTalkTime(of: existing)
+        var ledger = deps.settings.talkTimeLedger
+        ledger.isSeeded = true
+        deps.settings.talkTimeLedger = ledger
     }
 
     // MARK: Reminders

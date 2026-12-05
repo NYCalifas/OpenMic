@@ -1,15 +1,35 @@
+import OpenMicCore
 import SwiftUI
 
 enum AppTab: Hashable { case today, library, places, tasks, ask }
+
+/// Cross-tab navigation (e.g. Today's tiles open To-dos or Library).
+@MainActor
+@Observable
+final class AppRouter {
+    var tab: AppTab = .today
+    /// Library shows only today's conversations until the filter is cleared.
+    var libraryTodayOnly = false
+
+    func openMyTodos() {
+        UserDefaults.standard.set(TaskBoard.List.mine.rawValue, forKey: SettingsKey.tasksList)
+        tab = .tasks
+    }
+
+    func openTodaysConversations() {
+        libraryTodayOnly = true
+        tab = .library
+    }
+}
 
 /// iOS 26/27 navigation: a floating Liquid Glass tab bar that minimises on scroll,
 /// an "Ask" tab with a chat-style composer, and a bottom accessory (like Music's
 /// mini player) that always shows listening status and a pause control.
 struct RootView: View {
-    @State private var selection: AppTab = .today
+    @State private var router = AppRouter()
 
     var body: some View {
-        TabView(selection: $selection) {
+        TabView(selection: $router.tab) {
             Tab("Today", systemImage: "waveform", value: AppTab.today) {
                 TodayView()
             }
@@ -32,6 +52,7 @@ struct RootView: View {
         .tabViewBottomAccessory {
             ListeningAccessory()
         }
+        .environment(router)
     }
 }
 

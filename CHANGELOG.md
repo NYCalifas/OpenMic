@@ -12,6 +12,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - AI-extracted due dates and suggested tags (Work, Personal, Follow-up, Errand).
 - Reminders-style completion: the circle checks with a light haptic, the row slides into Done after about a second, with an Undo toast.
 - **Apple Reminders sync** (opt-in): your own to-dos go to an "OpenMic" list; completion syncs both ways.
+- Today's tiles are tappable: **Conversations today** opens Library filtered to today, **My open to-dos** opens To-dos › Mine, and **Talk time today** opens Insights. Insights shows today and all-time talk time, a 7- or 30-day chart, and time by person or place.
+- All-time talk time is kept in a small ledger that survives the 30-day cleanup.
+### Fixed
+- "My to-dos" showed 0: it only counted today's conversations, and to-dos from earlier builds weren't converted. It now counts all your open to-dos. Older conversations are upgraded at launch (with dates read from the to-do text), and renaming a speaker moves their to-dos to the new name, so naming yourself "Me" makes them yours.
 ### Changed
 - Settings moved from the tab bar to a gear button on Today, Library, Places and To-dos.
 - Ask is now a chat-style thread. The question field is pinned at the bottom in a Liquid Glass bar above the keyboard and tab bar (TestFlight feedback).

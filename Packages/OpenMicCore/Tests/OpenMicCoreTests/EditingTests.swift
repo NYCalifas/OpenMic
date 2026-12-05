@@ -172,3 +172,34 @@ struct TaskBoardTests {
         #expect(merged.first?.dueDate == now && merged.first?.completedAt == now)
     }
 }
+
+@Suite("Talk time")
+struct TalkTimeTests {
+    var calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }()
+    let day = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func countsEachConversationOnce() {
+        var ledger = TalkTimeLedger()
+        let id = UUID()
+        let first = ledger.record(id, start: day, duration: 600, calendar: calendar)
+        let again = ledger.record(id, start: day, duration: 600, calendar: calendar)
+        #expect(first && !again)
+        ledger.record(UUID(), start: day.addingTimeInterval(-86_400), duration: 300, calendar: calendar)
+        #expect(ledger.total == 900)
+        #expect(ledger.seconds(on: day, calendar: calendar) == 600)
+        let week = ledger.lastDays(7, endingOn: day, calendar: calendar)
+        #expect(week.count == 7)
+        #expect(week.suffix(2).map(\.seconds) == [300, 600])
+    }
+
+    @Test func survivesEncoding() throws {
+        var ledger = TalkTimeLedger()
+        ledger.record(UUID(), start: day, duration: 42, calendar: calendar)
+        let copy = try JSONDecoder().decode(TalkTimeLedger.self, from: JSONEncoder().encode(ledger))
+        #expect(copy == ledger)
+    }
+}

@@ -250,4 +250,23 @@ struct ConversationProcessorTests {
         #expect(reminders.reminders.isEmpty)
         #expect(conversation.taskItems[0].reminderID == nil)
     }
+
+    @Test func legacyConversationsGetTodosAndTalkTimeIsCounted() async throws {
+        let settings = isolatedSettings()
+        let processor = makeProcessor(settings: settings)
+        let legacy = Conversation(startedAt: t0)
+        legacy.endedAt = t0.addingTimeInterval(600)
+        legacy.summary = "We talked."
+        legacy.actionItems = [ActionItem(owner: "Me", task: "Send the deck")]
+        legacy.status = .summarized
+        container.mainContext.insert(legacy)
+
+        processor.upgradeLegacySummaries()
+        #expect(legacy.taskItems.map(\.task) == ["Send the deck"])
+
+        processor.seedTalkTimeIfNeeded()
+        #expect(settings.talkTimeLedger.total == 600)
+        processor.seedTalkTimeIfNeeded()                    // only once
+        #expect(settings.talkTimeLedger.total == 600)
+    }
 }

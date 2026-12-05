@@ -106,7 +106,26 @@ final class Conversation {
         }
         summaryItems = sentences.map { SourcedText(text: $0, sourceIDs: SourceMatcher.match($0, in: lines)) }
         keyPointItems = keyPoints.map { SourcedText(text: $0, sourceIDs: SourceMatcher.match($0, in: lines)) }
-        taskItems = actionItems.map { TaskItem(task: $0.task, owner: $0.owner, sourceIDs: SourceMatcher.match($0.task, in: lines)) }
+        taskItems = actionItems.map {
+            TaskItem(task: $0.task, owner: $0.owner, sourceIDs: SourceMatcher.match($0.task, in: lines),
+                     dueDate: Self.mentionedDate(in: $0.task, relativeTo: startedAt))
+        }
+    }
+
+    /// A date written in a to-do ("by Friday", "on Dec 15"), read relative to when it was said.
+    static func mentionedDate(in text: String, relativeTo reference: Date) -> Date? {
+        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue) else { return nil }
+        let range = NSRange(text.startIndex..., in: text)
+        var found: Date?
+        detector.enumerateMatches(in: text, options: [], range: range) { match, _, stop in
+            guard let date = match?.date else { return }
+            // NSDataDetector resolves relative words against "now"; shift to the conversation's day.
+            found = date.addingTimeInterval(reference.timeIntervalSinceNow < -86_400
+                                            ? Calendar.current.startOfDay(for: reference).timeIntervalSince(Calendar.current.startOfDay(for: .now))
+                                            : 0)
+            stop.pointee = true
+        }
+        return found
     }
 }
 

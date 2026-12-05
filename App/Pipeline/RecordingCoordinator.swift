@@ -108,6 +108,7 @@ final class RecordingCoordinator {
         processor.updateTask(id, in: conversation, change)
     }
     func syncAllReminders() { processor.syncAllReminders() }
+    var talkTimeLedger: TalkTimeLedger { services.settings.talkTimeLedger }
 
     /// Turns Reminders sync on (asking for access the first time) or off.
     /// Returns whether sync is on afterwards.
@@ -145,6 +146,8 @@ final class RecordingCoordinator {
         listening.appBecameActive()
         processor.purge(olderThanDays: services.settings.retentionDays)
         processor.pullReminderChanges()
+        processor.upgradeLegacySummaries()
+        processor.seedTalkTimeIfNeeded()
         if processor.closeConversationIfIdle() || processor.pendingCount > 0 {
             Task { await processor.processIfAllowed() }
         }

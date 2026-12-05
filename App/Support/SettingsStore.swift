@@ -30,6 +30,16 @@ struct SettingsStore: @unchecked Sendable {
         nonmutating set { defaults.set(try? JSONEncoder().encode(newValue), forKey: SettingsKey.personalVocabulary) }
     }
 
+    /// All-time talk time (survives retention cleanup).
+    var talkTimeLedger: TalkTimeLedger {
+        get {
+            guard let data = defaults.data(forKey: SettingsKey.talkTimeLedger),
+                  let value = try? JSONDecoder().decode(TalkTimeLedger.self, from: data) else { return TalkTimeLedger() }
+            return value
+        }
+        nonmutating set { defaults.set(try? JSONEncoder().encode(newValue), forKey: SettingsKey.talkTimeLedger) }
+    }
+
     var vadSensitivity: Double { defaults.object(forKey: SettingsKey.vadSensitivity) as? Double ?? 0.5 }
 
     var wantsListening: Bool {

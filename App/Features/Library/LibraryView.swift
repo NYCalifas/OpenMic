@@ -6,9 +6,13 @@ struct LibraryView: View {
     @Query(sort: \Conversation.startedAt, order: .reverse) private var conversations: [Conversation]
     @State private var filter = ""
     @State private var selection: Conversation?
+    @Environment(AppRouter.self) private var router
 
     private var grouped: [(day: Date, items: [Conversation])] {
-        let visible = filter.isEmpty ? conversations : conversations.filter {
+        let scoped = router.libraryTodayOnly
+            ? conversations.filter { Calendar.current.isDateInToday($0.startedAt) }
+            : conversations
+        let visible = filter.isEmpty ? scoped : scoped.filter {
             $0.title.localizedCaseInsensitiveContains(filter) ||
             $0.summary.localizedCaseInsensitiveContains(filter) ||
             $0.topics.contains { $0.localizedCaseInsensitiveContains(filter) }
@@ -52,6 +56,19 @@ struct LibraryView: View {
                 }
             }
             .navigationTitle("Library")
+            .safeAreaInset(edge: .top) {
+                if router.libraryTodayOnly {
+                    Button {
+                        withAnimation { router.libraryTodayOnly = false }
+                    } label: {
+                        Label("Today only", systemImage: "xmark.circle.fill")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .buttonStyle(.glass)
+                    .accessibilityHint("Show all conversations")
+                    .padding(.bottom, 4)
+                }
+            }
             .settingsButton()
             .searchable(text: $filter, prompt: "Filter by title or topic")
         } detail: {
