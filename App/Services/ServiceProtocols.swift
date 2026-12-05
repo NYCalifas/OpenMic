@@ -57,6 +57,15 @@ protocol SpeakerDiarizing: Sendable {
     func prepare() async throws
     /// - Parameter samples: 16 kHz mono Float32.
     func diarize(samples: [Float]) async throws -> [SpeakerTurn]
+    /// Turns plus one average voice embedding per speaker, used to match speakers
+    /// across 10-minute windows. Embeddings are never stored.
+    func diarizeWithVoices(samples: [Float]) async throws -> (turns: [SpeakerTurn], voices: [String: [Float]])
+}
+
+extension SpeakerDiarizing {
+    func diarizeWithVoices(samples: [Float]) async throws -> (turns: [SpeakerTurn], voices: [String: [Float]]) {
+        (try await diarize(samples: samples), [:])
+    }
 }
 
 // MARK: Intelligence
@@ -143,6 +152,8 @@ protocol AudioStoring: Sendable {
     func loadSamples(of clips: [AudioClipRef]) throws -> (samples: [Float], offsets: [String: TimeInterval])
     func delete(_ fileName: String)
     func deleteAll()
+    /// Audio files on disk with their length, for recovering clips cut off when iOS closed the app.
+    func storedClips() -> [(fileName: String, createdAt: Date, duration: TimeInterval)]
 }
 
 struct LocationFix: Sendable, Equatable {
@@ -168,6 +179,11 @@ protocol NotificationScheduling {
     func registerCategories()
     func notifyPaused(_ reason: ListeningSupervisor.PauseReason)
     func clearPaused()
+    /// Dead man's switch: a "Listening stopped" alert that fires unless re-armed
+    /// before `seconds` pass. Re-armed while capture is alive, so it only shows if
+    /// iOS closes OpenMic (the app can't send anything at the moment it's killed).
+    func armStoppedAlert(after seconds: TimeInterval)
+    func disarmStoppedAlert()
 }
 
 enum PermissionStatus: Sendable, Equatable { case notDetermined, granted, denied }

@@ -31,10 +31,12 @@ final class RecordingCoordinator {
         self.services = services
         self.location = services.locationService
         self.places = PlaceStore(defaults: services.settings.defaults)
+        let calls = CallMonitor()
         self.listening = ListeningController(capture: services.capture,
                                              permissions: services.permissions,
                                              notifications: services.notifications,
-                                             settings: services.settings)
+                                             settings: services.settings,
+                                             isOnCall: { calls.isOnCall })
         self.processor = ConversationProcessor(context: context, dependencies: .init(
             transcriber: services.transcriber,
             diarizer: services.diarizer,
@@ -65,6 +67,11 @@ final class RecordingCoordinator {
                 processor.closeConversationIfIdle(force: true)
                 Task { await self.processor.processIfAllowed() }
             }
+        }
+        listening.onGap = { [weak self] gap in
+            guard let self else { return }
+            processor.context.insert(ListeningGap(gap))
+            try? processor.context.save()
         }
         services.notifications.registerCategories()
     }
@@ -158,7 +165,10 @@ final class RecordingCoordinator {
     // MARK: Lifecycle
 
     /// Launch: resume listening if iOS closed the app while it was listening.
-    func appLaunched(isForeground: Bool) { listening.restore(isForeground: isForeground) }
+    func appLaunched(isForeground: Bool) {
+        processor.recoverInterruptedClips()      // before capture opens a new file
+        listening.restore(isForeground: isForeground)
+    }
 
     func sceneBecameActive() {
         listening.appBecameActive()

@@ -2,11 +2,51 @@ import OpenMicCore
 import SwiftData
 import SwiftUI
 
+/// Today's list: conversations with "Paused …" markers between them, newest first.
+enum TimelineItem: Identifiable {
+    case conversation(Conversation)
+    case gap(ListeningGap)
+
+    var id: PersistentIdentifier {
+        switch self {
+        case .conversation(let item): item.persistentModelID
+        case .gap(let item): item.persistentModelID
+        }
+    }
+
+    var date: Date {
+        switch self {
+        case .conversation(let item): item.startedAt
+        case .gap(let item): item.startedAt
+        }
+    }
+}
+
+/// "Paused 2:14–2:31 PM (call)": a quiet divider where listening was interrupted.
+struct GapMarker: View {
+    let gap: ListeningGapRecord
+
+    var body: some View {
+        Label(gap.label(), systemImage: "pause.circle")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
+            .accessibilityLabel("Listening \(gap.label().lowercased())")
+    }
+}
+
 struct TodayView: View {
     @Environment(RecordingCoordinator.self) private var coordinator
     @Environment(\.modelContext) private var context
     @Query(filter: Conversation.todayPredicate(), sort: \Conversation.startedAt, order: .reverse)
     private var conversations: [Conversation]
+    @Query(filter: ListeningGap.todayPredicate(), sort: \ListeningGap.startedAt, order: .reverse)
+    private var gaps: [ListeningGap]
+
+    private var timeline: [TimelineItem] {
+        (conversations.map(TimelineItem.conversation) + gaps.map(TimelineItem.gap)).sorted { $0.date > $1.date }
+    }
 
     var body: some View {
         NavigationStack {
@@ -34,11 +74,16 @@ struct TodayView: View {
                                                    systemImage: "bubble.left.and.text.bubble.right",
                                                    description: Text("Start listening and your conversations will appear here, summarized."))
                         } else {
-                            ForEach(conversations) { conversation in
-                                NavigationLink(value: conversation) {
-                                    ConversationCard(conversation: conversation)
+                            ForEach(timeline) { item in
+                                switch item {
+                                case .conversation(let conversation):
+                                    NavigationLink(value: conversation) {
+                                        ConversationCard(conversation: conversation)
+                                    }
+                                    .buttonStyle(.plain)
+                                case .gap(let gap):
+                                    GapMarker(gap: gap.record)
                                 }
-                                .buttonStyle(.plain)
                             }
                         }
                     }
@@ -283,6 +328,13 @@ extension ConversationStatus {
 
 extension Conversation {
     static func todayPredicate() -> Predicate<Conversation> {
+        let start = Calendar.current.startOfDay(for: .now)
+        return #Predicate { $0.startedAt >= start }
+    }
+}
+
+extension ListeningGap {
+    static func todayPredicate() -> Predicate<ListeningGap> {
         let start = Calendar.current.startOfDay(for: .now)
         return #Predicate { $0.startedAt >= start }
     }

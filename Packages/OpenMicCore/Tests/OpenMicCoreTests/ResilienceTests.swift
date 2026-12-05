@@ -36,19 +36,40 @@ struct ListeningSupervisorTests {
 
     @Test func phoneCallResumes() {
         var s = listening()
-        #expect(s.handle(.interruptionBegan).isEmpty)
+        #expect(s.handle(.interruptionBegan) == [.scheduleRetry(after: 5)])
         #expect(s.state == .interrupted)
         #expect(s.handle(.interruptionEnded(shouldResume: true)) == [.startEngine])
         _ = s.handle(.engineStarted)
         #expect(s.isListening)
     }
 
-    @Test func nonResumableInterruptionPausesAndResumesOnForeground() {
+    @Test func nonResumableInterruptionKeepsCheckingThenResumesWithoutATap() {
         var s = listening()
         _ = s.handle(.interruptionBegan)
-        #expect(s.handle(.interruptionEnded(shouldResume: false)) == [.notifyPaused(.interruptionNotResumable)])
-        #expect(s.wantsListening)
-        #expect(s.handle(.appBecameActive) == [.startEngine])
+        #expect(s.handle(.interruptionEnded(shouldResume: false)) == [.startEngine])
+        #expect(s.handle(.engineFailed(isPermissionError: false)) == [.scheduleRetry(after: 5)])   // mic still busy
+        #expect(s.state == .interrupted && s.wantsListening)
+        #expect(s.handle(.retryTimerFired) == [.startEngine])
+        _ = s.handle(.engineStarted)
+        #expect(s.isListening)
+    }
+
+    @Test func voiceAppThatNeverSendsEndedIsStillRecovered() {
+        var s = listening()
+        _ = s.handle(.interruptionBegan)
+        #expect(s.handle(.retryTimerFired) == [.startEngine])
+        _ = s.handle(.engineStarted)
+        #expect(s.isListening)
+    }
+
+    @Test func micChecksGiveUpAfterTheLimit() {
+        var s = ListeningSupervisor(micCheckInterval: 5, micCheckLimit: 3)
+        _ = s.handle(.userStarted); _ = s.handle(.engineStarted)
+        _ = s.handle(.interruptionBegan)
+        _ = s.handle(.engineFailed(isPermissionError: false))
+        _ = s.handle(.engineFailed(isPermissionError: false))
+        #expect(s.handle(.engineFailed(isPermissionError: false)) == [.notifyPaused(.interruptionNotResumable)])
+        #expect(s.handle(.appBecameActive) == [.startEngine])          // foreground still recovers
     }
 
     @Test func restartFailuresBackOffThenPause() {
@@ -135,5 +156,36 @@ struct TimeoutTests {
         }
         #expect(value == nil)
         #expect(Date().timeIntervalSince(start) < 2)
+    }
+}
+
+@Suite("Listening gaps")
+struct ListeningGapTests {
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func recordsGapsWithTheirFirstCause() {
+        var tracker = GapTracker()
+        tracker.stopped(at: t0, cause: .call)
+        tracker.stopped(at: t0.addingTimeInterval(3), cause: .otherApp)      // same gap
+        let gap = tracker.resumed(at: t0.addingTimeInterval(17))
+        #expect(gap == ListeningGapRecord(start: t0, end: t0.addingTimeInterval(17), cause: .call))
+        #expect(!tracker.isOpen)
+    }
+
+    @Test func skipsBlipsAndUserStops() {
+        var tracker = GapTracker()
+        tracker.stopped(at: t0, cause: .headphones)
+        #expect(tracker.resumed(at: t0.addingTimeInterval(1)) == nil)
+        tracker.stopped(at: t0, cause: .call)
+        tracker.cancel()
+        #expect(tracker.resumed(at: t0.addingTimeInterval(60)) == nil)
+    }
+
+    @Test func labelsTheGap() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let gap = ListeningGapRecord(start: t0, end: t0.addingTimeInterval(17 * 60), cause: .call)
+        let label = gap.label(calendar: calendar, locale: Locale(identifier: "en_US"))
+        #expect(label.hasPrefix("Paused ") && label.hasSuffix("(call)") && label.contains("–"))
     }
 }

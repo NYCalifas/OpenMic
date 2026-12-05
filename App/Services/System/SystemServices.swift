@@ -92,6 +92,25 @@ struct NotificationService: NotificationScheduling {
             UNNotificationRequest(identifier: Self.pausedID, content: content, trigger: nil))
     }
 
+    nonisolated static let stoppedID = "listening-stopped"
+
+    func armStoppedAlert(after seconds: TimeInterval) {
+        let content = UNMutableNotificationContent()
+        content.title = "Listening stopped"
+        content.body = "OpenMic is no longer listening. Tap to resume."
+        content.categoryIdentifier = Self.category
+        content.interruptionLevel = .timeSensitive
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(60, seconds), repeats: false)
+        UNUserNotificationCenter.current().add(   // same id replaces the pending one
+            UNNotificationRequest(identifier: Self.stoppedID, content: content, trigger: trigger))
+    }
+
+    func disarmStoppedAlert() {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [Self.stoppedID])
+        center.removeDeliveredNotifications(withIdentifiers: [Self.stoppedID])
+    }
+
     func clearPaused() {
         let center = UNUserNotificationCenter.current()
         center.removeDeliveredNotifications(withIdentifiers: [Self.pausedID])

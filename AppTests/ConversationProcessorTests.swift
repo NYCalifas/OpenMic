@@ -288,6 +288,18 @@ struct ConversationProcessorTests {
         #expect(result.sources.contains { $0.text.contains("A party for Alex is scheduled at 4:30") })
     }
 
+    @Test func clipsCutOffByAppTerminationAreRecovered() throws {
+        store.onDisk = [(fileName: "known.aac", createdAt: t0, duration: 30),
+                        (fileName: "orphan.aac", createdAt: t0.addingTimeInterval(120), duration: 42)]
+        let processor = makeProcessor()
+        processor.enqueue(CapturedSegment(fileName: "known.aac", startedAt: t0, endedAt: t0.addingTimeInterval(30)))
+        processor.recoverInterruptedClips()
+        let clips = try conversations().flatMap { $0.audioClips.map(\.fileName) }
+        #expect(clips.sorted() == ["known.aac", "orphan.aac"])
+        processor.recoverInterruptedClips()                    // idempotent
+        #expect(try conversations().flatMap(\.audioClips).count == 2)
+    }
+
     @Test func legacyConversationsGetTodosAndTalkTimeIsCounted() async throws {
         let settings = isolatedSettings()
         let processor = makeProcessor(settings: settings)

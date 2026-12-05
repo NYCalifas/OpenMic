@@ -4,6 +4,15 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added (build 9)
+- **Auto-resume:** when a call, Siri or another app (e.g. a voice assistant) takes the mic, OpenMic checks every 5 s and resumes on its own as soon as the mic is free. It asks for a tap only after 30 minutes.
+- **Gap markers:** "Paused 2:14–2:31 PM (call)" on Today and inside a conversation's transcript, for any pause you didn't ask for (call, another app, audio device change, iOS closing the app).
+- **"Listening stopped" alert:** a safety-net notification that fires if listening has been off for 3 minutes without you stopping it, including when iOS closes OpenMic.
+
+### Changed (build 9)
+- Speaker labeling runs in 10-minute windows and matches voices across them, so memory stays about 40 MB however long a conversation runs (was about 230 MB per hour, capped at 1 hour).
+- Audio is written as crash-safe ADTS AAC and saved every 60 s. Clips cut off when iOS closes the app are recovered at the next launch.
+
 ### Fixed (build 8)
 - Ask: passages are stored even when the on-device embedding model returns nothing, and ranked by keywords. Launch re-indexes conversations that had no passages, so key points like "A party for Alex is scheduled at 4:30" are searchable ("Searched 0 conversations" bug).
 - Summaries say "You" instead of "Me" ("You are reminded to do laundry"); existing summaries are rewritten once.

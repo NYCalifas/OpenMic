@@ -18,6 +18,8 @@ public enum SettingsKey {
     public static let talkTimeLedger = "talkTimeLedger"
     public static let placeBook = "placeBook"
     public static let speakToAsk = "speakToAsk"
+    /// Last time capture was confirmed alive (gap marker after iOS closes the app).
+    public static let listeningHeartbeat = "listeningHeartbeat"
 }
 
 public enum ProcessingMode: String, CaseIterable, Identifiable, Sendable {

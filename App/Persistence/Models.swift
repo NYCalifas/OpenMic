@@ -230,3 +230,22 @@ final class PendingAudio {
         self.conversationID = conversationID
     }
 }
+
+/// A stretch when listening was paused without the user asking (call, another app,
+/// iOS closing OpenMic). Shown as "Paused 2:14–2:31 PM (call)" markers.
+@Model
+final class ListeningGap {
+    var startedAt: Date = Date()
+    var endedAt: Date = Date()
+    var causeRaw: String = GapCause.other.rawValue
+
+    init(_ record: ListeningGapRecord) {
+        startedAt = record.start
+        endedAt = record.end
+        causeRaw = record.cause.rawValue
+    }
+
+    var record: ListeningGapRecord {
+        ListeningGapRecord(start: startedAt, end: endedAt, cause: GapCause(rawValue: causeRaw) ?? .other)
+    }
+}

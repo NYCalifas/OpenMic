@@ -8,6 +8,7 @@ import SwiftUI
 /// and to-do links to the lines it came from: tap it to jump there, see the lines
 /// highlighted, fix them inline, then "Back to summary".
 struct ConversationDetailView: View {
+    @Query(sort: \ListeningGap.startedAt) private var allGaps: [ListeningGap]
     @Bindable var conversation: Conversation
     /// Opened from the To-dos tab: jump to this to-do's source lines.
     var focusTaskID: UUID?
@@ -296,6 +297,19 @@ struct ConversationDetailView: View {
         }
     }
 
+    /// A listening pause that ended right before this line (within the conversation).
+    private func gapBefore(_ segment: TranscriptSegment) -> ListeningGap? {
+        let segments = conversation.orderedSegments
+        guard let index = segments.firstIndex(where: { $0.id == segment.id }), index > 0 else { return nil }
+        let previousEnd = segments[index - 1].endedAt
+        return gapsDuringConversation.first { $0.startedAt >= previousEnd.addingTimeInterval(-1) && $0.endedAt <= segment.startedAt.addingTimeInterval(1) }
+    }
+
+    private var gapsDuringConversation: [ListeningGap] {
+        let start = conversation.startedAt, end = conversation.endedAt
+        return allGaps.filter { $0.startedAt >= start && $0.endedAt <= end }
+    }
+
     private var transcriptSection: some View {
         Section {
             if conversation.orderedSegments.isEmpty {
@@ -305,6 +319,10 @@ struct ConversationDetailView: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(conversation.orderedSegments) { segment in
+                if let gap = gapBefore(segment) {
+                    GapMarker(gap: gap.record)
+                        .listRowBackground(Color.clear)
+                }
                 TranscriptRow(segment: segment,
                               conversation: conversation,
                               isHighlighted: highlighted.contains(segment.id),

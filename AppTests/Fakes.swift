@@ -43,6 +43,9 @@ final class FakeNotifications: NotificationScheduling {
     func registerCategories() {}
     func notifyPaused(_ reason: ListeningSupervisor.PauseReason) { paused.append(reason) }
     func clearPaused() { clears += 1 }
+    private(set) var stoppedAlertArmed = false
+    func armStoppedAlert(after seconds: TimeInterval) { stoppedAlertArmed = true }
+    func disarmStoppedAlert() { stoppedAlertArmed = false }
 }
 
 struct FakeConditions: DeviceConditionsProviding {
@@ -130,6 +133,8 @@ final class FakeAudioStore: AudioStoring, @unchecked Sendable {
     }
     func delete(_ fileName: String) { deleted.append(fileName) }
     func deleteAll() { deletedAll = true }
+    var onDisk: [(fileName: String, createdAt: Date, duration: TimeInterval)] = []
+    func storedClips() -> [(fileName: String, createdAt: Date, duration: TimeInterval)] { onDisk }
 }
 
 func isolatedSettings(_ values: [String: Any] = [:]) -> SettingsStore {
@@ -162,4 +167,10 @@ final class FakeReminders: RemindersSyncing {
         return id
     }
     func isCompleted(reminderID: String) -> Bool? { reminders[reminderID]?.done }
+}
+
+/// Mutable value shared with closures in tests.
+final class Box<Value>: @unchecked Sendable {
+    var value: Value
+    init(_ value: Value) { self.value = value }
 }

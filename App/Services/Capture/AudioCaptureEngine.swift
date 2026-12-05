@@ -153,7 +153,8 @@ final class AudioCaptureEngine: AudioCapturing {
 private final class CaptureProcessor: @unchecked Sendable {
     var deliver: (@Sendable (CaptureEvent) -> Void)?
     /// Longest single file. Long monologues are split so transcription stays bounded.
-    let maxSegmentDuration: TimeInterval = 300
+    /// Clips close (and become safe to process) at least every 60 s of speech.
+    let maxSegmentDuration: TimeInterval = 60
     /// Audio kept before the VAD fires so first words aren't clipped.
     let preRollMax: TimeInterval = 0.5
 
@@ -251,7 +252,10 @@ private final class CaptureProcessor: @unchecked Sendable {
     }
 
     private func openFile() {
-        let name = "\(UUID().uuidString).m4a"
+        // ADTS AAC (.aac): a plain stream of self-contained frames, so a file cut off
+        // when iOS closes the app is still readable up to its last frame. (.m4a needs
+        // an index written at close and is unreadable without it.) Same size as .m4a.
+        let name = "\(UUID().uuidString).aac"
         let url = store.url(for: name)
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatMPEG4AAC,

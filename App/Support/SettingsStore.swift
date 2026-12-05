@@ -47,6 +47,11 @@ struct SettingsStore: @unchecked Sendable {
         nonmutating set { defaults.set(newValue, forKey: SettingsKey.wantsListening) }
     }
 
+    var listeningHeartbeat: Date? {
+        get { defaults.object(forKey: SettingsKey.listeningHeartbeat) as? Date }
+        nonmutating set { defaults.set(newValue, forKey: SettingsKey.listeningHeartbeat) }
+    }
+
     // MARK: Consent record (auditable: which terms, when)
 
     var consentVersion: Int { defaults.integer(forKey: SettingsKey.consentVersion) }

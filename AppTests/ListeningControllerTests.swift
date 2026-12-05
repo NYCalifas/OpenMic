@@ -48,6 +48,36 @@ struct ListeningControllerTests {
         #expect(capture.startCalls == 2)
     }
 
+    @Test func appThatKeepsTheMicIsCheckedUntilFreeAndLeavesAGapMarker() async {
+        let clock = Box(Date(timeIntervalSince1970: 1_800_000_000))
+        let gaps = Box<[ListeningGapRecord]>([])
+        let controller = ListeningController(capture: capture, permissions: permissions, notifications: notifications,
+                                             settings: settings, isOnCall: { true }, now: { clock.value }, sleep: { _ in })
+        controller.onGap = { gaps.value.append($0) }
+        await controller.start()
+        #expect(notifications.stoppedAlertArmed)              // "Listening stopped" safety net armed
+        capture.failuresBeforeSuccess = 2                       // mic still busy for two checks
+        capture.emit(.interruptionBegan)                        // no "ended" ever arrives
+        clock.value = clock.value.addingTimeInterval(17)
+        for _ in 0..<500 where !controller.isListening { await Task.yield() }
+        #expect(controller.isListening)                         // resumed without a tap
+        #expect(notifications.paused.isEmpty)
+        #expect(gaps.value.count == 1 && gaps.value.first?.cause == .call && gaps.value.first?.duration == 17)
+    }
+
+    @Test func userStopIsNotAGap() async {
+        let gaps = Box<[ListeningGapRecord]>([])
+        let controller = makeController()
+        controller.onGap = { gaps.value.append($0) }
+        await controller.start()
+        controller.stop()
+        await controller.start()
+        #expect(gaps.value.isEmpty)
+        controller.stop()
+        #expect(!notifications.stoppedAlertArmed)
+        #expect(settings.listeningHeartbeat == nil)
+    }
+
     @Test func failedRestartRetriesThenNotifies() async throws {
         let controller = makeController()
         await controller.start()

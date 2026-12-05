@@ -38,7 +38,8 @@ final class ConversationProcessor {
     /// Below this many words a "conversation" is noise ("ok", "thanks") and is dropped.
     static let minimumWords = 8
     /// ~1 h of 16 kHz audio ≈ 230 MB. Longer sessions use FluidAudio's streaming diarizer (Phase 2).
-    static let maxDiarizationSamples = 16_000 * 3_600
+    /// Speaker labeling runs on windows this long, so memory stays about 40 MB.
+    static let diarizationWindow: TimeInterval = 600
 
     let context: ModelContext
     private let deps: Dependencies
@@ -78,6 +79,23 @@ final class ConversationProcessor {
                                     endedAt: segment.endedAt, conversationID: conversation.id))
         save()
         refreshPendingCount()
+    }
+
+    /// Clips whose recording was cut off when iOS closed the app: the file is on disk
+    /// but was never queued. Queue them so that speech isn't lost. Call at launch,
+    /// before listening starts.
+    func recoverInterruptedClips() {
+        let pending = Set(((try? context.fetch(FetchDescriptor<PendingAudio>())) ?? []).map(\.fileName))
+        let attached = Set(((try? context.fetch(FetchDescriptor<Conversation>())) ?? []).flatMap { $0.audioClips.map(\.fileName) })
+        let orphans = deps.audioStore.storedClips()
+            .filter { !pending.contains($0.fileName) && !attached.contains($0.fileName) && $0.duration >= 1 }
+            .sorted { $0.createdAt < $1.createdAt }
+        for clip in orphans {
+            log.info("Recovered a clip cut off by app termination (\(Int(clip.duration)) s)")
+            enqueue(CapturedSegment(fileName: clip.fileName, startedAt: clip.createdAt,
+                                    endedAt: clip.createdAt.addingTimeInterval(clip.duration)))
+        }
+        if !orphans.isEmpty { closeConversationIfIdle(force: true) }
     }
 
     /// Closes the open conversation if the silence gap has passed (or `force`).
@@ -424,17 +442,27 @@ final class ConversationProcessor {
     /// Failure is non-fatal: the conversation keeps going without labels.
     private func labelSpeakers(in conversation: Conversation) async {
         do {
-            let (samples, offsets) = try deps.audioStore.loadSamples(of: conversation.audioClips)
-            guard !samples.isEmpty, samples.count < Self.maxDiarizationSamples else { return }
-            let turns = try await deps.diarizer.diarize(samples: samples)
-            guard !turns.isEmpty else { return }
-            for segment in conversation.segments {
-                guard let clip = conversation.audioClips.first(where: {
-                    segment.startedAt >= $0.startedAt.addingTimeInterval(-0.5) && segment.startedAt <= $0.endedAt
-                }), let offset = offsets[clip.fileName] else { continue }
-                let start = offset + segment.startedAt.timeIntervalSince(clip.startedAt)
-                let end = offset + segment.endedAt.timeIntervalSince(clip.startedAt)
-                segment.speakerKey = SpeakerTurns.speaker(from: start, to: end, in: turns)
+            // Windows of ≤10 minutes keep memory flat however long the conversation is;
+            // voices are matched across windows so "Speaker 2" stays the same person.
+            let clips = conversation.audioClips.sorted { $0.startedAt < $1.startedAt }
+            let windows = SpeakerWindows.plan(clips.map { (id: $0, duration: $0.endedAt.timeIntervalSince($0.startedAt)) },
+                                              maxDuration: Self.diarizationWindow)
+            var stitcher = SpeakerWindows.Stitcher()
+            for window in windows {
+                let (samples, offsets) = try deps.audioStore.loadSamples(of: window)
+                guard !samples.isEmpty else { continue }
+                let diarized = try await deps.diarizer.diarizeWithVoices(samples: samples)
+                guard !diarized.turns.isEmpty else { continue }
+                let turns = stitcher.add(diarized.turns, voices: diarized.voices)
+                let names = Set(window.map(\.fileName))
+                for segment in conversation.segments {
+                    guard let clip = window.first(where: {
+                        segment.startedAt >= $0.startedAt.addingTimeInterval(-0.5) && segment.startedAt <= $0.endedAt
+                    }), names.contains(clip.fileName), let offset = offsets[clip.fileName] else { continue }
+                    let start = offset + segment.startedAt.timeIntervalSince(clip.startedAt)
+                    let end = offset + segment.endedAt.timeIntervalSince(clip.startedAt)
+                    segment.speakerKey = SpeakerTurns.speaker(from: start, to: end, in: turns)
+                }
             }
         } catch {
             log.error("Diarization failed: \(error.localizedDescription)")
@@ -529,6 +557,9 @@ final class ConversationProcessor {
             conversation.chunks.filter { $0.kind == .transcript }.forEach { context.delete($0) }
             if !conversation.chunks.contains(where: { $0.kind == .summary }) { indexSummary(conversation) }
             conversation.isArchived = true
+        }
+        for gap in (try? context.fetch(FetchDescriptor<ListeningGap>(predicate: #Predicate { $0.endedAt < cutoff }))) ?? [] {
+            context.delete(gap)
         }
         save()
     }
