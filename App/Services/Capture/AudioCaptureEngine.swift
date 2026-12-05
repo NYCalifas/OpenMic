@@ -142,6 +142,7 @@ final class AudioCaptureEngine: AudioCapturing {
                                             object: session, queue: .main) { [weak self] note in
             let typeRaw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             let optionsRaw = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            let reasonRaw = note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt
             MainActor.assumeIsolated {
                 guard let self, let typeRaw, let type = AVAudioSession.InterruptionType(rawValue: typeRaw) else { return }
                 switch type {
@@ -152,6 +153,9 @@ final class AudioCaptureEngine: AudioCapturing {
                     self.engine.stop()
                     self.processor.flush()
                     self.isRunning = false
+                    if reasonRaw.flatMap(AVAudioSession.InterruptionReason.init(rawValue:)) == .builtInMicMuted {
+                        self.onEvent?(.micMuted)
+                    }
                     self.onEvent?(.interruptionBegan)
                 case .ended:
                     let resume = AVAudioSession.InterruptionOptions(rawValue: optionsRaw).contains(.shouldResume)
@@ -171,6 +175,7 @@ final class AudioCaptureEngine: AudioCapturing {
                 let reason = reasonRaw.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
                 guard reason == .newDeviceAvailable || reason == .oldDeviceUnavailable else { return }
                 self.stop()
+                if reason == .oldDeviceUnavailable { self.onEvent?(.headsetDisconnected) }
                 self.onEvent?(.routeChanged)
             }
         })

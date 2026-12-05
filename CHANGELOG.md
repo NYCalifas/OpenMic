@@ -4,6 +4,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Changed (build 11)
+- Gap markers say why listening paused: "(Phone call)" for Phone, FaceTime and VoIP calls, "(AirPods disconnected)", "(Mic muted)" or "(Another app)".
+
 ### Fixed (build 10)
 - Crash when another app (for example a voice assistant or dictation) took the mic while listening. Auto-resume restarted the mic while the old audio tap was still installed. The tap is now released when the interruption begins and cleared before every start.
 

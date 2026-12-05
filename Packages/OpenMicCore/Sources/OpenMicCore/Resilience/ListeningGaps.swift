@@ -2,16 +2,19 @@ import Foundation
 
 /// Why listening stopped while the user wanted it on.
 public enum GapCause: String, Codable, Sendable, CaseIterable {
-    case call, otherApp, headphones, audioReset, appClosed, other
+    case call, otherApp, headphones, airPodsDisconnected, micMuted, audioReset, appClosed, other
 
+    /// Shown in brackets: "Paused 2:14–2:31 PM (Phone call)".
     public var label: String {
         switch self {
-        case .call: "call"
-        case .otherApp: "another app"
-        case .headphones: "audio device changed"
-        case .audioReset: "audio reset"
-        case .appClosed: "app closed"
-        case .other: "paused"
+        case .call: "Phone call"                       // Phone, FaceTime and VoIP (CallKit)
+        case .otherApp: "Another app"
+        case .headphones: "Audio device changed"
+        case .airPodsDisconnected: "AirPods disconnected"
+        case .micMuted: "Mic muted"
+        case .audioReset: "Audio reset"
+        case .appClosed: "App closed"
+        case .other: "Paused"
         }
     }
 }

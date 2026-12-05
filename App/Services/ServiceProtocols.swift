@@ -21,6 +21,9 @@ enum CaptureEvent: Sendable, Equatable {
     case level(Float)
     case segment(CapturedSegment)
     case interruptionBegan
+    /// Sent just before `interruptionBegan` / `routeChanged` to say why (gap labels).
+    case micMuted
+    case headsetDisconnected
     case interruptionEnded(shouldResume: Bool)
     case routeChanged
     case mediaServicesReset

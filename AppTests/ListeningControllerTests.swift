@@ -80,6 +80,24 @@ struct ListeningControllerTests {
         #expect(relaunched.micChoice == .airPods)
     }
 
+    @Test func gapLabelsSayWhy() async {
+        let clock = Box(Date(timeIntervalSince1970: 1_800_000_000))
+        let gaps = Box<[ListeningGapRecord]>([])
+        let controller = ListeningController(capture: capture, permissions: permissions, notifications: notifications,
+                                             settings: settings, now: { clock.value }, sleep: { _ in })
+        controller.onGap = { gaps.value.append($0) }
+        await controller.start()
+        capture.emit(.micMuted)
+        capture.emit(.interruptionBegan)
+        clock.value = clock.value.addingTimeInterval(30)
+        capture.emit(.interruptionEnded(shouldResume: true))
+        capture.emit(.interruptionBegan)                       // plain interruption, not on a call
+        clock.value = clock.value.addingTimeInterval(30)
+        capture.emit(.interruptionEnded(shouldResume: true))
+        #expect(gaps.value.map(\.cause) == [.micMuted, .otherApp])
+        #expect(gaps.value.first?.label().hasSuffix("(Mic muted)") == true)
+    }
+
     @Test func userStopIsNotAGap() async {
         let gaps = Box<[ListeningGapRecord]>([])
         let controller = makeController()

@@ -186,6 +186,6 @@ struct ListeningGapTests {
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let gap = ListeningGapRecord(start: t0, end: t0.addingTimeInterval(17 * 60), cause: .call)
         let label = gap.label(calendar: calendar, locale: Locale(identifier: "en_US"))
-        #expect(label.hasPrefix("Paused ") && label.hasSuffix("(call)") && label.contains("–"))
+        #expect(label.hasPrefix("Paused ") && label.hasSuffix("(Phone call)") && label.contains("–"))
     }
 }

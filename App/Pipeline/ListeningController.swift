@@ -173,12 +173,16 @@ final class ListeningController {
         case .speechStarted: isCapturingSpeech = true
         case .speechEnded: isCapturingSpeech = false
         case .segment(let segment): onSegment?(segment)
+        case .micMuted:
+            pendingCause = .micMuted
+        case .headsetDisconnected:
+            pendingCause = .airPodsDisconnected
         case .interruptionBegan:
-            pendingCause = isOnCall() ? .call : .otherApp
+            pendingCause = isOnCall() ? .call : (pendingCause == .micMuted ? .micMuted : .otherApp)
             send(.interruptionBegan)
         case .interruptionEnded(let resume): send(.interruptionEnded(shouldResume: resume))
         case .routeChanged:
-            pendingCause = .headphones
+            if pendingCause != .airPodsDisconnected { pendingCause = .headphones }
             send(.routeChanged)
         case .mediaServicesReset:
             pendingCause = .audioReset
