@@ -1,0 +1,74 @@
+import Foundation
+import Testing
+@testable import OpenMicCore
+
+@Suite("Ask understanding")
+struct AskUnderstandingTests {
+    var calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        calendar.locale = Locale(identifier: "en_US")
+        return calendar
+    }()
+    /// Saturday, Dec 5 2026, 15:00 UTC
+    var now: Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 15))! }
+    func day(_ month: Int, _ day: Int, year: Int = 2026) -> Date { calendar.date(from: DateComponents(year: year, month: month, day: day))! }
+
+    @Test func lastWeekdayAndAgo() throws {
+        let tuesday = try #require(DateHint.match(in: "What did Maya say last Tuesday?", calendar: calendar, now: now))
+        #expect(tuesday.range.lowerBound == day(12, 1))
+        #expect(tuesday.label == "Tuesday")
+        let ago = try #require(DateHint.match(in: "what happened 3 days ago", calendar: calendar, now: now))
+        #expect(ago.range.lowerBound == day(12, 2))
+        let words = try #require(DateHint.match(in: "a couple weeks ago", calendar: calendar, now: now))
+        #expect(words.label == "2 weeks ago")
+    }
+
+    @Test func monthsAndPastSpans() throws {
+        let march = try #require(DateHint.match(in: "What did we decide in March?", calendar: calendar, now: now))
+        #expect(march.range.lowerBound == day(3, 1))
+        let lastMonth = try #require(DateHint.match(in: "budget talks last month", calendar: calendar, now: now))
+        #expect(lastMonth.range.lowerBound == day(11, 1))
+        let past = try #require(DateHint.match(in: "anything in the past 10 days", calendar: calendar, now: now))
+        #expect(past.range.lowerBound == day(11, 25))
+        #expect(past.range.contains(now))
+        #expect(DateHint.match(in: "Who may help?", calendar: calendar, now: now) == nil)   // "may" isn't May
+    }
+
+    @Test func personHint() {
+        let names: Set<String> = ["Maya", "Daniel Ortiz", "Me", "Speaker 2"]
+        #expect(PersonHint.match(in: "What did Maya say about the launch?", names: names) == "Maya")
+        #expect(PersonHint.match(in: "Daniel's deadline?", names: names) == "Daniel Ortiz")
+        #expect(PersonHint.match(in: "what did I say", names: names) == nil)
+    }
+
+    @Test func followUps() {
+        #expect(FollowUp.isFollowUp("What about Daniel?"))
+        #expect(FollowUp.isFollowUp("When was that?"))
+        #expect(!FollowUp.isFollowUp("What book did Maya recommend at the café on Tuesday morning?"))
+        #expect(FollowUp.retrievalQuery("what about Daniel?", previous: "Who owns the budget?") == "Who owns the budget? what about Daniel?")
+        #expect(FollowUp.retrievalQuery("Where is the dentist?", previous: "x") == "Where is the dentist?")
+    }
+
+    @Test func quantizationKeepsRanking() {
+        let a = VectorMath.normalized([1, 2, 3])!, b = VectorMath.normalized([1, 2, 2.9])!, c = VectorMath.normalized([-3, 1, 0])!
+        let qa = VectorMath.dequantize(VectorMath.quantize(a))
+        #expect(VectorMath.dot(qa, b) > VectorMath.dot(qa, c))
+        #expect(abs(VectorMath.dot(qa, a) - 1) < 0.02)
+    }
+
+    @Test func factLookups() {
+        let facts = [
+            ConversationFact(title: "Coffee with Maya", start: day(12, 5), duration: 600, place: "Café", people: ["Maya"],
+                             todos: [.init(task: "Send deck", owner: "Me", isDone: false)]),
+            ConversationFact(title: "Budget", start: day(12, 4), duration: 1_200, place: "Office", people: ["Daniel"],
+                             todos: [.init(task: "Propose cuts", owner: "Daniel", isDone: false),
+                                     .init(task: "Review contract", owner: "Me", isDone: true)]),
+        ]
+        #expect(RecallFacts.todos(facts, owner: "Me", status: .open, range: nil).contains("Send deck"))
+        #expect(!RecallFacts.todos(facts, owner: "Me", status: .open, range: nil).contains("Review contract"))
+        #expect(RecallFacts.conversations(facts, person: "Maya", place: nil, range: nil).hasPrefix("1 conversation, 10 min"))
+        #expect(RecallFacts.conversations(facts, person: nil, place: nil, range: nil).hasPrefix("2 conversations, 30 min"))
+        #expect(RecallFacts.people(facts, range: nil).contains("Maya: 1 conversation"))
+    }
+}

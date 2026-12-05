@@ -186,12 +186,14 @@ struct AskView: View {
         guard !trimmed.isEmpty, !isBusy else { return }
         draft = ""
         typingInstead = false
+        // Earlier answered turns in this thread, so follow-ups ("what about Daniel?") work.
+        let history = exchanges.compactMap { item in item.result.map { RecallTurn(question: item.question, answer: $0.answer) } }
         let exchange = Exchange(question: trimmed)
         exchanges.append(exchange)
         Task {
             let outcome: Result<RecallResult, Error>
             do {
-                outcome = .success(try await coordinator.makeRecallEngine().ask(trimmed))
+                outcome = .success(try await coordinator.makeRecallEngine().ask(trimmed, history: history))
             } catch {
                 outcome = .failure(error)
             }
@@ -262,6 +264,11 @@ private struct AnswerCard: View {
             Text(result.answer)
                 .font(.title3)
                 .textSelection(.enabled)
+            if !result.scope.isEmpty {
+                Label(result.scope, systemImage: "magnifyingglass")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
             if !result.sources.isEmpty {
                 Text("Sources").font(.headline).padding(.top, 4)

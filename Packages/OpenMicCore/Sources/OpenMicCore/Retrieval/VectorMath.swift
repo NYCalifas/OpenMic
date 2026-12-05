@@ -35,4 +35,16 @@ public enum VectorMath {
         guard bytes.count % MemoryLayout<Float>.size == 0 else { return [] }
         return bytes.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
     }
+
+    // MARK: Compact (int8) storage
+
+    /// Unit vectors have components in -1...1, so int8 with a fixed scale keeps
+    /// ranking intact at a quarter of the size.
+    public static func quantize(_ v: [Float]) -> [UInt8] {
+        v.map { UInt8(bitPattern: Int8(max(-127, min(127, ($0 * 127).rounded())))) }
+    }
+
+    public static func dequantize(_ bytes: [UInt8]) -> [Float] {
+        bytes.map { Float(Int8(bitPattern: $0)) / 127 }
+    }
 }

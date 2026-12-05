@@ -279,4 +279,16 @@ struct ConversationProcessorTests {
         #expect(calendar.component(.month, from: onDay) == 12)
         #expect(calendar.component(.day, from: onDay) == 15)
     }
+
+    @Test func retentionKeepsSummariesSearchable() async throws {
+        let processor = makeProcessor(now: t0.addingTimeInterval(40 * 86_400))
+        let conversation = try await summarizedConversation(processor)
+        #expect(conversation.chunks.contains { $0.kind == .summary })
+        processor.purge(olderThanDays: 30)
+        #expect(conversation.isArchived)
+        #expect(conversation.segments.isEmpty)
+        #expect(conversation.chunks.allSatisfy { $0.kind == .summary })
+        #expect(conversation.chunks.first?.text.contains("Tell design") == true)
+        #expect(conversation.taskItems.count == 1)
+    }
 }

@@ -30,21 +30,21 @@ struct RecallEngineTests {
     @Test func findsRelevantChunk() throws {
         add("Maya: the launch moved to Friday", at: now.addingTimeInterval(-3_600), title: "Launch")
         add("lunch at the dentist", at: now.addingTimeInterval(-7_200), title: "Errands")
-        let results = try engine().retrieve("When is the launch?")
+        let results = try engine().retrieve("When is the launch?").sources
         #expect(results.first?.conversationTitle == "Launch")
     }
 
     @Test func dateHintFilters() throws {
         add("budget review with Maya", at: now.addingTimeInterval(-86_400), title: "Yesterday")
         add("budget review with Maya", at: now.addingTimeInterval(-10 * 86_400), title: "Old")
-        let results = try engine().retrieve("What did we say about the budget yesterday?")
+        let results = try engine().retrieve("What did we say about the budget yesterday?").sources
         #expect(results.map(\.conversationTitle) == ["Yesterday"])
     }
 
     @Test func placeHintFilters() throws {
         add("contract budget talk", at: now.addingTimeInterval(-3_600), place: "Office", title: "At office")
         add("contract budget talk", at: now.addingTimeInterval(-3_600), place: "Home", title: "At home")
-        let results = try engine().retrieve("contract discussion at the office")
+        let results = try engine().retrieve("contract discussion at the office").sources
         #expect(results.map(\.conversationTitle) == ["At office"])
     }
 
@@ -66,5 +66,23 @@ struct RecallEngineTests {
         let result = try await engine().ask("anything about the launch?")
         #expect(result.sources.isEmpty)
         #expect(result.answer.contains("couldn't find"))
+    }
+
+    @Test func personFilterAndScope() throws {
+        add("budget review", at: now.addingTimeInterval(-3_600), title: "With Maya")
+        add("budget review", at: now.addingTimeInterval(-3_600), title: "With Daniel")
+        let conversations = try container.mainContext.fetch(FetchDescriptor<Conversation>())
+        conversations.first { $0.title == "With Maya" }?.speakerNames = ["2": "Maya"]
+        conversations.first { $0.title == "With Daniel" }?.speakerNames = ["2": "Daniel"]
+        let (sources, scope) = try engine().retrieve("What did Maya say about the budget?")
+        #expect(sources.map(\.conversationTitle) == ["With Maya"])
+        #expect(scope == "Searched 1 conversation · with Maya")
+    }
+
+    @Test func followUpReusesPreviousQuestion() async throws {
+        add("Maya: the launch moved to Friday", at: now.addingTimeInterval(-3_600), title: "Launch")
+        let answerer = FakeAnswerer()
+        let result = try await engine(answerer: answerer).ask("and why?", history: [RecallTurn(question: "When is the launch?", answer: "Friday")])
+        #expect(result.sources.first?.conversationTitle == "Launch")
     }
 }

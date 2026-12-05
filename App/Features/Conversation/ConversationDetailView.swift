@@ -299,7 +299,9 @@ struct ConversationDetailView: View {
     private var transcriptSection: some View {
         Section {
             if conversation.orderedSegments.isEmpty {
-                Text("Transcript is being prepared on device.")
+                Text(conversation.isArchived
+                     ? "The transcript was removed on your retention schedule. The summary, key points and to-dos are kept."
+                     : "Transcript is being prepared on device.")
                     .foregroundStyle(.secondary)
             }
             ForEach(conversation.orderedSegments) { segment in

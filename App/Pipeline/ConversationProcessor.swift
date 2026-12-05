@@ -261,6 +261,7 @@ final class ConversationProcessor {
     func commitEdits(to conversation: Conversation) {
         conversation.syncMirrors()
         pushReminders(for: conversation)
+        indexSummary(conversation)
         save()
     }
 
@@ -287,6 +288,22 @@ final class ConversationProcessor {
             && (!conversation.actionItems.isEmpty || !conversation.summary.isEmpty) {
             conversation.backfillSourcedItems()
             changed = true
+        }
+        // Summaries became searchable in this build.
+        for conversation in all where !conversation.chunks.contains(where: { $0.kind == .summary }) {
+            indexSummary(conversation)
+            changed = true
+        }
+        // Compact older Float32 vectors to int8 (4× smaller, same ranking).
+        let compactedKey = "compactIndexV1"
+        if !deps.settings.defaults.bool(forKey: compactedKey) {
+            for chunk in (try? context.fetch(FetchDescriptor<MemoryChunk>())) ?? []
+            where chunk.embeddingInt8.isEmpty && !chunk.embeddingData.isEmpty {
+                chunk.embeddingInt8 = Data(VectorMath.quantize(VectorMath.decode([UInt8](chunk.embeddingData))))
+                chunk.embeddingData = Data()
+                changed = true
+            }
+            deps.settings.defaults.set(true, forKey: compactedKey)
         }
         if changed { save() }
     }
@@ -404,7 +421,7 @@ final class ConversationProcessor {
     // MARK: Index
 
     private func index(_ conversation: Conversation) {
-        conversation.chunks.forEach { context.delete($0) }
+        conversation.chunks.filter { $0.kind == .transcript }.forEach { context.delete($0) }
         let chunks = Chunker.chunks(from: conversation.transcriptLines, speakerName: conversation.speakerName(for:))
         for chunk in chunks {
             guard let vector = deps.embedder.embed(chunk.text) else { continue }
@@ -413,6 +430,28 @@ final class ConversationProcessor {
             memory.conversation = conversation
             context.insert(memory)
         }
+        indexSummary(conversation)
+    }
+
+    /// One searchable chunk with the summary, key points and to-dos. It outlives the
+    /// transcript when retention archives the conversation.
+    func indexSummary(_ conversation: Conversation) {
+        conversation.chunks.filter { $0.kind == .summary }.forEach { context.delete($0) }
+        let text = Self.summaryText(conversation)
+        guard !text.isEmpty, let vector = deps.embedder.embed(text) else { return }
+        let memory = MemoryChunk(startedAt: conversation.startedAt, text: text, embedding: vector,
+                                 embeddingModel: deps.embedder.modelID, kind: .summary)
+        memory.conversation = conversation
+        context.insert(memory)
+    }
+
+    static func summaryText(_ conversation: Conversation) -> String {
+        guard !conversation.summary.isEmpty || !conversation.keyPoints.isEmpty || !conversation.actionItems.isEmpty else { return "" }
+        var parts = ["Summary of \"\(conversation.title)\": \(conversation.summary)"]
+        if !conversation.keyPoints.isEmpty { parts.append("Key points: " + conversation.keyPoints.joined(separator: "; ")) }
+        let tasks = conversation.visibleTasks.map { "\($0.owner): \($0.task)\($0.isDone ? " (done)" : "")" }
+        if !tasks.isEmpty { parts.append("To-dos: " + tasks.joined(separator: "; ")) }
+        return parts.joined(separator: "\n")
     }
 
     // MARK: Location
@@ -433,11 +472,22 @@ final class ConversationProcessor {
 
     func purge(olderThanDays days: Int) {
         guard days > 0, let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: deps.now()) else { return }
-        let old = (try? context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.endedAt < cutoff }))) ?? []
+        let old = (try? context.fetch(FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.endedAt < cutoff && !$0.isArchived }))) ?? []
         for conversation in old {
             if conversation === currentConversation { currentConversation = nil }
             deleteAudio(of: conversation)
-            context.delete(conversation)   // per-object delete so cascade rules apply
+            // Keep what was learned (summary, key points, to-dos); drop the transcript.
+            guard conversation.status == .summarized,
+                  !conversation.summary.isEmpty || !conversation.actionItems.isEmpty || !conversation.keyPoints.isEmpty else {
+                context.delete(conversation)   // nothing worth keeping
+                continue
+            }
+            if conversation.summaryItems.isEmpty { conversation.backfillSourcedItems() }
+            conversation.segments.forEach { context.delete($0) }
+            conversation.chunks.filter { $0.kind == .transcript }.forEach { context.delete($0) }
+            if !conversation.chunks.contains(where: { $0.kind == .summary }) { indexSummary(conversation) }
+            conversation.isArchived = true
         }
         save()
     }

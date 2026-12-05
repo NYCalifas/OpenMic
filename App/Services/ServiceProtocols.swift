@@ -107,10 +107,18 @@ struct RecallExcerpt: Sendable, Equatable {
     let text: String
 }
 
+/// A previous question and answer in the same Ask thread (for follow-ups).
+struct RecallTurn: Sendable, Equatable {
+    let question: String
+    let answer: String
+}
+
 protocol RecallAnswering: Sendable {
     var isAvailable: Bool { get }
     /// Returns the answer and the 1-based numbers of the excerpts it relied on.
-    func answer(question: String, excerpts: [RecallExcerpt]) async throws -> (answer: String, cited: [Int])
+    /// `facts` back the lookup tools (to-dos, counts, people); `history` holds earlier turns.
+    func answer(question: String, excerpts: [RecallExcerpt], facts: [ConversationFact],
+                history: [RecallTurn]) async throws -> (answer: String, cited: [Int])
 }
 
 // MARK: Reminders

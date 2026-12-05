@@ -104,7 +104,8 @@ final class FakeSummarizer: Summarizing, @unchecked Sendable {
 
 struct FakeAnswerer: RecallAnswering {
     var isAvailable = true
-    func answer(question: String, excerpts: [RecallExcerpt]) async throws -> (answer: String, cited: [Int]) {
+    func answer(question: String, excerpts: [RecallExcerpt], facts: [ConversationFact],
+                history: [RecallTurn]) async throws -> (answer: String, cited: [Int]) {
         ("Found \(excerpts.count)", excerpts.isEmpty ? [] : [1])
     }
 }

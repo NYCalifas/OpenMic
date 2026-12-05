@@ -30,6 +30,8 @@ final class Conversation {
     var taskItems: [TaskItem] = []
     /// The transcript changed since the summary was generated.
     var needsSummaryUpdate: Bool = false
+    /// Transcript removed by retention; summary, key points and to-dos are kept (and searchable).
+    var isArchived: Bool = false
 
     var statusRaw: String = ConversationStatus.recording.rawValue
 
@@ -178,26 +180,35 @@ final class TranscriptSegment {
     }
 }
 
-/// A ~150–250 word window of transcript used for semantic recall (RAG).
+/// A unit of semantic recall (RAG): a ~150–250 word window of transcript, or a
+/// conversation's summary, key points and to-dos.
 @Model
 final class MemoryChunk {
+    enum Kind: String { case transcript, summary }
+
     var id: UUID = UUID()
     var startedAt: Date = Date()
     var text: String = ""
-    /// Float32 vector stored as raw bytes (compact, fast to load).
+    /// Legacy Float32 vector (chunks indexed before compact storage).
     @Attribute(.externalStorage) var embeddingData: Data = Data()
+    /// Compact int8 vector: a quarter of the size, same ranking.
+    var embeddingInt8: Data = Data()
     var embeddingModel: String = ""
+    var kindRaw: String = Kind.transcript.rawValue
     var conversation: Conversation?
 
-    init(startedAt: Date, text: String, embedding: [Float], embeddingModel: String) {
+    init(startedAt: Date, text: String, embedding: [Float], embeddingModel: String, kind: Kind = .transcript) {
         self.startedAt = startedAt
         self.text = text
-        self.embeddingData = Data(VectorMath.encode(embedding))
+        self.embeddingInt8 = Data(VectorMath.quantize(embedding))
         self.embeddingModel = embeddingModel
+        self.kindRaw = kind.rawValue
     }
 
+    var kind: Kind { Kind(rawValue: kindRaw) ?? .transcript }
+
     var embedding: [Float] {
-        VectorMath.decode([UInt8](embeddingData))
+        embeddingInt8.isEmpty ? VectorMath.decode([UInt8](embeddingData)) : VectorMath.dequantize([UInt8](embeddingInt8))
     }
 }
 

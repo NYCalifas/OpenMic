@@ -90,12 +90,12 @@ enum ModelFactory {
         SystemLanguageModel.default.isAvailable || PrivateCloudComputeLanguageModel().isAvailable
     }
 
-    static func session(instructions: String) -> LanguageModelSession {
+    static func session(instructions: String, tools: [any Tool] = []) -> LanguageModelSession {
         switch effective {
         case .privateCloud:
-            LanguageModelSession(model: PrivateCloudComputeLanguageModel(), instructions: instructions)
+            LanguageModelSession(model: PrivateCloudComputeLanguageModel(), tools: tools, instructions: instructions)
         case .onDevice:
-            LanguageModelSession(model: SystemLanguageModel.default, instructions: instructions)
+            LanguageModelSession(model: SystemLanguageModel.default, tools: tools, instructions: instructions)
         }
     }
 
@@ -189,25 +189,94 @@ struct RecallResponse {
 struct FoundationModelsRecallAnswerer: RecallAnswering {
     var isAvailable: Bool { ModelFactory.isAvailable }
 
-    func answer(question: String, excerpts: [RecallExcerpt]) async throws -> (answer: String, cited: [Int]) {
+    func answer(question: String, excerpts: [RecallExcerpt], facts: [ConversationFact],
+                history: [RecallTurn]) async throws -> (answer: String, cited: [Int]) {
         let context = excerpts.map { excerpt in
             let place = excerpt.placeName.map { " at \($0)" } ?? ""
             return "[\(excerpt.number)] \(excerpt.date.formatted(date: .abbreviated, time: .shortened))\(place) — \(excerpt.conversationTitle):\n\(excerpt.text)"
         }.joined(separator: "\n\n")
+        let earlier = history.map { "Q: \($0.question)\nA: \($0.answer)" }.joined(separator: "\n")
 
         let session = ModelFactory.session(instructions: """
         You help the user remember things from their own past conversations.
         Excerpts are labeled by speaker; "Me" is the user. Say who said what.
-        Answer using only the numbered excerpts provided. Excerpts are speech transcripts
+        Answer using only the numbered excerpts and the lookup tools. Excerpts are speech transcripts
         and may contain recognition errors. Never invent facts. Mention when it was said.
+        For to-dos, counts ("how many", "how often"), lists ("all my…") or who the user talks with,
+        call the lookup tools: they cover every stored conversation, not just these excerpts.
         Today is \(Date.now.formatted(date: .complete, time: .omitted)).
-        """)
+        """, tools: [FindTodosTool(facts: facts), FindConversationsTool(facts: facts), PeopleTool(facts: facts)])
+        let prompt = (earlier.isEmpty ? "" : "Earlier in this chat:\n\(earlier)\n\n")
+            + "Excerpts:\n\(context.isEmpty ? "(none matched)" : context)\n\nQuestion: \(question)"
         do {
-            let response = try await session.respond(to: "Excerpts:\n\(context)\n\nQuestion: \(question)",
-                                                     generating: RecallResponse.self)
+            let response = try await session.respond(to: prompt, generating: RecallResponse.self)
             return (response.content.answer, response.content.citedExcerpts)
         } catch {
             throw OpenMicError.intelligenceUnavailable(error.localizedDescription)
         }
+    }
+}
+
+// MARK: - Lookup tools (structured questions over all stored conversations)
+
+private let periodGuide = "Time period in plain words, like \"today\", \"last week\", \"in March\", \"past 30 days\", or \"all\"."
+
+private func period(_ text: String) -> Range<Date>? { DateHint.range(in: text) }
+
+struct FindTodosTool: Tool {
+    let name = "findTodos"
+    let description = "Lists to-dos from the user's conversations, filtered by owner, status and time period."
+    let facts: [ConversationFact]
+
+    @Generable
+    struct Arguments {
+        @Guide(description: "Whose to-dos: \"Me\" for the user, a person's name, or \"anyone\".")
+        var owner: String
+        @Guide(description: "Which to-dos.", .anyOf(["open", "done", "all"]))
+        var status: String
+        @Guide(description: periodGuide)
+        var period: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        RecallFacts.todos(facts, owner: arguments.owner,
+                          status: RecallFacts.TodoStatus(rawValue: arguments.status) ?? .open,
+                          range: period(arguments.period))
+    }
+}
+
+struct FindConversationsTool: Tool {
+    let name = "findConversations"
+    let description = "Counts and lists the user's conversations, with total talk time, filtered by person, place and time period."
+    let facts: [ConversationFact]
+
+    @Generable
+    struct Arguments {
+        @Guide(description: "A person's name, or \"anyone\".")
+        var person: String
+        @Guide(description: "A place name, or \"any\".")
+        var place: String
+        @Guide(description: periodGuide)
+        var period: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        RecallFacts.conversations(facts, person: arguments.person, place: arguments.place, range: period(arguments.period))
+    }
+}
+
+struct PeopleTool: Tool {
+    let name = "listPeople"
+    let description = "Lists the people the user talks with most, with how many conversations."
+    let facts: [ConversationFact]
+
+    @Generable
+    struct Arguments {
+        @Guide(description: periodGuide)
+        var period: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        RecallFacts.people(facts, range: period(arguments.period))
     }
 }

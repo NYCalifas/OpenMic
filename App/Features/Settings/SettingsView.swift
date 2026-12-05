@@ -104,7 +104,7 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Keep audio recordings", isOn: $keepAudio)
-                    Picker("Delete conversations after", selection: $retentionDays) {
+                    Picker("Delete transcripts after", selection: $retentionDays) {
                         Text("7 days").tag(7)
                         Text("30 days").tag(30)
                         Text("1 year").tag(365)
@@ -114,7 +114,10 @@ struct SettingsView: View {
                 } header: {
                     Text("Privacy")
                 } footer: {
-                    Text("By default only text is kept: audio is deleted right after it's transcribed. Everything stays on this iPhone.")
+                    Text("""
+                        Audio is deleted right after it's transcribed unless you keep it. Old transcripts are removed on \
+                        schedule, but summaries, key points and to-dos stay so Ask can still find them. Everything stays on this iPhone.
+                        """)
                 }
 
                 Section {
