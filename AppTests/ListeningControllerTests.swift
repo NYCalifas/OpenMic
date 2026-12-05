@@ -96,4 +96,24 @@ struct ListeningControllerTests {
         capture.emit(.segment(segment))
         #expect(received.values == [segment])
     }
+
+    @Test func dictationPausesCaptureWithoutChangingIntent() async {
+        let controller = makeController()
+        await controller.start()
+        controller.suspendForDictation()
+        #expect(!capture.isRunning)
+        #expect(settings.wantsListening)
+        capture.emit(.routeChanged)                      // session change from dictation is ignored
+        #expect(!capture.isRunning)
+        controller.resumeAfterDictation()
+        #expect(capture.isRunning)
+        #expect(controller.isListening)
+    }
+
+    @Test func dictationWhenNotListeningLeavesMicOff() async {
+        let controller = makeController()
+        controller.suspendForDictation()
+        controller.resumeAfterDictation()
+        #expect(!capture.isRunning)
+    }
 }
