@@ -112,17 +112,15 @@ final class Conversation {
         }
     }
 
-    /// A date written in a to-do ("by Friday", "on Dec 15"), read relative to when it was said.
+    /// A date written in a to-do ("on Dec 15", "before April 1"). `reference` is kept for
+    /// future relative-date handling; NSDataDetector resolves words like "Friday" from today.
     static func mentionedDate(in text: String, relativeTo reference: Date) -> Date? {
         guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue) else { return nil }
         let range = NSRange(text.startIndex..., in: text)
         var found: Date?
         detector.enumerateMatches(in: text, options: [], range: range) { match, _, stop in
             guard let date = match?.date else { return }
-            // NSDataDetector resolves relative words against "now"; shift to the conversation's day.
-            found = date.addingTimeInterval(reference.timeIntervalSinceNow < -86_400
-                                            ? Calendar.current.startOfDay(for: reference).timeIntervalSince(Calendar.current.startOfDay(for: .now))
-                                            : 0)
+            found = date
             stop.pointee = true
         }
         return found
