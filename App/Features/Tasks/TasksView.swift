@@ -49,7 +49,6 @@ struct TasksView: View {
                 }
             }
             .navigationTitle(list == .mine ? "My To-dos" : list.title)
-            .clearsListeningAccessory()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { optionsMenu }
             }

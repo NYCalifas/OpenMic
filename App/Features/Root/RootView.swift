@@ -56,14 +56,6 @@ struct RootView: View {
     }
 }
 
-extension View {
-    /// Extra room at the end of a scrolling list so its last rows (for example a
-    /// conversation's To-dos) can scroll clear of the floating listening pill.
-    func clearsListeningAccessory() -> some View {
-        contentMargins(.bottom, 64, for: .scrollContent)
-    }
-}
-
 /// Compact status + control that lives above the tab bar on every screen.
 struct ListeningAccessory: View {
     @Environment(RecordingCoordinator.self) private var coordinator

@@ -45,7 +45,6 @@ struct ConversationDetailView: View {
                 tasksSection(proxy)
                 transcriptSection
             }
-            .clearsListeningAccessory()
             .environment(\.openURL, OpenURLAction { url in
                 guard url.scheme == SourceLink.scheme, let id = SourceLink.id(from: url),
                       let item = conversation.summaryItems.first(where: { $0.id == id }) else { return .systemAction }
