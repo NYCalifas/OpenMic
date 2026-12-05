@@ -1,0 +1,30 @@
+included:
+  - App
+  - AppTests
+  - Packages/OpenMicCore/Sources
+  - Packages/OpenMicCore/Tests
+excluded:
+  - "**/.build"
+  - DerivedData
+opt_in_rules:
+  - empty_count
+  - first_where
+  - closure_spacing
+  - contains_over_filter_count
+  - modifier_order
+  - sorted_first_last
+  - unused_import
+  - fatal_error_message
+line_length:
+  warning: 140
+  error: 200
+  ignores_comments: true
+  ignores_urls: true
+identifier_name:
+  min_length: 1
+type_body_length: 400
+file_length: 500
+function_body_length: 80
+cyclomatic_complexity: 15
+nesting:
+  type_level: 3
