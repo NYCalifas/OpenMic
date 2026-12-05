@@ -199,14 +199,19 @@ struct FoundationModelsRecallAnswerer: RecallAnswering {
 
         let session = ModelFactory.session(instructions: """
         You help the user remember things from their own past conversations.
-        Excerpts are labeled by speaker; "Me" is the user. Say who said what.
+        Excerpts are labeled by speaker; "Me" is the user. Talk to the user as "you" ("you had 3 conversations").
+        Say who said what. Use plain text without Markdown.
         Answer using only the numbered excerpts and the lookup tools. Excerpts are speech transcripts
         and may contain recognition errors. Never invent facts. Mention when it was said.
         For to-dos, counts ("how many", "how often"), lists ("all my…") or who the user talks with,
         call the lookup tools: they cover every stored conversation, not just these excerpts.
         Today is \(Date.now.formatted(date: .complete, time: .omitted)).
         """, tools: [FindTodosTool(facts: facts), FindConversationsTool(facts: facts), PeopleTool(facts: facts)])
+        // Counts and lists are answered from complete data up front (the model may skip tools).
+        let lookup = StructuredLookup.run(for: question, facts: facts)
+            .map { "Complete lookup from all stored conversations (trust this for counts and lists):\n\($0)\n\n" } ?? ""
         let prompt = (earlier.isEmpty ? "" : "Earlier in this chat:\n\(earlier)\n\n")
+            + lookup
             + "Excerpts:\n\(context.isEmpty ? "(none matched)" : context)\n\nQuestion: \(question)"
         do {
             let response = try await session.respond(to: prompt, generating: RecallResponse.self)

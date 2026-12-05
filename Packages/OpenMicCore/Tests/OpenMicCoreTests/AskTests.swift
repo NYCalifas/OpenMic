@@ -72,3 +72,28 @@ struct AskUnderstandingTests {
         #expect(RecallFacts.people(facts, range: nil).contains("Maya: 1 conversation"))
     }
 }
+
+@Suite("Structured lookups")
+struct StructuredLookupTests {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    var facts: [ConversationFact] {
+        [ConversationFact(title: "A", start: now.addingTimeInterval(-600), duration: 300, people: ["Maya"],
+                          todos: [.init(task: "Send deck", owner: "Me", isDone: false)]),
+         ConversationFact(title: "B", start: now.addingTimeInterval(-1_200), duration: 300, people: ["Daniel"]),
+         ConversationFact(title: "C", start: now.addingTimeInterval(-5 * 86_400), duration: 300)]
+    }
+
+    @Test func countsTodaysConversations() throws {
+        let answer = try #require(StructuredLookup.run(for: "How many conversations did I have today?", facts: facts, now: now))
+        #expect(answer.hasPrefix("2 conversations"))
+    }
+
+    @Test func myTodos() throws {
+        let answer = try #require(StructuredLookup.run(for: "What are my open to-dos?", facts: facts, now: now))
+        #expect(answer.contains("Send deck"))
+    }
+
+    @Test func ordinaryQuestionsUseExcerpts() {
+        #expect(StructuredLookup.run(for: "What book did Maya recommend?", facts: facts, now: now) == nil)
+    }
+}

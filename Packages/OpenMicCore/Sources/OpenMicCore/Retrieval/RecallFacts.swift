@@ -85,3 +85,31 @@ public enum RecallFacts {
             .joined(separator: "\n")
     }
 }
+
+/// Recognizes questions that need complete data ("how many…", "my to-dos", "who do I
+/// talk to most") and answers the lookup directly, so the model can't skip the tool.
+public enum StructuredLookup {
+    public static func run(for question: String, facts: [ConversationFact],
+                           calendar: Calendar = .current, now: Date = Date()) -> String? {
+        let q = question.lowercased()
+        let range = DateHint.range(in: question, calendar: calendar, now: now)
+        let names = Set(facts.flatMap(\.people))
+        let person = PersonHint.match(in: question, names: names)
+
+        if q.contains("to-do") || q.contains("todo") || q.contains("to do") || q.contains("tasks") || q.contains("action item") {
+            let status: RecallFacts.TodoStatus = q.contains("done") || q.contains("completed") || q.contains("finished")
+                ? .done : (q.contains("all ") ? .all : .open)
+            let owner = person ?? ((q.contains(" my ") || q.hasPrefix("my ") || q.contains(" i ")) ? "Me" : nil)
+            return RecallFacts.todos(facts, owner: owner, status: status, range: range)
+        }
+        let counting = q.contains("how many") || q.contains("how often") || q.contains("how much time")
+            || q.contains("how long did i") || q.contains("list my conversations") || q.contains("all my conversations")
+        if counting && (q.contains("conversation") || q.contains("talk") || q.contains("time") || q.contains("meet") || person != nil) {
+            return RecallFacts.conversations(facts, person: person, place: nil, range: range)
+        }
+        if q.contains("who do i talk") || q.contains("who did i talk") || q.contains("who have i talked") || q.contains("who did i meet") {
+            return RecallFacts.people(facts, range: range)
+        }
+        return nil
+    }
+}

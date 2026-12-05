@@ -262,7 +262,10 @@ private struct AnswerCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(result.answer)
+            // Render light Markdown (*titles*, **bold**) if the model uses it.
+            Text((try? AttributedString(markdown: result.answer,
+                                        options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+                 ?? AttributedString(result.answer))
                 .font(.title3)
                 .textSelection(.enabled)
             if !result.scope.isEmpty {
