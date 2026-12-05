@@ -21,7 +21,11 @@ test-core:            ## Core tests only (fast; macOS or Linux)
 
 # ---- TestFlight -------------------------------------------------------------
 # Build number = UTC timestamp, so every upload is unique and increasing.
-BUILD_NUMBER ?= $(shell date -u +%Y%m%d%H%M)
+# Evaluated once (`:=`): a `?=` default re-runs `date` at each use, so the echoed
+# number could differ from the archived one when the minute rolls over.
+ifndef BUILD_NUMBER
+BUILD_NUMBER := $(shell date -u +%Y%m%d%H%M)
+endif
 ARCHIVE      := build/OpenMic.xcarchive
 -include Config/asc.env
 ASC_AUTH := $(if $(ASC_KEY_ID),-authenticationKeyPath "$(ASC_KEY_PATH)" -authenticationKeyID $(ASC_KEY_ID) -authenticationKeyIssuerID $(ASC_ISSUER_ID),)
