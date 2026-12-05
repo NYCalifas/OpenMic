@@ -127,6 +127,7 @@ struct PlacesView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("\(place.name), \(place.conversations.count) conversations")
                     }
+                    .annotationTitles(.hidden)      // PlacePin draws its own name label
                 } else {
                     Annotation("", coordinate: CLLocationCoordinate2D(latitude: cluster.latitude, longitude: cluster.longitude)) {
                         Button { zoom(into: cluster) } label: {
@@ -334,13 +335,12 @@ private struct PlaceSheet: View {
         return groups.keys.sorted(by: >).map { ($0, groups[$0]!) }
     }
 
-    /// Other places within 2 km, nearest first (merge candidates).
+    /// Other places, nearest first (merge and move candidates).
     private var nearby: [PlaceRecord] {
         guard let record else { return [] }
         return book.places.values
             .filter { $0.id != record.id && $0.mergedInto == nil }
             .map { ($0, PlaceBook.distance(record.latitude, record.longitude, $0.latitude, $0.longitude)) }
-            .filter { $0.1 < 2_000 }
             .sorted { $0.1 < $1.1 }
             .map(\.0)
     }
@@ -387,7 +387,10 @@ private struct PlaceSheet: View {
                     }
                 }
             }
-            .searchable(text: $search, prompt: "Search conversations here")
+            .overlay {
+                if !search.isEmpty, here.isEmpty { ContentUnavailableView.search(text: search) }
+            }
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search conversations here")
             .navigationTitle(record?.name ?? "Place")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

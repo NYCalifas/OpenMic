@@ -269,4 +269,14 @@ struct ConversationProcessorTests {
         processor.seedTalkTimeIfNeeded()                    // only once
         #expect(settings.talkTimeLedger.total == 600)
     }
+
+    @Test func mentionedDateUsesTheEndOfARange() throws {
+        let calendar = Calendar.current
+        let due = try #require(Conversation.mentionedDate(in: "Review the vendor contract before April 1", relativeTo: t0))
+        #expect(calendar.component(.month, from: due) == 4)
+        #expect(calendar.component(.day, from: due) == 1)
+        let onDay = try #require(Conversation.mentionedDate(in: "Bring the new insurance card on Dec 15", relativeTo: t0))
+        #expect(calendar.component(.month, from: onDay) == 12)
+        #expect(calendar.component(.day, from: onDay) == 15)
+    }
 }

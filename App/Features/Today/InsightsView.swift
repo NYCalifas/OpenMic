@@ -125,8 +125,9 @@ struct InsightsView: View {
                 for segment in conversation.segments {
                     guard let key = segment.speakerKey else { continue }
                     let name = conversation.speakerName(for: key)
-                    guard !name.hasPrefix("Speaker ") else { continue }
-                    totals[name, default: 0] += max(0, segment.endedAt.timeIntervalSince(segment.startedAt))
+                    // Unnamed speakers are grouped so the parts add up to the total.
+                    let label = name.hasPrefix("Speaker ") ? "Others" : name
+                    totals[label, default: 0] += max(0, segment.endedAt.timeIntervalSince(segment.startedAt))
                 }
             }
         case .places:

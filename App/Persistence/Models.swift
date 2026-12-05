@@ -124,8 +124,10 @@ final class Conversation {
         let range = NSRange(text.startIndex..., in: text)
         var found: Date?
         detector.enumerateMatches(in: text, options: [], range: range) { match, _, stop in
-            guard let date = match?.date else { return }
-            found = date
+            guard let match, let date = match.date else { return }
+            // "before April 1" / "until March 3" come back as a range starting now:
+            // the date that was mentioned is where the range ends.
+            found = match.duration > 0 ? date.addingTimeInterval(match.duration) : date
             stop.pointee = true
         }
         return found
