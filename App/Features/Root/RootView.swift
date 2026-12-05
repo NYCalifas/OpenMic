@@ -3,7 +3,7 @@ import SwiftUI
 enum AppTab: Hashable { case today, library, places, settings, ask }
 
 /// iOS 26/27 navigation: a floating Liquid Glass tab bar that minimises on scroll,
-/// a dedicated Search-role tab for "Ask", and a bottom accessory (like Music's
+/// an "Ask" tab with a chat-style composer, and a bottom accessory (like Music's
 /// mini player) that always shows listening status and a pause control.
 struct RootView: View {
     @State private var selection: AppTab = .today
@@ -22,7 +22,7 @@ struct RootView: View {
             Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
                 SettingsView()
             }
-            Tab("Ask", systemImage: "sparkle.magnifyingglass", value: AppTab.ask, role: .search) {
+            Tab("Ask", systemImage: "sparkle.magnifyingglass", value: AppTab.ask) {
                 AskView()
             }
         }

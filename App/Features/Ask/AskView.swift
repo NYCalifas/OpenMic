@@ -1,16 +1,24 @@
 import SwiftData
 import SwiftUI
 
-/// "Ask your day" — natural-language recall over everything transcribed.
-/// Lives in the Search-role tab, so the search field sits in the Liquid Glass tab bar.
+/// "Ask your day": natural-language recall over everything transcribed.
+///
+/// Chat layout (Messages/ChatGPT pattern): the thread scrolls above, and the
+/// composer is pinned to the bottom in a Liquid Glass bar that rides above the
+/// keyboard and tab bar, within thumb reach on every iPhone, including Duo.
 struct AskView: View {
     @Environment(RecordingCoordinator.self) private var coordinator
-    @Environment(\.modelContext) private var context
-    @State private var query = ""
-    @State private var askedQuestion = ""
-    @State private var result: RecallResult?
-    @State private var isThinking = false
-    @State private var error: String?
+    @State private var draft = ""
+    @State private var exchanges: [Exchange] = []
+    @FocusState private var composerFocused: Bool
+
+    struct Exchange: Identifiable {
+        let id = UUID()
+        let question: String
+        var result: RecallResult?
+        var error: String?
+        var isThinking: Bool { result == nil && error == nil }
+    }
 
     private let suggestions = [
         "When is my dentist appointment?",
@@ -19,52 +27,131 @@ struct AskView: View {
         "What were my to-dos from today?",
     ]
 
+    private var isBusy: Bool { exchanges.last?.isThinking == true }
+
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    if isThinking {
-                        HStack(spacing: 12) {
-                            ProgressView()
-                            Text("Searching your conversations…").foregroundStyle(.secondary)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 24) {
+                        if exchanges.isEmpty {
+                            SuggestionsView(suggestions: suggestions) { ask($0) }
                         }
-                        .padding(.top, 40)
-                        .frame(maxWidth: .infinity)
-                    } else if let result {
-                        AnswerCard(question: askedQuestion, result: result)
-                    } else {
-                        SuggestionsView(suggestions: suggestions) { ask($0) }
+                        ForEach(exchanges) { exchange in
+                            ExchangeView(exchange: exchange).id(exchange.id)
+                        }
                     }
-
-                    if let error {
-                        Label(error, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
+                    .padding()
+                    .frame(maxWidth: 720)                 // readable width on iPhone Duo
+                    .frame(maxWidth: .infinity)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .defaultScrollAnchor(.bottom)
+                .onChange(of: exchanges.last?.id) { _, id in
+                    guard let id else { return }
+                    withAnimation(.smooth) { proxy.scrollTo(id, anchor: .bottom) }
+                }
+                .onChange(of: exchanges.last?.isThinking) { _, _ in
+                    guard let id = exchanges.last?.id else { return }
+                    withAnimation(.smooth) { proxy.scrollTo(id, anchor: .bottom) }
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+            .navigationTitle("Ask")
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar {
+                if !exchanges.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("New Question", systemImage: "square.and.pencil") {
+                            exchanges.removeAll()
+                            composerFocused = true
+                        }
+                        .disabled(isBusy)
                     }
                 }
-                .padding()
             }
-            .navigationTitle("Ask")
-            .searchable(text: $query, prompt: "Ask about your conversations")
-            .onSubmit(of: .search) { ask(query) }
             .navigationDestination(for: UUID.self) { id in
                 ConversationLookupView(id: id)
             }
         }
     }
 
+    private var composer: some View {
+        GlassEffectContainer {
+            HStack(alignment: .bottom, spacing: 10) {
+                TextField("Ask about your conversations", text: $draft, axis: .vertical)
+                    .lineLimit(1...5)
+                    .focused($composerFocused)
+                    .submitLabel(.send)
+                    .onSubmit { send() }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+
+                Button(action: send) {
+                    Image(systemName: "arrow.up")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.circle)
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isBusy)
+                .accessibilityLabel("Ask")
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+            .frame(maxWidth: 720)
+        }
+    }
+
+    private func send() { ask(draft) }
+
     private func ask(_ question: String) {
         let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        query = trimmed
-        askedQuestion = trimmed
-        error = nil
-        isThinking = true
+        guard !trimmed.isEmpty, !isBusy else { return }
+        draft = ""
+        let exchange = Exchange(question: trimmed)
+        exchanges.append(exchange)
         Task {
-            defer { isThinking = false }
+            let outcome: Result<RecallResult, Error>
             do {
-                result = try await coordinator.makeRecallEngine().ask(trimmed)
+                outcome = .success(try await coordinator.makeRecallEngine().ask(trimmed))
             } catch {
-                self.error = error.localizedDescription
+                outcome = .failure(error)
+            }
+            guard let index = exchanges.firstIndex(where: { $0.id == exchange.id }) else { return }
+            switch outcome {
+            case .success(let result): exchanges[index].result = result
+            case .failure(let error): exchanges[index].error = error.localizedDescription
+            }
+        }
+    }
+}
+
+/// One question (right, like a sent message) and its answer with sources.
+private struct ExchangeView: View {
+    let exchange: AskView.Exchange
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(exchange.question)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .foregroundStyle(.white)
+                .background(.tint, in: .rect(cornerRadius: 20))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.leading, 48)
+
+            if let result = exchange.result {
+                AnswerCard(result: result)
+            } else if let error = exchange.error {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            } else {
+                HStack(spacing: 12) {
+                    ProgressView()
+                    Text("Searching your conversations…").foregroundStyle(.secondary)
+                }
             }
         }
     }
@@ -92,15 +179,10 @@ private struct SuggestionsView: View {
 }
 
 private struct AnswerCard: View {
-    let question: String
     let result: RecallResult
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(question)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-
             Text(result.answer)
                 .font(.title3)
                 .textSelection(.enabled)
