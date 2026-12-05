@@ -113,7 +113,9 @@ struct RecallEngine {
 
     /// Snapshot for the lookup tools: every stored conversation, including archived summaries.
     func facts() throws -> [ConversationFact] {
-        try context.fetch(FetchDescriptor<Conversation>()).map { conversation in
+        // Only processed conversations, so counts match what Ask searched.
+        let summarized = ConversationStatus.summarized.rawValue
+        return try context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == summarized })).map { conversation in
             ConversationFact(title: conversation.title, start: conversation.startedAt, duration: conversation.duration,
                              place: conversation.placeName,
                              people: conversation.speakerNames.values.filter { $0 != "Me" },
