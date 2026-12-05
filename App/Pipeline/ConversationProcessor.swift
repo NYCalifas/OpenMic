@@ -42,6 +42,9 @@ final class ConversationProcessor {
     /// ~1 h of 16 kHz audio ≈ 230 MB. Longer sessions use FluidAudio's streaming diarizer (Phase 2).
     /// Speaker labeling runs on windows this long, so memory stays about 40 MB.
     static let diarizationWindow: TimeInterval = 600
+    /// With "Use voice to learn who's speaking" on (and Keep audio off), audio is held this
+    /// long after a conversation ends so "This is me" / "Remember voice" can learn from it.
+    static let voiceLearningHold: TimeInterval = 24 * 3600
 
     let context: ModelContext
     private let deps: Dependencies
@@ -196,7 +199,7 @@ final class ConversationProcessor {
                 continue
             }
             await labelSpeakers(in: conversation)
-            if !deps.settings.keepAudio { deleteAudio(of: conversation) }
+            if !deps.settings.keepAudio, !deps.settings.voiceLearning { deleteAudio(of: conversation) }
             await summarize(conversation)
             recordTalkTime(of: [conversation])
             save()
@@ -657,6 +660,22 @@ final class ConversationProcessor {
     }
 
     // MARK: Retention
+
+    /// Deletes audio held only for voice learning once it's older than 24 h, or right
+    /// away when voice learning is off. "Keep audio recordings" keeps everything.
+    func expireLearningAudio() {
+        guard !deps.settings.keepAudio else { return }
+        let cutoff = deps.settings.voiceLearning ? deps.now().addingTimeInterval(-Self.voiceLearningHold) : .distantFuture
+        let summarized = ConversationStatus.summarized.rawValue
+        let held = (try? context.fetch(FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.statusRaw == summarized && $0.endedAt < cutoff }))) ?? []
+        var changed = false
+        for conversation in held where !conversation.audioClips.isEmpty {
+            deleteAudio(of: conversation)
+            changed = true
+        }
+        if changed { save() }
+    }
 
     func purge(olderThanDays days: Int) {
         guard days > 0, let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: deps.now()) else { return }

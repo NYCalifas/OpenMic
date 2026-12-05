@@ -12,6 +12,7 @@ struct SettingsStore: @unchecked Sendable {
         ProcessingMode(rawValue: defaults.string(forKey: SettingsKey.processingMode) ?? "") ?? .live
     }
     var keepAudio: Bool { defaults.bool(forKey: SettingsKey.keepAudio) }
+    var voiceLearning: Bool { defaults.bool(forKey: SettingsKey.voiceLearning) }
     var retentionDays: Int {
         let value = defaults.integer(forKey: SettingsKey.retentionDays)
         return value > 0 ? value : 30

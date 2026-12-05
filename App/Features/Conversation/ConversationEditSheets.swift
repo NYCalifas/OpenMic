@@ -301,7 +301,7 @@ struct SpeakerNameSheet: View {
                         }
                     } footer: {
                         if !hasAudio, !isRemembered {
-                            Text("This conversation's audio was deleted after transcription. Turn on Keep audio recordings in Settings to remember voices.")
+                            Text("This conversation's audio is already deleted. Turn on \"Use voice to learn who's speaking\" in Settings to remember voices.")
                         } else if remember, !isRemembered {
                             Text("""
                                 Their voice profile stays on this iPhone and labels them in future conversations. \

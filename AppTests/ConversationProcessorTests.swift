@@ -175,6 +175,33 @@ struct ConversationProcessorTests {
         #expect(voices.people.count == 1)
     }
 
+    @Test func voiceLearningHoldsAudioFor24Hours() async throws {
+        let settings = isolatedSettings([SettingsKey.voiceLearning: true])
+        let clock = Box(t0.addingTimeInterval(3_600))
+        let processor = ConversationProcessor(context: container.mainContext, dependencies: .init(
+            transcriber: transcriber, diarizer: diarizer, embedder: FakeEmbedder(), summarizer: summarizer,
+            audioStore: store, location: nil, conditions: FakeConditions(), background: background,
+            settings: settings, reminders: nil, now: { clock.value }))
+        let conversation = try await twoSpeakerConversation(processor)
+        #expect(store.deleted.isEmpty)                            // held for learning
+        processor.expireLearningAudio()
+        #expect(!conversation.audioClips.isEmpty)                 // still within 24 h
+        clock.value = t0.addingTimeInterval(26 * 3_600)
+        processor.expireLearningAudio()
+        #expect(store.deleted == ["a.m4a"])
+        #expect(conversation.audioClips.isEmpty)
+    }
+
+    @Test func turningVoiceLearningOffDeletesHeldAudio() async throws {
+        let settings = isolatedSettings([SettingsKey.voiceLearning: true])
+        let processor = makeProcessor(settings: settings)
+        _ = try await twoSpeakerConversation(processor)
+        #expect(store.deleted.isEmpty)
+        settings.defaults.set(false, forKey: SettingsKey.voiceLearning)
+        processor.expireLearningAudio()
+        #expect(store.deleted == ["a.m4a"])
+    }
+
     @Test func keepAudioSetting() async throws {
         transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 5, text: "one two three four five six seven eight nine")]
         let processor = makeProcessor(settings: isolatedSettings([SettingsKey.keepAudio: true]))

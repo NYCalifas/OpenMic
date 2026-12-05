@@ -212,6 +212,8 @@ final class RecordingCoordinator {
         return true
     }
     func purge(olderThanDays days: Int) { processor.purge(olderThanDays: days) }
+    /// Call after "Use voice to learn who's speaking" or "Keep audio" changes.
+    func expireLearningAudio() { processor.expireLearningAudio() }
 
     func deleteEverything() {
         listening.stop()
@@ -276,6 +278,7 @@ final class RecordingCoordinator {
     func sceneBecameActive() {
         listening.appBecameActive()
         processor.purge(olderThanDays: services.settings.retentionDays)
+        processor.expireLearningAudio()
         processor.pullReminderChanges()
         processor.upgradeLegacySummaries()
         refreshPlaces()

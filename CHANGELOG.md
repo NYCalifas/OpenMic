@@ -13,7 +13,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   - When you name a speaker, "Remember [name]'s voice" appears. It saves only after you check "I confirm [name] agreed to be recognized".
   - Future conversations label remembered people automatically. When OpenMic is fairly but not fully sure, the speaker shows as "Maya?"; tap to confirm. Suggestions aren't used in summaries until confirmed.
   - Settings › Remembered Voices lists each person with the date they agreed, and lets you forget them one by one.
-- Learning from a name ("This is me" or "Remember voice") needs **Keep audio recordings** on; audio is still deleted right after transcription by default (Harvey's choice, 2026-12-05).
+- **Use voice to learn who's speaking** (Settings › Learning Voices, off by default): holds each conversation's audio on the iPhone for 24 hours so "This is me" and "Remember voice" can learn from it, then deletes it. Without it (and without Keep audio recordings), audio is still deleted right after transcription.
 - Naming a speaker now opens a "Who Is This?" sheet instead of an alert.
 
 ### Changed (build 11)

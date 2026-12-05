@@ -13,6 +13,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.remindersSync) private var remindersOn = false
     @AppStorage(SettingsKey.speakToAsk) private var speakToAsk = false
     @AppStorage(SettingsKey.recognizeOthers) private var recognizeOthers = false
+    @AppStorage(SettingsKey.voiceLearning) private var voiceLearning = false
     @State private var confirmDeleteAll = false
     @State private var remindersDenied = false
     @State private var settingUpVoice = false
@@ -75,7 +76,20 @@ struct SettingsView: View {
                 } footer: {
                     Text("""
                         Read for 30 seconds so OpenMic can label you as "Me" in new conversations. It keeps learning when \
-                        you tap a speaker and choose "This is me" (needs Keep audio recordings on). Your voice profile stays on this iPhone.
+                        you tap a speaker and choose "This is me". Your voice profile stays on this iPhone.
+                        """)
+                }
+
+                Section {
+                    Toggle("Use voice to learn who's speaking", isOn: Binding(
+                        get: { voiceLearning },
+                        set: { voiceLearning = $0; coordinator.expireLearningAudio() }))
+                } header: {
+                    Text("Learning Voices")
+                } footer: {
+                    Text("""
+                        Keeps each conversation's audio on this iPhone for 24 hours, so choosing "This is me" or \
+                        naming someone can teach OpenMic that voice. Then the audio is deleted, unless you keep audio recordings.
                         """)
                 }
 
@@ -94,7 +108,7 @@ struct SettingsView: View {
                     Text("""
                         When on, naming a speaker offers "Remember voice", only after you confirm that person agreed. \
                         OpenMic then labels them, or suggests "Maya?" when it isn't sure. Voices stay on this iPhone. \
-                        Nobody else's voice is stored without that confirmation. Learning a voice needs Keep audio recordings on.
+                        Nobody else's voice is stored without that confirmation.
                         """)
                 }
 
@@ -147,7 +161,9 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("Keep audio recordings", isOn: $keepAudio)
+                    Toggle("Keep audio recordings", isOn: Binding(
+                        get: { keepAudio },
+                        set: { keepAudio = $0; coordinator.expireLearningAudio() }))
                     Picker("Delete transcripts after", selection: $retentionDays) {
                         Text("7 days").tag(7)
                         Text("30 days").tag(30)
@@ -159,7 +175,7 @@ struct SettingsView: View {
                     Text("Privacy")
                 } footer: {
                     Text("""
-                        Audio is deleted right after it's transcribed unless you keep it. Old transcripts are removed on \
+                        Audio is deleted right after it's transcribed unless you keep it (or after 24 hours while learning voices). Old transcripts are removed on \
                         schedule, but summaries, key points and to-dos stay so Ask can still find them. Everything stays on this iPhone.
                         """)
                 }
