@@ -1,0 +1,4 @@
+// Copy to Config/Local.xcconfig (gitignored) and fill in.
+DEVELOPMENT_TEAM = ABCDE12345
+// Optional: override if app.openmic.OpenMic is taken by another developer.
+// OPENMIC_BUNDLE_ID = com.yourname.openmic

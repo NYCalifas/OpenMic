@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- TestFlight pipeline: `make archive` / `make testflight`, automatic signing through Config/Signing.xcconfig plus a gitignored Local.xcconfig, ExportOptions, export compliance key, placeholder app icon, and docs/RELEASING.md.
+### Fixed
+- Onboarding hung or crashed on the speech permission step (Swift 6 isolation). Permission prompts now time out with Try Again, and speech can be skipped.
+- Main-actor closures ran on background queues: audio tap, background task handler, expiration handler.
 
 ## [0.2.0] - Phase 1 foundation
 ### Added

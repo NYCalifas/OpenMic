@@ -26,6 +26,7 @@ open OpenMic.xcodeproj
 | `make test-core` | Fast unit tests for OpenMicCore (macOS or Linux) |
 | `make test` | App and Core tests on the iOS Simulator |
 | `make lint` | SwiftLint |
+| `make testflight` | Archive and upload to TestFlight (see [docs/RELEASING.md](docs/RELEASING.md)) |
 
 ## Repository layout
 | Path | What |

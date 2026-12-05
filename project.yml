@@ -25,6 +25,10 @@ targets:
   OpenMic:
     type: application
     platform: iOS
+    # Team ID and bundle ID live in Config/Signing.xcconfig (+ your gitignored Local.xcconfig).
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
     sources:
       - path: App
     dependencies:
@@ -32,7 +36,8 @@ targets:
       - package: FluidAudio
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.openmic.OpenMic
+        PRODUCT_BUNDLE_IDENTIFIER: $(OPENMIC_BUNDLE_ID)
+        CODE_SIGN_STYLE: Automatic
         INFOPLIST_FILE: App/Resources/Info.plist
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: OpenMic
@@ -53,6 +58,9 @@ targets:
   OpenMicTests:
     type: bundle.unit-test
     platform: iOS
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
     sources:
       - path: AppTests
     dependencies:
@@ -61,7 +69,8 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
-        PRODUCT_BUNDLE_IDENTIFIER: app.openmic.OpenMicTests
+        PRODUCT_BUNDLE_IDENTIFIER: $(OPENMIC_BUNDLE_ID).tests
+        CODE_SIGN_STYLE: Automatic
 schemes:
   OpenMic:
     build:
