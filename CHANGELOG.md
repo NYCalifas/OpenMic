@@ -16,6 +16,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - **Use voice to learn who's speaking** (Settings › Learning Voices, off by default): holds each conversation's audio on the iPhone for 24 hours so "This is me" and "Remember voice" can learn from it, then deletes it. Without it (and without Keep audio recordings), audio is still deleted right after transcription.
 - Naming a speaker now opens a "Who Is This?" sheet instead of an alert.
 
+### Changed (build 12)
+- **Send after pause** (Settings › Ask): choose how long a pause sends a spoken question: Fast (1 s, the new default), Normal (1.5 s, the old timing) or Relaxed (2.5 s). Nothing said for 8 s still cancels.
+
 ### Changed (build 11)
 - Gap markers say why listening paused: "(Phone call)" for Phone, FaceTime and VoIP calls, "(AirPods disconnected)", "(Mic muted)" or "(Another app)".
 

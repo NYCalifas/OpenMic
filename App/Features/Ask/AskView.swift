@@ -13,6 +13,7 @@ struct AskView: View {
     @State private var exchanges: [Exchange] = []
     @FocusState private var composerFocused: Bool
     @AppStorage(SettingsKey.speakToAsk) private var speakToAsk = false
+    @AppStorage(SettingsKey.askSendDelay) private var sendDelay: AskSendDelay = .fast
     @State private var dictation = DictationService()
     /// The user switched to the keyboard for this question (speak-to-ask mode).
     @State private var typingInstead = false
@@ -172,7 +173,7 @@ struct AskView: View {
         coordinator.listening.suspendForDictation()       // the question isn't a conversation
         Task {
             do {
-                try await dictation.start(vocabulary: coordinator.vocabularyHints) { question in
+                try await dictation.start(vocabulary: coordinator.vocabularyHints, sendDelay: sendDelay) { question in
                     coordinator.listening.resumeAfterDictation()
                     if let question { ask(question) }
                 }

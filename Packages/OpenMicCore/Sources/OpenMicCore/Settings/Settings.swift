@@ -26,6 +26,8 @@ public enum SettingsKey {
     /// "Use voice to learn who's speaking": hold audio for 24 h so naming a speaker can teach
     /// OpenMic that voice, even when "Keep audio recordings" is off. Off by default.
     public static let voiceLearning = "voiceLearning"
+    /// AskSendDelay raw value; Fast (1 s) when unset.
+    public static let askSendDelay = "askSendDelay"
 }
 
 public enum ProcessingMode: String, CaseIterable, Identifiable, Sendable {

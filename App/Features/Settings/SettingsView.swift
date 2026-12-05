@@ -12,6 +12,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.locationTagging) private var locationOn = false
     @AppStorage(SettingsKey.remindersSync) private var remindersOn = false
     @AppStorage(SettingsKey.speakToAsk) private var speakToAsk = false
+    @AppStorage(SettingsKey.askSendDelay) private var sendDelay: AskSendDelay = .fast
     @AppStorage(SettingsKey.recognizeOthers) private var recognizeOthers = false
     @AppStorage(SettingsKey.voiceLearning) private var voiceLearning = false
     @State private var confirmDeleteAll = false
@@ -127,11 +128,16 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Speak to ask by default", isOn: $speakToAsk)
+                    Picker("Send after pause", selection: $sendDelay) {
+                        ForEach(AskSendDelay.allCases) { delay in
+                            Text("\(delay.title) (\(delay.detail))").tag(delay)
+                        }
+                    }
                 } header: {
                     Text("Ask")
                 } footer: {
                     Text("""
-                        Tap the Ask field and just talk. Your question is sent when you pause. Speech is recognized on this \
+                        Tap the Ask field and just talk. Your question is sent when you pause; choose how long a pause sends it. Speech is recognized on this \
                         iPhone, and background listening pauses while you ask so your question isn't saved as a conversation.
                         """)
                 }

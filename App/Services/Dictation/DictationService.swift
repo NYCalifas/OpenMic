@@ -5,7 +5,7 @@ import os
 import Speech
 
 /// On-device dictation for Ask (SpeechAnalyzer, volatile results). Shows live text and
-/// ends on its own about 1.5 s after the user stops talking (`DictationEndpointer`).
+/// ends on its own after a short pause (Settings › Ask › Send after pause) (`DictationEndpointer`).
 @MainActor
 @Observable
 final class DictationService {
@@ -30,7 +30,7 @@ final class DictationService {
     var isActive: Bool { state != .idle }
 
     /// Starts listening. `onFinish` gets the question, or nil when nothing was said or it was cancelled.
-    func start(vocabulary: [String], onFinish: @escaping (String?) -> Void) async throws {
+    func start(vocabulary: [String], sendDelay: AskSendDelay = .fast, onFinish: @escaping (String?) -> Void) async throws {
         guard state == .idle else { return }
         state = .starting
         self.onFinish = onFinish
@@ -44,7 +44,7 @@ final class DictationService {
             state = .idle
             throw error
         }
-        endpointer = DictationEndpointer(startedAt: .now)
+        endpointer = DictationEndpointer(startedAt: .now, silence: sendDelay.seconds)
         state = .listening
         timer = Task { [weak self] in
             while !Task.isCancelled {

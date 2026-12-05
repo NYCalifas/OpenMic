@@ -66,21 +66,31 @@ struct DictationEndpointerTests {
         var endpointer = DictationEndpointer(startedAt: t0)
         endpointer.update(text: "When is", at: t0.addingTimeInterval(1))
         endpointer.update(text: "When is my dentist appointment", at: t0.addingTimeInterval(2))
-        #expect(endpointer.decision(at: t0.addingTimeInterval(3)) == nil)
-        #expect(endpointer.decision(at: t0.addingTimeInterval(3.6)) == .submit)
+        #expect(endpointer.decision(at: t0.addingTimeInterval(2.9)) == nil)
+        #expect(endpointer.decision(at: t0.addingTimeInterval(3.1)) == .submit)   // 1 s pause sends
     }
 
     @Test func sameTextDoesNotResetTheTimer() {
         var endpointer = DictationEndpointer(startedAt: t0)
         endpointer.update(text: "Hello there", at: t0.addingTimeInterval(1))
         endpointer.update(text: "Hello there ", at: t0.addingTimeInterval(2))
-        #expect(endpointer.decision(at: t0.addingTimeInterval(2.6)) == .submit)
+        #expect(endpointer.decision(at: t0.addingTimeInterval(2.1)) == .submit)
     }
 
     @Test func givesUpWhenNothingIsSaid() {
         let endpointer = DictationEndpointer(startedAt: t0)
         #expect(endpointer.decision(at: t0.addingTimeInterval(5)) == nil)
         #expect(endpointer.decision(at: t0.addingTimeInterval(8)) == .noSpeech)
+    }
+
+    @Test func sendDelayOptions() {
+        #expect(AskSendDelay.allCases.map(\.seconds) == [1.0, 1.5, 2.5])
+        #expect(AskSendDelay.fast.detail == "1 s")
+        #expect(AskSendDelay.normal.detail == "1.5 s")
+        var relaxed = DictationEndpointer(startedAt: t0, silence: AskSendDelay.relaxed.seconds)
+        relaxed.update(text: "What did Maya say", at: t0.addingTimeInterval(1))
+        #expect(relaxed.decision(at: t0.addingTimeInterval(3.4)) == nil)
+        #expect(relaxed.decision(at: t0.addingTimeInterval(3.6)) == .submit)
     }
 
     @Test func capsLongDictation() {
