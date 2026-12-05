@@ -63,6 +63,8 @@ struct AskView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+            .onAppear { typingInstead = false }          // reopening Ask returns to the speak default
+            .onChange(of: speakToAsk) { typingInstead = false }
             .navigationTitle("Ask")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
@@ -114,6 +116,14 @@ struct AskView: View {
                         .buttonStyle(.glass)
                         .buttonBorderShape(.circle)
                 } else {
+                    if speakToAsk {
+                        // Typing for this question: one tap goes back to speaking.
+                        Button("Speak Instead", systemImage: "mic.fill") { switchToSpeech() }
+                            .labelStyle(.iconOnly)
+                            .frame(width: 44, height: 44)
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.circle)
+                    }
                     TextField(dictationError ?? "Ask about your conversations", text: $draft, axis: .vertical)
                         .lineLimit(1...5)
                         .focused($composerFocused)
@@ -123,7 +133,7 @@ struct AskView: View {
                         .padding(.vertical, 12)
                         .padding(.trailing, 28)
                         .overlay(alignment: .trailing) {
-                            if draft.isEmpty {
+                            if draft.isEmpty && !speakToAsk {
                                 Button("Dictate", systemImage: "mic") { startDictation() }
                                     .labelStyle(.iconOnly)
                                     .foregroundStyle(.secondary)
@@ -171,6 +181,13 @@ struct AskView: View {
                 dictationError = "Couldn't start listening. Tap to try again, or type."
             }
         }
+    }
+
+    /// Back to speaking after choosing the keyboard. Anything typed stays in the field.
+    private func switchToSpeech() {
+        composerFocused = false
+        typingInstead = false
+        startDictation()
     }
 
     private func switchToKeyboard() {
