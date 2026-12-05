@@ -303,7 +303,11 @@ final class BatteryTestLogger {
         var rows = ["type,time,battery_percent,charging,listening,uptime_percent,thermal,low_power,location_mode,location_fixes,detail,duration_seconds,resolution"]
         for s in samples {
             let level = s.batteryLevel < 0 ? "" : String(format: "%.0f", s.batteryLevel * 100)
-            rows.append("sample,\(iso.string(from: s.timestamp)),\(level),\(s.isCharging),\(s.isListening),\(String(format: "%.1f", s.uptime * 100)),\(s.thermalState),\(s.lowPowerMode),\(s.locationMode),\(s.locationFixes),,,")
+            rows.append(CSV.row([
+                "sample", iso.string(from: s.timestamp), level, "\(s.isCharging)", "\(s.isListening)",
+                String(format: "%.1f", s.uptime * 100), s.thermalState, "\(s.lowPowerMode)",
+                s.locationMode, "\(s.locationFixes)", "", "", ""
+            ]))
         }
         for e in events {
             let duration = e.duration.map { String(Int($0)) } ?? ""

@@ -97,7 +97,10 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Recording laws differ by place. Some US states and many countries require everyone's consent. Let people know when OpenMic is listening, and pause it where recording isn't appropriate.")
+                    Text("""
+                        Recording laws differ by place. Some US states and many countries require everyone's \
+                        consent. Let people know when OpenMic is listening, and pause it where recording isn't appropriate.
+                        """)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } header: {

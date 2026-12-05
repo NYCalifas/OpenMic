@@ -57,7 +57,7 @@ final class RecordingCoordinator {
         listening.onListeningChanged = { [weak self] isListening, userInitiated in
             guard let self else { return }
             batteryLogger.listeningChanged(isListening, userInitiated: userInitiated)
-            isListening ? startCloseTimer() : stopCloseTimer()
+            if isListening { startCloseTimer() } else { stopCloseTimer() }
             if !isListening, userInitiated {
                 processor.closeConversationIfIdle(force: true)
                 Task { await self.processor.processIfAllowed() }

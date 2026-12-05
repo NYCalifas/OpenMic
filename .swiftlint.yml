@@ -6,6 +6,10 @@ included:
 excluded:
   - "**/.build"
   - DerivedData
+analyzer_rules:
+  - unused_import
+disabled_rules:
+  - trailing_comma        # trailing commas keep diffs small
 opt_in_rules:
   - empty_count
   - first_where
@@ -13,13 +17,16 @@ opt_in_rules:
   - contains_over_filter_count
   - modifier_order
   - sorted_first_last
-  - unused_import
   - fatal_error_message
 line_length:
   warning: 140
   error: 200
   ignores_comments: true
   ignores_urls: true
+large_tuple:
+  warning: 3
+type_name:
+  min_length: 1
 identifier_name:
   min_length: 1
 type_body_length: 400
