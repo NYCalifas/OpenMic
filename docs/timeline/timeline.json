@@ -216,7 +216,7 @@
     {
       "stage": "dec6",
       "status": "shipped",
-      "when": "Next build",
+      "when": "Build 202612062154",
       "title": "Review To-dos + stricter rules",
       "detail": [
         "Review card: owner or idea?",
