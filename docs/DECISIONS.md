@@ -4,6 +4,7 @@ Lightweight architecture/product decision records (ADR style): one row per decis
 
 | Date | Area | Decision | Why / alternatives |
 |---|---|---|---|
+| 2026-12-06 | To-dos | Layout A: Mine · Others · Done tabs grouped by date; Unassigned owners with a Needs an Owner card; People list (no voice data) | Overlapping tabs and raw "Speaker 2" owners were confusing |
 | 2026-12-06 | Docs | Docs-as-code: reference, decisions, timeline and architecture diagram live in the repo and are updated in every PR; CI enforces it | Harvey wants docs that update whenever the app changes |
 | 2026-12-06 | Summaries | Lists of 3+ items are always bullets (enforced in code); no repeated facts; say "you", never the owner's name | Grocery list came out as one sentence |
 | 2026-12-06 | Summaries | Keep "you" on screen; owner's name only in shared minutes (backlog). No multi-name aliases | Minutes may be shared, so his real name goes on his items |

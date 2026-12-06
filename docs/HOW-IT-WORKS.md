@@ -62,7 +62,9 @@ Reference for what the app does, how each part works, and why it was built that 
 - Known limit: on iOS 27.2 `NLEmbedding` returns nothing, so Ask matches keywords only until the switch to `NLContextualEmbedding` (backlog).
 
 ## 8. To-dos, Today and Library
-- **To-dos tab:** Mine (default), Waiting, Upcoming, Done; group by date, person, conversation or place; tags Work/Personal/Follow-up/Errand; Reminders-style completion with Undo.
+- **To-dos tab (layout A):** three tabs, **Mine · Others · Done**. Every to-do is in exactly one tab, grouped by date (Overdue, Today, Tomorrow, Next 7 Days, Later, No Date). Snoozed to-dos stay in their tab under the snooze date; tab counts follow the tag filter (Work/Personal/Follow-up/Errand). Reminders-style completion with Undo.
+- **Owners:** raw labels like "Speaker 2" or "Unknown" show as **Unassigned**; a yellow "N to-dos need an owner" card opens a Needs an Owner sheet. The owner picker lists Me, your People, Unassigned and Add Person…; a raw "You" counts as Me.
+- **People** (Add Person, or Settings › Other People › People): name, relationship (Spouse, Partner, Family, Friend, Coworker, Other) and an optional label such as "Wife". Stored on device (`PeopleBook`), no voice data. "Offer to recognize their voice" only pre-turns on Remember voice in Who Is This?; the consent checkbox is still required. A coworker who owns a to-do counts as work context for the Work tag. Removed by "Delete everything".
 - **Reminders sync** (opt-in): your to-dos go to an "OpenMic" list; completion syncs both ways.
 - **Today tiles:** Conversations today, Talk time (Insights: 7/30-day chart, people, places, all-time), My open to-dos.
 - **Retention:** "Delete transcripts after" 7 d / 30 d (default) / 1 y / Never. Old transcripts are removed but summaries, key points and to-dos stay searchable.
@@ -84,6 +86,7 @@ Reference for what the app does, how each part works, and why it was built that 
 | Transcripts | SwiftData on device | Per "Delete transcripts after" |
 | Summaries, to-dos, index | SwiftData on device | Kept after transcripts are removed |
 | Voice profiles | App Support, no backup | Until deleted (per person or all) |
+| People list | On device (UserDefaults `peopleBook`), no voice data | Until deleted or "Delete everything" |
 | Location | On device, opt-in | With the conversation |
 | Cloud AI | PCC, opt-in, text only | Not stored by Apple |
 | Consent record | UserDefaults (version + date) | Until the app is deleted |

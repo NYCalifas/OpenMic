@@ -213,6 +213,17 @@
       ]
     },
     {
+      "id": "people",
+      "row": 5,
+      "col": 2,
+      "kind": "data",
+      "name": "People list",
+      "lines": [
+        "You add: name, relationship",
+        "No voice data (peopleBook)"
+      ]
+    },
+    {
       "id": "index",
       "row": 5,
       "col": 3,
@@ -241,8 +252,8 @@
       "kind": "feature",
       "name": "To-dos + Reminders",
       "lines": [
-        "Mine, Waiting, Upcoming, Done",
-        "Two-way Reminders sync"
+        "Mine · Others · Done, by date",
+        "Owner picker, Reminders sync"
       ]
     },
     {
@@ -365,9 +376,9 @@
       "label": ""
     },
     {
-      "from": "summary",
-      "to": "index",
-      "label": "indexed"
+      "from": "people",
+      "to": "f_todo",
+      "label": "owners"
     },
     {
       "from": "index",
