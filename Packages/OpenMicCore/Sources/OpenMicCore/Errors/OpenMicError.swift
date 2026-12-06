@@ -14,6 +14,16 @@ public enum OpenMicError: Error, Equatable, Sendable {
     case voiceNotHeard
     case intelligenceUnavailable(String)
     case intelligenceContextTooLong
+    /// Apple Intelligence is turned off on this iPhone.
+    case appleIntelligenceOff
+    /// Apple Intelligence (or its model) is still downloading.
+    case appleIntelligenceDownloading
+    /// This iPhone can't run Apple Intelligence.
+    case appleIntelligenceUnsupportedDevice
+    /// The iPhone's language or region isn't supported by Apple Intelligence.
+    case summaryLanguageUnsupported
+    /// Apple's safety filter declined to summarize this conversation.
+    case summaryBlocked
     case storageFull
     case persistenceFailed(String)
 
@@ -25,6 +35,8 @@ public enum OpenMicError: Error, Equatable, Sendable {
         case .storageFull: .freeUpSpace
         case .diarizationUnavailable, .intelligenceContextTooLong: .none
         case .voiceNotHeard: .none
+        case .appleIntelligenceOff, .appleIntelligenceDownloading, .appleIntelligenceUnsupportedDevice,
+             .summaryLanguageUnsupported, .summaryBlocked: .none
         default: .retry
         }
     }
@@ -33,7 +45,7 @@ public enum OpenMicError: Error, Equatable, Sendable {
     public var isTransient: Bool {
         switch self {
         case .microphoneUnavailable, .audioEngineFailed, .transcriptionFailed,
-             .intelligenceUnavailable, .persistenceFailed, .speechModelUnavailable: true
+             .intelligenceUnavailable, .persistenceFailed, .speechModelUnavailable, .appleIntelligenceDownloading: true
         default: false
         }
     }
@@ -52,17 +64,36 @@ extension OpenMicError: LocalizedError {
         case .voiceNotHeard: "OpenMic couldn't hear your voice clearly."
         case .intelligenceUnavailable: "Summaries are unavailable right now."
         case .intelligenceContextTooLong: "This conversation is too long to summarize in one pass."
+        case .appleIntelligenceOff: "Summaries need Apple Intelligence, which is off."
+        case .appleIntelligenceDownloading: "Apple Intelligence is still downloading."
+        case .appleIntelligenceUnsupportedDevice: "This iPhone doesn't support Apple Intelligence."
+        case .summaryLanguageUnsupported: "Apple Intelligence doesn't support this iPhone's language yet."
+        case .summaryBlocked: "A conversation couldn't be summarized."
         case .storageFull: "Your iPhone is almost out of storage."
         case .persistenceFailed: "OpenMic couldn't save your data."
         }
     }
 
     public var recoverySuggestion: String? {
+        switch self {
+        case .appleIntelligenceOff:
+            return "Turn it on in Settings › Apple Intelligence & Siri. OpenMic summarizes waiting conversations once it's on."
+        case .appleIntelligenceDownloading:
+            return "Keep your iPhone on Wi-Fi and charging. Summaries appear when the download finishes."
+        case .appleIntelligenceUnsupportedDevice:
+            return "Transcripts and Ask still work. Summaries need an iPhone 15 Pro or newer."
+        case .summaryLanguageUnsupported:
+            return "Set Settings › Apple Intelligence & Siri › Language to a supported language, such as English."
+        case .summaryBlocked:
+            return "Apple's safety filter declined it. The transcript is saved and searchable."
+        default:
+            break
+        }
         switch recovery {
-        case .openSettings: "Turn it on in Settings > OpenMic."
-        case .retry: "OpenMic will try again automatically."
-        case .freeUpSpace: "Free up space, then OpenMic will continue."
-        case .none: nil
+        case .openSettings: return "Turn it on in Settings > OpenMic."
+        case .retry: return "OpenMic will try again automatically."
+        case .freeUpSpace: return "Free up space, then OpenMic will continue."
+        case .none: return nil
         }
     }
 

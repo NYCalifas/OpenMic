@@ -136,6 +136,7 @@ final class ConversationProcessor {
         do {
             try await transcribePending()
             try await finishClosedConversations()
+            await retryWaitingSummaries()
         } catch is CancellationError {
             log.info("Processing cancelled (will resume next time)")
         } catch let error as OpenMicError {
@@ -206,6 +207,31 @@ final class ConversationProcessor {
         }
     }
 
+    /// Problems that go away by themselves or once the user changes a setting.
+    static func isSummaryAvailabilityError(_ error: OpenMicError) -> Bool {
+        switch error {
+        case .appleIntelligenceOff, .appleIntelligenceDownloading, .summaryLanguageUnsupported, .intelligenceUnavailable: true
+        default: false
+        }
+    }
+
+    /// Summarizes conversations that were saved without a summary because Apple
+    /// Intelligence was off, downloading or busy. A few per pass to spare the battery.
+    func retryWaitingSummaries(limit: Int = 5) async {
+        guard deps.summarizer.isAvailable else { return }
+        let summarized = ConversationStatus.summarized.rawValue
+        var descriptor = FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.statusRaw == summarized && $0.needsSummaryUpdate && !$0.isArchived && $0.summary == "" },
+            sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
+        descriptor.fetchLimit = limit
+        for conversation in (try? context.fetch(descriptor)) ?? [] {
+            guard !Task.isCancelled else { return }
+            conversation.needsSummaryUpdate = false
+            await summarize(conversation)
+            save()
+        }
+    }
+
     /// Re-run after the user renames speakers or corrects the transcript.
     /// Pinned or edited sentences and the user's to-do state are kept (SummaryMerge).
     func resummarize(_ conversation: Conversation) async {
@@ -219,13 +245,19 @@ final class ConversationProcessor {
                 let numbered = NumberedTranscript(lines: conversation.transcriptLines, speakerName: conversation.speakerName(for:))
                 let digest = try await deps.summarizer.digest(for: numbered.text, date: conversation.startedAt)
                 apply(digest, from: numbered, to: conversation)
+                if lastError.map(Self.isSummaryAvailabilityError) == true { lastError = nil }   // it works now
             } catch {
                 // Keep the transcript searchable even when summaries fail.
-                report((error as? OpenMicError) ?? .intelligenceUnavailable(error.localizedDescription))
+                let problem = (error as? OpenMicError) ?? .intelligenceUnavailable(error.localizedDescription)
+                report(problem)
                 applyFallbackTitle(to: conversation)
+                // Summarize it later, once Apple Intelligence is ready (not for content it declined).
+                if Self.isSummaryAvailabilityError(problem) { conversation.needsSummaryUpdate = true }
             }
         } else {
+            if let reason = deps.summarizer.unavailableError { report(reason) }
             applyFallbackTitle(to: conversation)
+            conversation.needsSummaryUpdate = true
         }
         index(conversation)
         conversation.status = .summarized

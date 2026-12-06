@@ -110,9 +110,15 @@ struct SummaryDigest: Sendable, Equatable {
 
 protocol Summarizing: Sendable {
     var isAvailable: Bool { get }
+    /// Why summaries can't run right now (e.g. Apple Intelligence is off), when known.
+    var unavailableError: OpenMicError? { get }
     /// - Parameter numberedTranscript: `NumberedTranscript.text` ("[n] Speaker: text" per line).
     /// - Parameter date: when the conversation happened (to resolve "Friday" into a due date).
     func digest(for numberedTranscript: String, date: Date) async throws -> SummaryDigest
+}
+
+extension Summarizing {
+    var unavailableError: OpenMicError? { nil }
 }
 
 struct RecallExcerpt: Sendable, Equatable {
