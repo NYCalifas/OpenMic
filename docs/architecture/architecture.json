@@ -1,0 +1,378 @@
+{
+  "title": "OpenMic architecture: hardware, models and what each one generates",
+  "updated": "2026-12-06",
+  "notes": "Grid layout: row = layer (top to bottom), col 0-3, span = columns wide. kind: hardware | logic | model | cloud | data | feature. Run `make diagrams` after editing.",
+  "layers": [
+    "Hardware",
+    "Capture",
+    "On-device models",
+    "Generates",
+    "Language models",
+    "Generates",
+    "Features"
+  ],
+  "boxes": [
+    {
+      "id": "mics",
+      "row": 0,
+      "col": 0,
+      "kind": "hardware",
+      "name": "iPhone mics + AirPods",
+      "lines": [
+        "Bottom mic by default",
+        "AirPods over Bluetooth"
+      ]
+    },
+    {
+      "id": "watch",
+      "row": 0,
+      "col": 1,
+      "kind": "hardware",
+      "name": "Apple Watch",
+      "lines": [
+        "Double Tap flags a moment",
+        "Pause, mic switch, voice Ask"
+      ]
+    },
+    {
+      "id": "ane",
+      "row": 0,
+      "col": 2,
+      "kind": "hardware",
+      "name": "Neural Engine + GPU",
+      "lines": [
+        "Runs every on-device model",
+        "No audio leaves the iPhone"
+      ]
+    },
+    {
+      "id": "sensors",
+      "row": 0,
+      "col": 3,
+      "kind": "hardware",
+      "name": "Location + Calendar",
+      "lines": [
+        "GPS/Wi-Fi visits (opt-in)",
+        "EventKit meetings (opt-in)"
+      ]
+    },
+    {
+      "id": "capture",
+      "row": 1,
+      "col": 0,
+      "kind": "logic",
+      "name": "Capture engine",
+      "lines": [
+        "16 kHz mono, energy VAD",
+        "60 s AAC clips, 0.5 s pre-roll"
+      ]
+    },
+    {
+      "id": "listen",
+      "row": 1,
+      "col": 1,
+      "kind": "logic",
+      "name": "Listening supervisor",
+      "lines": [
+        "Auto-resume after calls/Siri",
+        "Gap markers, stopped alert"
+      ]
+    },
+    {
+      "id": "storage",
+      "row": 1,
+      "col": 2,
+      "kind": "hardware",
+      "name": "On-device storage",
+      "lines": [
+        "SwiftData, file protection",
+        "No backup; audio deleted after use"
+      ]
+    },
+    {
+      "id": "signals",
+      "row": 1,
+      "col": 3,
+      "kind": "logic",
+      "name": "Place + meeting signals",
+      "lines": [
+        "PlaceBook names places",
+        "Type detector: Meeting/Everyday"
+      ]
+    },
+    {
+      "id": "asr",
+      "row": 2,
+      "col": 0,
+      "kind": "model",
+      "name": "Apple SpeechAnalyzer",
+      "lines": [
+        "SpeechTranscriber speech-to-text",
+        "Learned words as hints"
+      ]
+    },
+    {
+      "id": "diar",
+      "row": 2,
+      "col": 1,
+      "kind": "model",
+      "name": "FluidAudio diarizer",
+      "lines": [
+        "Core ML segmentation + voice",
+        "embeddings, 10-min windows"
+      ]
+    },
+    {
+      "id": "match",
+      "row": 2,
+      "col": 2,
+      "kind": "logic",
+      "name": "Voice matcher",
+      "lines": [
+        "Your voice: \"Me\" at >= 0.72",
+        "Named people (consent) / \"Maya?\""
+      ]
+    },
+    {
+      "id": "transcript",
+      "row": 3,
+      "col": 0,
+      "kind": "data",
+      "name": "Transcript",
+      "lines": [
+        "Timestamped lines",
+        "Edits kept, original saved"
+      ]
+    },
+    {
+      "id": "speakers",
+      "row": 3,
+      "col": 1,
+      "kind": "data",
+      "name": "Speaker labels",
+      "lines": [
+        "Me, named people, Speaker 2",
+        "Who said what"
+      ]
+    },
+    {
+      "id": "conv",
+      "row": 3,
+      "col": 3,
+      "kind": "data",
+      "name": "Conversation record",
+      "lines": [
+        "Time, place, type, gaps",
+        "Watch flags (45 s + 15 s)"
+      ]
+    },
+    {
+      "id": "llm",
+      "row": 4,
+      "col": 0,
+      "span": 2,
+      "kind": "model",
+      "name": "Apple Foundation Models (on-device LLM)",
+      "lines": [
+        "Guided generation (@Generable structs), map-reduce for long talks",
+        "Also answers Ask questions with citations"
+      ]
+    },
+    {
+      "id": "pcc",
+      "row": 4,
+      "col": 2,
+      "kind": "cloud",
+      "name": "Private Cloud Compute",
+      "lines": [
+        "Opt-in, text only, not stored",
+        "Same API, falls back on device"
+      ]
+    },
+    {
+      "id": "embed",
+      "row": 4,
+      "col": 3,
+      "kind": "model",
+      "name": "NLEmbedding",
+      "lines": [
+        "Sentence vectors for Ask",
+        "Keyword-only until fixed"
+      ]
+    },
+    {
+      "id": "summary",
+      "row": 5,
+      "col": 0,
+      "span": 2,
+      "kind": "data",
+      "name": "Title, summary, key points, to-dos",
+      "lines": [
+        "Format A summary; Meeting minutes or the Gist by type",
+        "To-dos per speaker with due dates; tap any line for its source"
+      ]
+    },
+    {
+      "id": "index",
+      "row": 5,
+      "col": 3,
+      "kind": "data",
+      "name": "Ask index",
+      "lines": [
+        "~180-word chunks + summaries",
+        "int8 vectors + keywords"
+      ]
+    },
+    {
+      "id": "f_today",
+      "row": 6,
+      "col": 0,
+      "kind": "feature",
+      "name": "Today + Library",
+      "lines": [
+        "Tiles, Insights, talk time",
+        "Conversation detail + edit"
+      ]
+    },
+    {
+      "id": "f_todo",
+      "row": 6,
+      "col": 1,
+      "kind": "feature",
+      "name": "To-dos + Reminders",
+      "lines": [
+        "Mine, Waiting, Upcoming, Done",
+        "Two-way Reminders sync"
+      ]
+    },
+    {
+      "id": "f_places",
+      "row": 6,
+      "col": 2,
+      "kind": "feature",
+      "name": "Places + Watch",
+      "lines": [
+        "Map/list of places",
+        "Watch app, Live Activity"
+      ]
+    },
+    {
+      "id": "f_ask",
+      "row": 6,
+      "col": 3,
+      "kind": "feature",
+      "name": "Ask",
+      "lines": [
+        "Hybrid rank 70% meaning/30% words",
+        "Date, person, place filters"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "mics",
+      "to": "capture",
+      "label": "audio"
+    },
+    {
+      "from": "watch",
+      "to": "listen",
+      "label": "commands, flags"
+    },
+    {
+      "from": "sensors",
+      "to": "signals",
+      "label": "visits, events"
+    },
+    {
+      "from": "listen",
+      "to": "capture",
+      "label": ""
+    },
+    {
+      "from": "capture",
+      "to": "asr",
+      "label": "clips"
+    },
+    {
+      "from": "capture",
+      "to": "diar",
+      "label": "clips"
+    },
+    {
+      "from": "diar",
+      "to": "match",
+      "label": ""
+    },
+    {
+      "from": "asr",
+      "to": "transcript",
+      "label": "generates"
+    },
+    {
+      "from": "match",
+      "to": "speakers",
+      "label": "names"
+    },
+    {
+      "from": "diar",
+      "to": "speakers",
+      "label": "turns"
+    },
+    {
+      "from": "signals",
+      "to": "conv",
+      "label": "place, type"
+    },
+    {
+      "from": "transcript",
+      "to": "llm",
+      "label": "text"
+    },
+    {
+      "from": "speakers",
+      "to": "llm",
+      "label": "who said what"
+    },
+    {
+      "from": "conv",
+      "to": "llm",
+      "label": "type"
+    },
+    {
+      "from": "llm",
+      "to": "pcc",
+      "label": ""
+    },
+    {
+      "from": "llm",
+      "to": "summary",
+      "label": "generates"
+    },
+    {
+      "from": "embed",
+      "to": "index",
+      "label": "vectors"
+    },
+    {
+      "from": "summary",
+      "to": "f_today",
+      "label": ""
+    },
+    {
+      "from": "summary",
+      "to": "f_todo",
+      "label": ""
+    },
+    {
+      "from": "summary",
+      "to": "index",
+      "label": "indexed"
+    },
+    {
+      "from": "index",
+      "to": "f_ask",
+      "label": "passages"
+    }
+  ]
+}

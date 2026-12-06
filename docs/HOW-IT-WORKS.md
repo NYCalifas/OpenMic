@@ -1,0 +1,95 @@
+# How OpenMic works
+
+Reference for what the app does, how each part works, and why it was built that way. Updated 2026-12-06. Keep this file current in the same PR as any behavior change (see [CLAUDE.md](../CLAUDE.md)).
+
+- **Timeline:** [docs/timeline/timeline.svg](timeline/timeline.svg) (source: `timeline/timeline.json`)
+- **Architecture diagram:** [docs/architecture/architecture.svg](architecture/architecture.svg) (source: `architecture/architecture.json`)
+- **Technical detail:** [ARCHITECTURE.md](ARCHITECTURE.md) · **Decisions:** [DECISIONS.md](DECISIONS.md) · **Later:** [BACKLOG.md](BACKLOG.md) · **Releases:** [RELEASING.md](RELEASING.md)
+
+![Architecture](architecture/architecture.svg)
+
+## 1. What OpenMic is
+- An iPhone app that listens all day in the background, transcribes conversations, labels who spoke, summarizes each conversation, extracts to-dos per speaker, and answers questions about past conversations ("Ask").
+- Devices: iPhone 15 Pro or newer (Apple Intelligence), including iPhone Duo. Apple Watch companion (Series 9+ for Double Tap).
+- Rollout: Harvey tests on TestFlight first; commercial launch later if it proves useful.
+
+## 2. Core principles
+- **Hybrid, privacy first.** Audio never leaves the iPhone. All speech, speaker and search models run on device. A cloud language model (Apple Private Cloud Compute) is opt-in and receives text only.
+- **Low cost.** Apple's built-in models cost nothing per use, so personal testing costs only the $99/yr developer membership.
+- **The transcript is the source of truth.** Summaries, key points and to-dos link back to the lines they came from. Editing a line or a speaker lets "Update summary" regenerate without losing pins, edits or to-do state.
+- **Choices in Settings.** Where Harvey liked several designs, users pick (with preview images) rather than getting one fixed behavior.
+- **Apple HIG and Liquid Glass.** Glass on controls, navigation and badges; solid cards for content.
+
+## 3. Capture and listening
+| Step | How it works | Why |
+|---|---|---|
+| Microphone | `AVAudioEngine`, `.playAndRecord`. Bottom iPhone mic by default; AirPods selectable from the listening bar, Live Activity or Control Center. Falls back to the iPhone mic if AirPods disconnect. | One tap to switch; AirPods hear the wearer best. |
+| Voice activity detection | Energy-based VAD (OpenMicCore `EnergyVAD`), 16 kHz mono, 0.5 s pre-roll so first words aren't clipped. | Skips silence to save battery and storage. |
+| Clips | Crash-safe ADTS AAC (24 kbps), saved every 60 s, file-protected, excluded from backup. Orphaned clips are recovered at launch. | Nothing lost if iOS closes the app. |
+| Conversations | Clips separated by less than 2 min of silence join one conversation. Very short, empty ones are dropped. | Natural conversation boundaries. |
+| Recovery | `ListeningSupervisor` state machine: calls, Siri, route changes, media resets. Auto-resume checks every 5 s; asks for a tap after 30 min. | iOS only starts the mic in the foreground, so every pause path ends in a tap or auto-resume. |
+| Gap markers | "Paused 2:14–2:31 PM (Phone call / AirPods disconnected / Mic muted / Another app)". A "Listening stopped" notification fires after 3 min with no heartbeat. | The user always knows what wasn't recorded. |
+| Battery test | Settings › Battery test results logs battery, uptime, thermal state and interruptions every 15 min; CSV export. Goal ≤ 20% per 12 h, ≥ 95% uptime. | Phase 0 proof that all-day listening is viable. |
+
+## 4. Transcription
+- Apple `SpeechAnalyzer` / `SpeechTranscriber`, on device, no cost, retried up to 3 times per clip.
+- **Learned words:** a word corrected twice becomes a transcription hint (contextual strings). Managed in Settings.
+- Live mode transcribes about 2 min after a conversation; Battery saver defers to charging (`BGProcessingTask`).
+
+## 5. Speakers: who said what
+- **Diarization:** FluidAudio (Core ML) splits a conversation into Speaker 1, 2, … in 10-min windows and matches voices across windows (about 40 MB memory regardless of length).
+- **Your voice ("Me"):** Settings › Your Voice records a 30 s reading. Matches at cosine ≥ 0.72 are labeled "Me"; ≥ 0.82 also refine the profile. Stored only on the iPhone, no backup.
+- **Other people (off by default):** naming a speaker offers "Remember [name]'s voice", saved only after the checkbox "I confirm [name] agreed to be recognized". ≥ 0.72 labels automatically; 0.62–0.72 shows "Maya?" (not used in summaries until confirmed). Forget anyone in Remembered Voices.
+- **Use voice to learn who's speaking** (off by default): holds audio 24 h so "This is me" / "Remember voice" can learn, then deletes it.
+- Why: speaker attribution is core (to-dos per person), but biometric laws (Illinois BIPA, Texas, Washington) require consent for other people's voiceprints.
+
+## 6. Summaries and conversation types
+- Apple Foundation Models, on device by default (or PCC if opted in), with guided generation into typed structs; long conversations are summarized in parts, then combined.
+- **Generates:** title, summary, key points, to-dos (owner, due date, tag), topics.
+- **Format A** (default): one idea per line, blank line between topics, bold label with bullets for 2+ related points. Any list of 3+ items becomes bullets in code, not just the prompt. Summaries say "you", never the owner's name.
+- **Conversation types:** detector uses the calendar (opt-in), length near 15/30/60 min, speaker count, meeting phrases and place.
+  - *Meeting* → standard minutes: when/where, attendees, purpose, discussion, decisions, action items (owner + due), open questions, next meeting.
+  - *Everyday* → "the Gist": gist, worth remembering, promises, follow up.
+  - Tap the type badge to switch; the summary is rewritten and pins/edits are kept.
+- If Apple Intelligence is off, downloading or busy, the banner says why and the conversation is summarized automatically later.
+
+## 7. Ask (recall)
+- Each conversation is split into ~180-word speaker-labeled chunks plus summary, key-point and to-do chunks, embedded with Apple `NLEmbedding` and stored as compact int8 vectors with keywords.
+- A question is parsed for dates ("last Tuesday", "in March", "2 weeks ago"), people and places, then ranked: 70% meaning + 30% keywords, top 6 passages. Counts, to-dos, people and talk time use direct lookups over all data.
+- Foundation Models writes the answer with citations to the source lines; follow-ups keep context.
+- **Speak to ask:** on-device dictation, sends after a pause (Fast 1 s default / Normal 1.5 s / Relaxed 2.5 s); background listening pauses meanwhile.
+- **Suggestions:** built on device from the last 7 days (people, open to-dos, places, topics); layouts A Smarter list (default), B Grouped rows, C By recent conversation.
+- Known limit: on iOS 27.2 `NLEmbedding` returns nothing, so Ask matches keywords only until the switch to `NLContextualEmbedding` (backlog).
+
+## 8. To-dos, Today and Library
+- **To-dos tab:** Mine (default), Waiting, Upcoming, Done; group by date, person, conversation or place; tags Work/Personal/Follow-up/Errand; Reminders-style completion with Undo.
+- **Reminders sync** (opt-in): your to-dos go to an "OpenMic" list; completion syncs both ways.
+- **Today tiles:** Conversations today, Talk time (Insights: 7/30-day chart, people, places, all-time), My open to-dos.
+- **Retention:** "Delete transcripts after" 7 d / 30 d (default) / 1 y / Never. Old transcripts are removed but summaries, key points and to-dos stay searchable.
+
+## 9. Places
+- Opt-in, low power: visit monitoring plus one-shot fixes, names from reverse geocoding, all on device.
+- One pin per place within ~100 m. Names: your custom name, then Home/Work inferred after 4+ visits, then Gym from the place name, then the point of interest or address.
+- Map clusters when zoomed out; filters (Today/Week/Month/All, person); Map/List toggle; merge, split, area size.
+
+## 10. Apple Watch companion (Option A)
+- Status and timer, Pause, mic switch, To-dos › Mine, voice Ask, complications. Talks to the iPhone over WatchConnectivity; the iPhone does all processing.
+- **Flag this moment:** Double Tap (default; top-right or center button as Settings choices) saves 45 s before and 15 s after. The iPhone highlights those lines, adds a flagged key point, suggests a to-do and lets Ask filter "flagged".
+- watchOS limits: the Watch mic starts only from a tap, can't auto-resume after a call, and can't stream in the background. Recording on the Watch is Option B (backlog).
+
+## 11. Settings and privacy
+| Data | Where | Kept |
+|---|---|---|
+| Audio clips | iPhone only, file-protected, no backup | Deleted after processing, unless Keep audio or voice learning (24 h) is on |
+| Transcripts | SwiftData on device | Per "Delete transcripts after" |
+| Summaries, to-dos, index | SwiftData on device | Kept after transcripts are removed |
+| Voice profiles | App Support, no backup | Until deleted (per person or all) |
+| Location | On device, opt-in | With the conversation |
+| Cloud AI | PCC, opt-in, text only | Not stored by Apple |
+| Consent record | UserDefaults (version + date) | Until the app is deleted |
+
+## 12. Build, test and release
+- Code: `Packages/OpenMicCore` (pure Swift logic, tested on Linux in CI) + app targets generated by XcodeGen (`project.yml`): iPhone app, widgets/Live Activity, Watch app and Watch widgets.
+- CI: Core tests, SwiftLint, iOS build (best effort until GitHub has Xcode 27), docs check.
+- Release: `make testflight` on the Mac, build number = UTC timestamp, upload with the App Store Connect API key, dSYMs kept per build. See [RELEASING.md](RELEASING.md).
+- Feedback loop: Harvey tests on TestFlight → items batched into a feedback PR → new build.

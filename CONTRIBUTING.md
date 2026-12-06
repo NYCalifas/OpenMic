@@ -5,6 +5,7 @@
 - CI must pass: Core tests (Linux), SwiftLint, and the iOS Simulator build and tests.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `ci:`).
 - Add an entry to `CHANGELOG.md` under *Unreleased* for user-visible changes.
+- Update the docs in the same PR: `docs/HOW-IT-WORKS.md`, the timeline and architecture JSON (`make diagrams`) and `docs/DECISIONS.md`. The checklist is in [CLAUDE.md](CLAUDE.md); CI checks it.
 
 ## Code guidelines
 - Swift 6 language mode with complete concurrency checking. UI and pipeline types are `@MainActor`; audio-thread code is isolated and lock-protected.

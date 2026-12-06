@@ -1,5 +1,7 @@
 # Architecture
 
+Diagram: [architecture/architecture.svg](architecture/architecture.svg) (edit `architecture/architecture.json`, then `make diagrams`). Feature-level reference: [HOW-IT-WORKS.md](HOW-IT-WORKS.md).
+
 ## Modules
 ```
 ┌──────────────────────── OpenMic (iOS app) ────────────────────────┐
