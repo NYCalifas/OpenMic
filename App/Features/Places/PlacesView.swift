@@ -10,7 +10,9 @@ struct PlacesView: View {
     @Environment(RecordingCoordinator.self) private var coordinator
     @Query(filter: #Predicate<Conversation> { $0.latitude != nil },
            sort: \Conversation.startedAt, order: .reverse)
-    private var located: [Conversation]
+    private var storedLocated: [Conversation]
+    /// Skips conversations deleted while on screen (reading one crashes SwiftData).
+    private var located: [Conversation] { storedLocated.live }
 
     @AppStorage(SettingsKey.locationTagging) private var locationOn = false
     @State private var camera: MapCameraPosition = .automatic
@@ -316,7 +318,9 @@ private struct PlaceSheet: View {
     let placeID: UUID
     @Environment(RecordingCoordinator.self) private var coordinator
     @Query(filter: #Predicate<Conversation> { $0.latitude != nil }, sort: \Conversation.startedAt, order: .reverse)
-    private var located: [Conversation]
+    private var storedLocated: [Conversation]
+    /// Skips conversations deleted while on screen (reading one crashes SwiftData).
+    private var located: [Conversation] { storedLocated.live }
     @State private var search = ""
     @State private var renaming = false
     @State private var nameDraft = ""

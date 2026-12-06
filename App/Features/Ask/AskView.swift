@@ -30,7 +30,9 @@ struct AskView: View {
     @AppStorage(SettingsKey.askSuggestionStyle) private var suggestionStyle: AskSuggestionStyle = .list
     @State private var shuffle = 0
     /// Recent conversations the suggested questions are built from (on device).
-    @Query(Self.recentConversations) private var recent: [Conversation]
+    @Query(Self.recentConversations) private var storedRecent: [Conversation]
+    /// Skips conversations deleted while on screen (reading one crashes SwiftData).
+    private var recent: [Conversation] { storedRecent.live }
 
     static var recentConversations: FetchDescriptor<Conversation> {
         let summarized = ConversationStatus.summarized.rawValue
@@ -479,11 +481,13 @@ private struct AnswerCard: View {
 
 private struct ConversationLookupView: View {
     let id: UUID
-    @Query private var matches: [Conversation]
+    @Query private var storedMatches: [Conversation]
+    /// Skips conversations deleted while on screen (reading one crashes SwiftData).
+    private var matches: [Conversation] { storedMatches.live }
 
     init(id: UUID) {
         self.id = id
-        _matches = Query(filter: #Predicate<Conversation> { $0.id == id })
+        _storedMatches = Query(filter: #Predicate<Conversation> { $0.id == id })
     }
 
     var body: some View {

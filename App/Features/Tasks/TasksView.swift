@@ -6,7 +6,9 @@ import SwiftUI
 /// Upcoming, Done), grouped by date, person, conversation or place.
 struct TasksView: View {
     @Environment(RecordingCoordinator.self) private var coordinator
-    @Query(sort: \Conversation.startedAt, order: .reverse) private var conversations: [Conversation]
+    @Query(sort: \Conversation.startedAt, order: .reverse) private var storedConversations: [Conversation]
+    /// Skips conversations deleted while on screen (reading one crashes SwiftData).
+    private var conversations: [Conversation] { storedConversations.live }
     @AppStorage(SettingsKey.tasksList) private var list: TaskBoard.List = .mine
     @AppStorage(SettingsKey.tasksGrouping) private var grouping: TaskBoard.Grouping = .date
     @State private var tag: TaskTag?

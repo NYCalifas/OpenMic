@@ -40,7 +40,9 @@ struct TodayView: View {
     @Environment(RecordingCoordinator.self) private var coordinator
     @Environment(\.modelContext) private var context
     @Query(filter: Conversation.todayPredicate(), sort: \Conversation.startedAt, order: .reverse)
-    private var conversations: [Conversation]
+    private var storedConversations: [Conversation]
+    /// Skips conversations deleted while on screen (reading one crashes SwiftData).
+    private var conversations: [Conversation] { storedConversations.live }
     @Query(filter: ListeningGap.todayPredicate(), sort: \ListeningGap.startedAt, order: .reverse)
     private var gaps: [ListeningGap]
 
@@ -188,7 +190,9 @@ struct StatsRow: View {
     let conversations: [Conversation]
     @Environment(AppRouter.self) private var router
     /// Every conversation, for open to-dos (not just today's).
-    @Query private var everything: [Conversation]
+    @Query private var storedEverything: [Conversation]
+    /// Skips conversations deleted while on screen (reading one crashes SwiftData).
+    private var everything: [Conversation] { storedEverything.live }
     @State private var showInsights = false
 
     private var myOpenTodos: Int {
@@ -266,6 +270,10 @@ struct ConversationCard: View {
     let conversation: Conversation
 
     var body: some View {
+        if conversation.isGone { EmptyView() } else { content }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(conversation.startedAt, format: .dateTime.hour().minute())

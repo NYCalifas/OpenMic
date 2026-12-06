@@ -16,6 +16,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - **Use voice to learn who's speaking** (Settings › Learning Voices, off by default): holds each conversation's audio on the iPhone for 24 hours so "This is me" and "Remember voice" can learn from it, then deletes it. Without it (and without Keep audio recordings), audio is still deleted right after transcription.
 - Naming a speaker now opens a "Who Is This?" sheet instead of an alert.
 
+### Fixed (build 13)
+- Crash on the Today screen (9 TestFlight crash reports, builds 8–12): a card could redraw a conversation that OpenMic had just deleted for being too short. Every screen that lists conversations now skips deleted ones, and an open conversation shows "Conversation Removed".
+- Each TestFlight upload keeps its crash symbols (build/dSYMs/<build>) so older crash reports stay readable.
+
 ### Added (build 12)
 - **Ask suggestions from your own conversations:** suggested questions are built on this iPhone from the last 7 days (named people, open to-dos, places, topics). Generic questions remain as a fallback.
   - Three layouts, picked in Settings › Ask › Suggestions with a preview of each: **Smarter list** (default, with a "why" line and Shuffle), **Grouped rows** and **By recent conversation**.

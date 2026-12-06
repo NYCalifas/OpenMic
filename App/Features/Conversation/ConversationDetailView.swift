@@ -38,6 +38,15 @@ struct ConversationDetailView: View {
     private static let summaryAnchor = UUID()
 
     var body: some View {
+        if conversation.isGone {
+            ContentUnavailableView("Conversation Removed", systemImage: "bubble.left.and.exclamationmark.bubble.right",
+                                   description: Text("It was too short to keep, or it was deleted."))
+        } else {
+            detail
+        }
+    }
+
+    private var detail: some View {
         ScrollViewReader { proxy in
             List {
                 headerSection

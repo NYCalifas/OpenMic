@@ -3,7 +3,9 @@ import SwiftUI
 
 struct LibraryView: View {
     @Environment(\.modelContext) private var context
-    @Query(sort: \Conversation.startedAt, order: .reverse) private var conversations: [Conversation]
+    @Query(sort: \Conversation.startedAt, order: .reverse) private var storedConversations: [Conversation]
+    /// Skips conversations deleted while on screen (reading one crashes SwiftData).
+    private var conversations: [Conversation] { storedConversations.live }
     @State private var filter = ""
     @State private var selection: Conversation?
     @Environment(AppRouter.self) private var router
@@ -85,6 +87,10 @@ struct ConversationRow: View {
     let conversation: Conversation
 
     var body: some View {
+        if conversation.isGone { EmptyView() } else { content }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(conversation.title).font(.headline)
             HStack(spacing: 6) {
