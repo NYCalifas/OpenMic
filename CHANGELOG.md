@@ -6,6 +6,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ### Fixed (next build)
 - **Old to-dos stuck after fixing the transcript.** "Update Summary" kept a to-do the new summary no longer mentions whenever it had a due date, because the summarizer's own due date was treated as something you set. Now only to-dos you touched stay: checked off, edited, snoozed or deleted. A due date you pick in Edit To-do counts as an edit. A stale to-do already synced to Reminders is removed from Reminders too.
+- **Smarter to-do tags.** "Work" now only comes from a work context: a meeting, a place named Work or an office, or a calendar event. Everyday conversations get Personal, Errand or Follow-up. Tags you set yourself are kept.
 
 ### Added (next build)
 - **Summaries by conversation type.** Meetings get standard minutes: when, where, attendees, purpose, discussion, decisions, action items, open questions and the next meeting. Everyday conversations get "the Gist": what it was about, what's worth remembering (people, places, recommendations, dates), promises and things to follow up on.

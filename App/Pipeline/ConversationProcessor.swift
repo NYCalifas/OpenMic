@@ -336,6 +336,8 @@ final class ConversationProcessor {
                        nextMeeting: Date? = nil) {
         conversation.backfillSourcedItems()     // older conversations: keep the user's state when merging
         let ownerName = ownerName
+        let workContext = TaskTagRules.isWorkContext(placeName: conversation.placeName,
+                                                     hasCalendarEvent: conversation.calendarTitle != nil)
         func sourced(_ line: SourcedLine) -> SourcedText {
             SourcedText(text: OwnerVoice.rewrite(line.text, ownerName: ownerName), sourceIDs: numbered.sourceIDs(for: line.lines))
         }
@@ -367,7 +369,8 @@ final class ConversationProcessor {
                                                          fresh: freshNotes.filter { $0.section != .remember || remember.contains($0) })
         conversation.taskItems = SummaryMerge.mergeTasks(existing: conversation.taskItems, fresh: digest.actionItems.map {
             TaskItem(task: OwnerVoice.rewrite($0.task, ownerName: ownerName), owner: $0.owner, sourceIDs: numbered.sourceIDs(for: $0.lines),
-                     dueDate: $0.dueDate, tags: $0.tags)
+                     dueDate: $0.dueDate,
+                     tags: TaskTagRules.adjust($0.tags, kind: conversation.kind, isWorkContext: workContext))
         })
         conversation.topics = digest.topics
         conversation.needsSummaryUpdate = false

@@ -372,3 +372,16 @@ struct StaleTaskTests {
         #expect(SummaryMerge.mergeTasks(existing: [mine], fresh: []).map(\.task) == ["Old task"])
     }
 }
+
+@Suite("To-do tags")
+struct TaskTagRulesTests {
+    @Test func workOnlyInWorkContext() {
+        #expect(TaskTagRules.adjust([.work], kind: .everyday, isWorkContext: false) == [.personal])
+        #expect(TaskTagRules.adjust([.work], kind: .everyday, isWorkContext: true) == [.work])
+        #expect(TaskTagRules.adjust([.work], kind: .meeting, isWorkContext: false) == [.work])
+        #expect(TaskTagRules.adjust([.errand], kind: .everyday, isWorkContext: false) == [.errand])
+        #expect(TaskTagRules.adjust([], kind: .meeting, isWorkContext: false) == [.work])
+        #expect(TaskTagRules.isWorkContext(placeName: "Work", hasCalendarEvent: false))
+        #expect(!TaskTagRules.isWorkContext(placeName: "Home", hasCalendarEvent: false))
+    }
+}
