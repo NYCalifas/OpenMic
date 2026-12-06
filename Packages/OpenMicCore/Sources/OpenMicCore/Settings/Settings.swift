@@ -32,6 +32,8 @@ public enum SettingsKey {
     public static let askSuggestionStyle = "askSuggestionStyle"
     /// Read the user's calendar (on device) to spot meetings and write minutes. Off by default.
     public static let calendarMeetings = "calendarMeetings"
+    /// The user's first name: summaries say "you" instead of it. Optional.
+    public static let ownerName = "ownerName"
 }
 
 public enum ProcessingMode: String, CaseIterable, Identifiable, Sendable {

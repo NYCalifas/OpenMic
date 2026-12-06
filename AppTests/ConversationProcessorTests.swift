@@ -140,6 +140,23 @@ struct ConversationProcessorTests {
         #expect(processor.olderSummaryCount() == 0)
     }
 
+    @Test func listsBecomeBulletsAndOwnerNameBecomesYou() async throws {
+        let settings = isolatedSettings()
+        settings.defaults.set("Harvey", forKey: SettingsKey.ownerName)
+        summarizer.digest.summary = [SourcedLine(text: "You agreed to get strawberries, blueberries, bananas and limes.", lines: [1])]
+        summarizer.digest.notes = [
+            SourcedLine(text: "Strawberries, blueberries, bananas", lines: [1], section: .remember, category: .other),
+            SourcedLine(text: "Check if Harvey needs to go to the store", lines: [2], section: .followUp),
+        ]
+        let conversation = try await twoSpeakerConversation(makeProcessor(settings: settings))
+        let blocks = SummaryLayout.blocks(conversation.summaryItems)
+        #expect(blocks.count == 1 && blocks[0].isList && blocks[0].label == "You agreed to get")
+        #expect(blocks[0].items.map(\.text) == ["Strawberries", "Blueberries", "Bananas", "Limes"])
+        #expect(conversation.notes(.remember).isEmpty)                          // repeated the gist
+        #expect(conversation.notes(.followUp).first?.text == "Check if you need to go to the store")
+        #expect(summarizer.receivedContexts.last?.ownerName == "Harvey")
+    }
+
     // MARK: Your voice ("Me")
 
     func twoSpeakerConversation(_ processor: ConversationProcessor) async throws -> Conversation {

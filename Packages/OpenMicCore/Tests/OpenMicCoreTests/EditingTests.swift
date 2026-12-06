@@ -299,3 +299,52 @@ struct ConversationKindTests {
         #expect(NoteCategory(loose: "thing") == .other)
     }
 }
+
+@Suite("Summary cleanup")
+struct SummaryCleanupTests {
+    @Test func findsInlineLists() {
+        let list = SummaryCleanup.inlineList(in: "You agreed to get strawberries, blueberries, bananas, tomatoes, blueberry muffins, oranges, lime, apples, Coke, Gatorade, Muffins.")
+        #expect(list?.lead == "You agreed to get")
+        #expect(list?.items.first == "Strawberries")
+        #expect(list?.items.count == 11)
+        #expect(list?.items.contains("Blueberry muffins") == true)
+        let oxford = SummaryCleanup.inlineList(in: "Maya needs eggs, milk, and bread.")
+        #expect(oxford == .init(lead: "Maya needs", items: ["Eggs", "Milk", "Bread"]))
+        #expect(SummaryCleanup.inlineList(in: "Maya and Daniel reviewed the budget, and agreed to wait.") == nil)
+        #expect(SummaryCleanup.inlineList(in: "Apples, pears, plums.") == nil)          // no lead
+    }
+
+    @Test func expandsListsIntoLabeledBullets() {
+        let items = [
+            SourcedText(text: "You head out at 9 AM.", group: 0),
+            SourcedText(text: "You agreed to get eggs, milk and bread.", group: 0),
+            SourcedText(text: "Maya is coming over.", group: 1),
+        ]
+        let expanded = SummaryCleanup.expandLists(items)
+        let blocks = SummaryLayout.blocks(expanded)
+        #expect(blocks.count == 3)
+        #expect(blocks[1].isList && blocks[1].label == "You agreed to get")
+        #expect(blocks[1].items.map(\.text) == ["Eggs", "Milk", "Bread"])
+        #expect(blocks[2].items.map(\.text) == ["Maya is coming over."])
+    }
+
+    @Test func leavesLabeledAndPinnedAlone() {
+        let labeled = SourcedText(text: "Go to Acme, the bank and the gym.", group: 0, label: "Plan")
+        let pinned = SourcedText(text: "Get eggs, milk and bread.", isPinned: true, group: 1)
+        #expect(SummaryCleanup.expandLists([labeled, pinned]).map(\.text) == [labeled.text, pinned.text])
+    }
+
+    @Test func dropsNotesThatRepeatTheSummary() {
+        let summary = [SourcedText(text: "You agreed to go to Acme grocery store."), SourcedText(text: "Strawberries")]
+        let notes = [SourcedText(text: "Acme grocery store"), SourcedText(text: "Strawberries, blueberries"),
+                     SourcedText(text: "Ellie starts at Lincoln High.")]
+        #expect(SummaryCleanup.removeRepeats(notes, of: summary).map(\.text) == ["Strawberries, blueberries", "Ellie starts at Lincoln High."])
+    }
+
+    @Test func ownerNameBecomesYou() {
+        #expect(OwnerVoice.rewrite("Check if Harvey needs to go to the store", ownerName: "Harvey")
+                == "Check if you need to go to the store")
+        #expect(OwnerVoice.rewrite("Harvey's list is long.", ownerName: "Harvey") == "Your list is long.")
+        #expect(OwnerVoice.rewrite("Harveyson called.", ownerName: "Harvey") == "Harveyson called.")
+    }
+}

@@ -19,6 +19,7 @@ struct SettingsView: View {
     @State private var confirmDeleteAll = false
     @State private var remindersDenied = false
     @AppStorage(SettingsKey.calendarMeetings) private var calendarOn = false
+    @AppStorage(SettingsKey.ownerName) private var ownerName = ""
     @State private var calendarDenied = false
     @State private var olderSummaries = 0
     @State private var updatingOlder: (done: Int, total: Int)?
@@ -65,6 +66,9 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    TextField("Your first name", text: $ownerName)
+                        .textContentType(.givenName)
+                        .autocorrectionDisabled()
                     if let voice = coordinator.ownerVoice, voice.isUsable {
                         LabeledContent("Recognize me", value: "On")
                         LabeledContent("Voice samples", value: "\(voice.samples)")
@@ -82,7 +86,8 @@ struct SettingsView: View {
                 } footer: {
                     Text("""
                         Read for 30 seconds so OpenMic can label you as "Me" in new conversations. It keeps learning when \
-                        you tap a speaker and choose "This is me". Your voice profile stays on this iPhone.
+                        you tap a speaker and choose "This is me". Your voice profile stays on this iPhone. \
+                        With your first name, summaries say "you" when someone mentions you by name.
                         """)
                 }
 

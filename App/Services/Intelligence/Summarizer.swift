@@ -50,7 +50,8 @@ private let discussionGuide = """
     """
 
 private let gistGuide = """
-    What the conversation was about, in one or two short sentences. Add a second part only if a second topic mattered.
+    What the conversation was about, in one or two short sentences. Add a part for each other topic that mattered. \
+    Put any list of 3 or more things in a labeled part, one item per point.
     """
 
 private let titleGuide = "A short, specific title for the conversation, at most 6 words."
@@ -104,7 +105,7 @@ struct RememberNote {
 /// Something to check back on later.
 @Generable
 struct FollowUpNote {
-    @Guide(description: "Something to ask or check on later, starting with a verb.")
+    @Guide(description: "Something the owner may want to ask or check on later, starting with a verb, written to them as \"you\".")
     var text: String
 
     @Guide(description: "When to follow up as YYYY-MM-DD if a day was said or clearly implied. Empty if none.")
@@ -120,10 +121,11 @@ struct GistDigest {
     @Guide(description: titleGuide)
     var title: String
 
-    @Guide(description: gistGuide, .maximumCount(2))
+    @Guide(description: gistGuide, .maximumCount(3))
     var gist: [SummaryPart]
 
-    @Guide(description: "Personal details, places, recommendations, dates and numbers worth remembering. Empty if none.", .maximumCount(6))
+    @Guide(description: "Personal details, places, recommendations, dates and numbers worth remembering that the gist doesn't already say. Empty if none.",
+           .maximumCount(6))
     var worthRemembering: [RememberNote]
 
     @Guide(description: "Promises: things anyone said they would do. Empty if none.", .maximumCount(8))
@@ -237,6 +239,8 @@ struct FoundationModelsSummarizer: Summarizing {
     Transcripts may contain recognition errors and missing words; never invent details.
     Attribute decisions and commitments to the speaker who made them.
     Be factual, concise and neutral. Write short sentences with one idea each so the summary is easy to skim.
+    When there are 3 or more items (a shopping list, errands, options), use a labeled part with one item per point; never pack a list into one sentence.
+    Never repeat the same fact in two sections.
     Write about the owner in the second person ("You agreed to…", "You're reminded to…"); never use "Me" as a name in sentences.
     """
 
@@ -272,6 +276,9 @@ struct FoundationModelsSummarizer: Summarizing {
             var header = "Conversation date: \(date.formatted(.dateTime.weekday(.wide).year().month().day()))"
             if let title = context.calendarTitle { header += "\nCalendar event: \(title)" }
             if !context.attendees.isEmpty { header += "\nInvited: \(context.attendees.joined(separator: ", "))" }
+            if let name = context.ownerName {
+                header += "\nThe owner (\"Me\") is \(name). Write about \(name) as \"you\", never by name."
+            }
             let session = ModelFactory.session(instructions: Self.instructions)
             switch context.kind {
             case .meeting:

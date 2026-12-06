@@ -297,7 +297,14 @@ final class ConversationProcessor {
         return SummaryContext(kind: kind,
                               calendarTitle: kind == .meeting ? conversation.calendarTitle : nil,
                               attendees: kind == .meeting ? conversation.calendarAttendees : [],
-                              nextMeeting: kind == .meeting ? event?.nextOccurrence : nil)
+                              nextMeeting: kind == .meeting ? event?.nextOccurrence : nil,
+                              ownerName: ownerName)
+    }
+
+    /// The user's first name from Settings, if set.
+    private var ownerName: String? {
+        let name = deps.settings.defaults.string(forKey: SettingsKey.ownerName)?.trimmingCharacters(in: .whitespaces) ?? ""
+        return name.isEmpty ? nil : name
     }
 
     private func summarize(_ conversation: Conversation) async {
@@ -328,16 +335,18 @@ final class ConversationProcessor {
     private func apply(_ digest: SummaryDigest, from numbered: NumberedTranscript, to conversation: Conversation,
                        nextMeeting: Date? = nil) {
         conversation.backfillSourcedItems()     // older conversations: keep the user's state when merging
+        let ownerName = ownerName
         func sourced(_ line: SourcedLine) -> SourcedText {
-            SourcedText(text: OwnerVoice.rewrite(line.text), sourceIDs: numbered.sourceIDs(for: line.lines))
+            SourcedText(text: OwnerVoice.rewrite(line.text, ownerName: ownerName), sourceIDs: numbered.sourceIDs(for: line.lines))
         }
         conversation.title = digest.title
-        conversation.summaryItems = SummaryMerge.mergeTexts(existing: conversation.summaryItems, fresh: digest.summary.map {
+        // Lists of 3+ things become bullets in code, whatever the model wrote.
+        conversation.summaryItems = SummaryMerge.mergeTexts(existing: conversation.summaryItems, fresh: SummaryCleanup.expandLists(digest.summary.map {
             var item = sourced($0)
             item.group = $0.group
             item.label = $0.label
             return item
-        })
+        }))
         conversation.keyPointItems = SummaryMerge.mergeTexts(existing: conversation.keyPointItems, fresh: digest.keyPoints.map(sourced))
         var notes = digest.notes
         // A repeating calendar meeting gives the next date when nobody said it.
@@ -345,15 +354,19 @@ final class ConversationProcessor {
             notes.append(SourcedLine(text: next.formatted(.dateTime.weekday(.abbreviated).month().day().hour().minute()),
                                      section: .nextMeeting, date: next))
         }
-        conversation.noteItems = SummaryMerge.mergeTexts(existing: conversation.noteItems, fresh: notes.map {
+        let freshNotes = notes.map {
             var item = sourced($0)
             item.section = $0.section
             item.category = $0.category
             item.date = $0.date
             return item
-        })
+        }
+        // "Worth remembering" shouldn't repeat what the gist already says.
+        let remember = SummaryCleanup.removeRepeats(freshNotes.filter { $0.section == .remember }, of: conversation.summaryItems)
+        conversation.noteItems = SummaryMerge.mergeTexts(existing: conversation.noteItems,
+                                                         fresh: freshNotes.filter { $0.section != .remember || remember.contains($0) })
         conversation.taskItems = SummaryMerge.mergeTasks(existing: conversation.taskItems, fresh: digest.actionItems.map {
-            TaskItem(task: OwnerVoice.rewrite($0.task), owner: $0.owner, sourceIDs: numbered.sourceIDs(for: $0.lines),
+            TaskItem(task: OwnerVoice.rewrite($0.task, ownerName: ownerName), owner: $0.owner, sourceIDs: numbered.sourceIDs(for: $0.lines),
                      dueDate: $0.dueDate, tags: $0.tags)
         })
         conversation.topics = digest.topics
