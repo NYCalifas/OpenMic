@@ -58,6 +58,7 @@ final class RecordingCoordinator {
             background: services.background,
             settings: services.settings,
             reminders: services.reminders,
+            calendar: services.calendar,
             voiceProfiles: voiceProfiles))
         self.ownerVoice = voiceProfiles.load()
         self.rememberedPeople = voiceProfiles.loadPeople()
@@ -219,6 +220,20 @@ final class RecordingCoordinator {
         defaults.set(true, forKey: SettingsKey.remindersSync)
         processor.syncAllReminders()
         return true
+    }
+    /// Turns calendar meeting detection on (asks for calendar access) or off.
+    func setCalendarMeetings(_ on: Bool) async -> Bool {
+        let defaults = services.settings.defaults
+        guard on, let service = services.calendar as? CalendarService, await service.requestAccess() else {
+            defaults.set(false, forKey: SettingsKey.calendarMeetings)
+            return false
+        }
+        defaults.set(true, forKey: SettingsKey.calendarMeetings)
+        return true
+    }
+    /// The user picked a type from the badge: rewrite the summary in that format.
+    func setKind(_ kind: ConversationKind, for conversation: Conversation) async {
+        await processor.setKind(kind, for: conversation)
     }
     func purge(olderThanDays days: Int) { processor.purge(olderThanDays: days) }
     /// Call after "Use voice to learn who's speaking" or "Keep audio" changes.

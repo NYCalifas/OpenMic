@@ -127,8 +127,10 @@ final class FakeSummarizer: Summarizing, @unchecked Sendable {
                                keyPoints: [SourcedLine(text: "Launch moved to Friday", lines: [1])],
                                actionItems: [DigestTask(owner: "Me", task: "Tell design", lines: [2], tags: [.work])],
                                topics: ["launch"])
-    func digest(for numberedTranscript: String, date: Date) async throws -> SummaryDigest {
+    private(set) var receivedContexts: [SummaryContext] = []
+    func digest(for numberedTranscript: String, date: Date, context: SummaryContext) async throws -> SummaryDigest {
         receivedTranscripts.append(numberedTranscript)
+        receivedContexts.append(context)
         if shouldFail { throw failure }
         return digest
     }
@@ -175,6 +177,14 @@ final class Recorder<Value> {
 }
 
 @MainActor
+final class FakeCalendar: CalendarProviding {
+    var isEnabled = true
+    var events: [CalendarMatch] = []
+    func event(overlapping start: Date, _ end: Date) -> CalendarMatch? {
+        events.first { $0.start < end && $0.end > start }
+    }
+}
+
 final class FakeReminders: RemindersSyncing {
     var isEnabled = true
     /// reminder id → (title, completed)

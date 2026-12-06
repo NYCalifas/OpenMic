@@ -86,6 +86,13 @@ protocol EmbeddingProviding: Sendable {
 struct SourcedLine: Sendable, Equatable {
     var text: String
     var lines: [Int] = []
+    /// Summary only: topic group (a blank line separates groups) and an optional list label.
+    var group: Int = 0
+    var label: String?
+    /// Notes only: which minutes / Gist section, what it's about, and a date if one was said.
+    var section: SummarySection?
+    var category: NoteCategory?
+    var date: Date?
 }
 
 /// A generated to-do plus the numbered transcript lines it came from.
@@ -106,6 +113,17 @@ struct SummaryDigest: Sendable, Equatable {
     var keyPoints: [SourcedLine]
     var actionItems: [DigestTask]
     var topics: [String]
+    /// Meeting minutes / Gist sections (decisions, open questions, worth remembering…).
+    var notes: [SourcedLine] = []
+}
+
+/// What the summarizer knows about the conversation besides the transcript.
+struct SummaryContext: Sendable, Equatable {
+    var kind: ConversationKind = .everyday
+    var calendarTitle: String?
+    var attendees: [String] = []
+    /// Next occurrence of a repeating calendar meeting (filled in after generation; not sent to the model).
+    var nextMeeting: Date?
 }
 
 protocol Summarizing: Sendable {
@@ -114,7 +132,8 @@ protocol Summarizing: Sendable {
     var unavailableError: OpenMicError? { get }
     /// - Parameter numberedTranscript: `NumberedTranscript.text` ("[n] Speaker: text" per line).
     /// - Parameter date: when the conversation happened (to resolve "Friday" into a due date).
-    func digest(for numberedTranscript: String, date: Date) async throws -> SummaryDigest
+    /// - Parameter context: meeting minutes vs. the Gist, plus the calendar event if any.
+    func digest(for numberedTranscript: String, date: Date, context: SummaryContext) async throws -> SummaryDigest
 }
 
 extension Summarizing {
@@ -154,6 +173,16 @@ protocol RemindersSyncing: AnyObject {
     func push(_ item: TaskItem, notes: String) -> String?
     /// Whether the reminder is completed in Reminders; nil if it no longer exists.
     func isCompleted(reminderID: String) -> Bool?
+}
+
+// MARK: Calendar
+
+/// Reads the user's calendar on device to spot meetings (opt-in). Nothing is written.
+@MainActor
+protocol CalendarProviding: AnyObject {
+    var isEnabled: Bool { get }
+    /// The timed event that overlaps this span the most, if any.
+    func event(overlapping start: Date, _ end: Date) -> CalendarMatch?
 }
 
 // MARK: Storage, location, system

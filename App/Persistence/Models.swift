@@ -28,6 +28,20 @@ final class Conversation {
     var summaryItems: [SourcedText] = []
     var keyPointItems: [SourcedText] = []
     var taskItems: [TaskItem] = []
+    /// Extra sections for meeting minutes / the Gist (decisions, worth remembering…).
+    var noteItems: [SourcedText] = []
+    /// ConversationKind raw value. Nil = summarized before types existed (plain format A).
+    var kindRaw: String?
+    /// The user picked the type from the badge; detection won't change it.
+    var kindIsUserSet: Bool = false
+    /// Why OpenMic chose the type ("from your calendar").
+    var kindReason: String?
+    /// The calendar event this conversation happened in (opt-in, on device).
+    var calendarTitle: String?
+    var calendarAttendees: [String] = []
+    var calendarLocation: String?
+    var calendarStart: Date?
+    var calendarEnd: Date?
     /// The transcript changed since the summary was generated.
     var needsSummaryUpdate: Bool = false
     /// Transcript removed by retention; summary, key points and to-dos are kept (and searchable).
@@ -103,6 +117,13 @@ final class Conversation {
     func displayName(for key: String) -> String {
         speakerNames[key] ?? speakerSuggestions[key].map { "\($0)?" } ?? "Speaker \(key)"
     }
+
+    var kind: ConversationKind? {
+        get { kindRaw.flatMap(ConversationKind.init(rawValue:)) }
+        set { kindRaw = newValue?.rawValue }
+    }
+
+    func notes(_ section: SummarySection) -> [SourcedText] { noteItems.filter { $0.section == section } }
 
     /// To-dos the user hasn't deleted.
     var visibleTasks: [TaskItem] { taskItems.filter { !$0.isDeleted } }

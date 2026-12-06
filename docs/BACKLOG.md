@@ -3,14 +3,15 @@
 Ideas and decisions parked for later. Move an item into a PR when it's picked up.
 
 ## Release
-- **Upload to TestFlight with an App Store Connect API key.** Xcode's Apple account sign-in expired three times on 2026-12-05 and blocked the uploads for builds 8, 10 and 11 (the last time after only about 30 minutes).
-  - Create an App Store Connect API key (.p8, App Manager role) and store it outside the repo.
-  - Put its IDs in the gitignored `Config/asc.env` (`ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_PATH`). The Makefile already passes them to xcodebuild.
-  - Harvey will create the key later.
 - **Privacy policy and legal review of voiceprint consent before public launch.** Remembering other people's voices uses an in-app checkbox ("I confirm [name] agreed to be recognized") for personal testing. Before launch, get counsel to review it against biometric laws (Illinois BIPA, Texas CUBI, Washington), write the retention and deletion policy, and update the privacy policy and App Store privacy labels.
 
 ## Design
 - **Layered Liquid Glass app icon.** Build a layered version of the current waveform icon in Apple's Icon Composer (`.icon`), with separate background, glow and bars layers, plus light, dark and tinted appearances. The current flat 1024 px icon stays until then. Harvey approved the current icon on 2026-12-05.
+
+## Summaries
+- **Topic headings (format B) for long conversations.** Format A (short paragraphs, a blank line between topics, bold label plus bullets for related points) shipped as the default on 2026-12-06. Harvey wants B, a bold heading per topic with a one-line takeaway and bullets, combined with A later when a conversation has enough substance to warrant separate sections. One idea: switch to headings automatically for long, multi-topic conversations (for example 3+ topic groups or 20+ minutes). Mockup: `OpenMic-mockups/summary-format/sum-B.png`.
+
+- **More conversation types.** Phone call and lecture or class formats (shown as "Coming later" in the type menu). Meeting minutes and the Gist shipped 2026-12-06.
 
 ## Places
 - **Folded iPhone Duo polish.** On the folded screen, the filter chips sit too close to the status bar, and the location button covers a map pin. Fix the top padding and the button position.

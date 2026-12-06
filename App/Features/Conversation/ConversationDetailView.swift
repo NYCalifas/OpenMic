@@ -63,7 +63,8 @@ struct ConversationDetailView: View {
             .onAppear(perform: loadFlags)
             .environment(\.openURL, OpenURLAction { url in
                 guard url.scheme == SourceLink.scheme, let id = SourceLink.id(from: url),
-                      let item = conversation.summaryItems.first(where: { $0.id == id }) else { return .systemAction }
+                      let item = (conversation.summaryItems + conversation.noteItems).first(where: { $0.id == id })
+                else { return .systemAction }
                 jump(to: item.sourceIDs, from: Self.summaryAnchor, proxy: proxy)
                 return .handled
             })
@@ -118,8 +119,9 @@ struct ConversationDetailView: View {
             }
         }
         .sheet(isPresented: $editingSummary) {
-            SummaryEditSheet(items: conversation.summaryItems) { items in
-                conversation.summaryItems = items
+            SummaryEditSheet(items: conversation.summaryItems + conversation.noteItems) { items in
+                conversation.summaryItems = items.filter { $0.section == nil }
+                conversation.noteItems = items.filter { $0.section != nil }
                 coordinator.commitEdits(to: conversation)
             }
         }
@@ -152,21 +154,38 @@ struct ConversationDetailView: View {
     private var headerSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
-                Text(conversation.startedAt.formatted(date: .abbreviated, time: .shortened)
-                     + " · " + conversation.duration.compactDuration)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                if let place = conversation.placeName {
-                    Label(place, systemImage: "mappin.and.ellipse")
+                if let kind = conversation.kind {
+                    ConversationKindBadge(kind: kind, reason: conversation.kindReason, isUpdating: isUpdating) { newKind in
+                        isUpdating = true
+                        Task {
+                            await coordinator.setKind(newKind, for: conversation)
+                            isUpdating = false
+                        }
+                    }
+                    .padding(.bottom, 4)
+                }
+                if conversation.kind != .meeting {
+                    Text(conversation.startedAt.formatted(date: .abbreviated, time: .shortened)
+                         + " · " + conversation.duration.compactDuration)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                    if let place = conversation.placeName {
+                        Label(place, systemImage: "mappin.and.ellipse")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                if !conversation.summaryItems.isEmpty {
-                    Text(SourceLink.summary(conversation.summaryItems))
-                        .font(.body)
-                        .tint(.primary)
-                } else if !conversation.summary.isEmpty {
-                    Text(conversation.summary).font(.body)
+                switch conversation.kind {
+                case .meeting:
+                    MeetingMinutesView(conversation: conversation)
+                case .everyday:
+                    GistView(conversation: conversation)
+                case nil:
+                    if !conversation.summaryItems.isEmpty {
+                        SummaryBlocksView(items: conversation.summaryItems)
+                    } else if !conversation.summary.isEmpty {
+                        Text(conversation.summary).font(.body)
+                    }
                 }
                 if !conversation.topics.isEmpty {
                     HStack { ForEach(conversation.topics, id: \.self) { TopicChip(text: $0) } }
@@ -238,7 +257,10 @@ struct ConversationDetailView: View {
     }
 
     @ViewBuilder private func keyPointsSection(_ proxy: ScrollViewProxy) -> some View {
-        if !conversation.keyPointItems.isEmpty || !flagDigests.isEmpty {
+        // Minutes and the Gist already show decisions / things worth remembering,
+        // so they skip the generated key points; Watch flags always show.
+        let showKeyPoints = !conversation.keyPointItems.isEmpty && conversation.kind == nil
+        if showKeyPoints || !flagDigests.isEmpty {
             Section("Key points") {
                 ForEach(flagDigests) { digest in
                     Button {
@@ -264,7 +286,7 @@ struct ConversationDetailView: View {
                         Button("Remove Flag", systemImage: "flag.slash", role: .destructive) { removeFlag(digest.moment) }
                     }
                 }
-                ForEach(conversation.keyPointItems) { point in
+                ForEach(showKeyPoints ? conversation.keyPointItems : []) { point in
                     Button {
                         jump(to: point.sourceIDs, from: point.id, proxy: proxy)
                     } label: {
@@ -338,7 +360,7 @@ struct ConversationDetailView: View {
         let open = conversation.visibleTasks.filter { !$0.isDone || completion.pending.contains($0.id) }
         let done = conversation.visibleTasks.filter { $0.isDone }
         if !open.isEmpty || !done.isEmpty {
-            Section("To-dos") {
+            Section(tasksTitle) {
                 ForEach(open) { item in
                     taskRow(item, proxy: proxy)
                 }
@@ -351,6 +373,14 @@ struct ConversationDetailView: View {
                     .foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+
+    private var tasksTitle: String {
+        switch conversation.kind {
+        case .meeting: "Action items"
+        case .everyday: "Promises"
+        case nil: "To-dos"
         }
     }
 
@@ -516,9 +546,13 @@ struct ConversationDetailView: View {
     }
 
     private var shareText: String {
-        var text = "\(conversation.title)\n\(conversation.summary)\n"
-        if !conversation.keyPoints.isEmpty { text += "\nKey points:\n" + conversation.keyPoints.map { "• \($0)" }.joined(separator: "\n") }
-        if !conversation.actionItems.isEmpty { text += "\n\nTo-dos:\n" + conversation.actionItems.map { "• \($0.owner): \($0.task)" }.joined(separator: "\n") }
+        var text = "\(conversation.title)\n\n\(SummaryLayout.shareText(for: conversation))\n"
+        if conversation.kind == nil, !conversation.keyPoints.isEmpty {
+            text += "\nKey points:\n" + conversation.keyPoints.map { "• \($0)" }.joined(separator: "\n")
+        }
+        if !conversation.actionItems.isEmpty {
+            text += "\n\n\(tasksTitle):\n" + conversation.actionItems.map { "• \($0.owner): \($0.task)" }.joined(separator: "\n")
+        }
         return text
     }
 }
@@ -629,18 +663,46 @@ enum SourceLink {
 
     static func id(from url: URL) -> UUID? { url.host().flatMap(UUID.init(uuidString:)) }
 
-    static func summary(_ items: [SourcedText]) -> AttributedString {
-        var result = AttributedString()
-        for (index, item) in items.enumerated() {
-            if index > 0 { result += AttributedString(" ") }
-            var sentence = AttributedString(item.text)
-            if !item.sourceIDs.isEmpty, let url = url(for: item.id) {
-                sentence.link = url
-                sentence.underlineStyle = Text.LineStyle(pattern: .dot, color: .secondary)
-            }
-            result += sentence
+    static func sentence(_ item: SourcedText) -> AttributedString {
+        var sentence = AttributedString(item.text)
+        if !item.sourceIDs.isEmpty, let url = url(for: item.id) {
+            sentence.link = url
+            sentence.underlineStyle = Text.LineStyle(pattern: .dot, color: .secondary)
         }
-        return result
+        return sentence
+    }
+}
+
+/// Summary format A: one idea per line, a blank line between topics, and a bold
+/// label with bullets when 2+ points belong together. Every line keeps its source link.
+struct SummaryBlocksView: View {
+    let items: [SourcedText]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(SummaryLayout.blocks(items)) { block in
+                if block.isList, let label = block.label {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(label)
+                            .font(.headline)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(block.items) { item in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(verbatim: "•").accessibilityHidden(true)
+                                Text(SourceLink.sentence(item))
+                            }
+                        }
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(block.items) { item in Text(SourceLink.sentence(item)) }
+                    }
+                }
+            }
+        }
+        .font(.body)
+        .tint(.primary)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

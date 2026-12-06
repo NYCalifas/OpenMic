@@ -32,6 +32,8 @@ final class ConversationProcessor {
         var background: BackgroundProcessingScheduling
         var settings: SettingsStore
         var reminders: RemindersSyncing?
+        /// Spots meetings from the user's calendar (opt-in). Nil = off.
+        var calendar: CalendarProviding? = nil
         /// The owner's enrolled voice, for labeling "Me" automatically. Nil = off.
         var voiceProfiles: VoiceProfileStoring? = nil
         var now: @MainActor () -> Date = { .now }
@@ -239,12 +241,49 @@ final class ConversationProcessor {
         save()
     }
 
+    /// The user picked a type from the badge: keep it and rewrite the summary in that format.
+    func setKind(_ kind: ConversationKind, for conversation: Conversation) async {
+        conversation.kind = kind
+        conversation.kindIsUserSet = true
+        conversation.kindReason = "you chose"
+        await resummarize(conversation)
+    }
+
+    /// Meeting or everyday: the calendar first (opt-in), then length, speakers, phrases and place.
+    /// A type the user picked is kept.
+    private func classify(_ conversation: Conversation) -> SummaryContext {
+        let event = deps.calendar?.event(overlapping: conversation.startedAt, conversation.endedAt)
+        if let event {
+            conversation.calendarTitle = event.title
+            conversation.calendarAttendees = event.attendees
+            conversation.calendarLocation = event.location
+            conversation.calendarStart = event.start
+            conversation.calendarEnd = event.end
+        }
+        if !conversation.kindIsUserSet {
+            let lines = conversation.orderedSegments
+            let result = ConversationKindDetector.detect(
+                start: conversation.startedAt, end: conversation.endedAt,
+                speakerCount: conversation.speakerKeys.count,
+                transcript: lines.map(\.text).joined(separator: " "),
+                placeName: conversation.placeName, event: event)
+            conversation.kind = result.kind
+            conversation.kindReason = result.reason
+        }
+        let kind = conversation.kind ?? .everyday
+        return SummaryContext(kind: kind,
+                              calendarTitle: kind == .meeting ? conversation.calendarTitle : nil,
+                              attendees: kind == .meeting ? conversation.calendarAttendees : [],
+                              nextMeeting: kind == .meeting ? event?.nextOccurrence : nil)
+    }
+
     private func summarize(_ conversation: Conversation) async {
         if deps.summarizer.isAvailable {
             do {
                 let numbered = NumberedTranscript(lines: conversation.transcriptLines, speakerName: conversation.speakerName(for:))
-                let digest = try await deps.summarizer.digest(for: numbered.text, date: conversation.startedAt)
-                apply(digest, from: numbered, to: conversation)
+                let context = classify(conversation)
+                let digest = try await deps.summarizer.digest(for: numbered.text, date: conversation.startedAt, context: context)
+                apply(digest, from: numbered, to: conversation, nextMeeting: context.nextMeeting)
                 if lastError.map(Self.isSummaryAvailabilityError) == true { lastError = nil }   // it works now
             } catch {
                 // Keep the transcript searchable even when summaries fail.
@@ -263,14 +302,33 @@ final class ConversationProcessor {
         conversation.status = .summarized
     }
 
-    private func apply(_ digest: SummaryDigest, from numbered: NumberedTranscript, to conversation: Conversation) {
+    private func apply(_ digest: SummaryDigest, from numbered: NumberedTranscript, to conversation: Conversation,
+                       nextMeeting: Date? = nil) {
         conversation.backfillSourcedItems()     // older conversations: keep the user's state when merging
         func sourced(_ line: SourcedLine) -> SourcedText {
             SourcedText(text: OwnerVoice.rewrite(line.text), sourceIDs: numbered.sourceIDs(for: line.lines))
         }
         conversation.title = digest.title
-        conversation.summaryItems = SummaryMerge.mergeTexts(existing: conversation.summaryItems, fresh: digest.summary.map(sourced))
+        conversation.summaryItems = SummaryMerge.mergeTexts(existing: conversation.summaryItems, fresh: digest.summary.map {
+            var item = sourced($0)
+            item.group = $0.group
+            item.label = $0.label
+            return item
+        })
         conversation.keyPointItems = SummaryMerge.mergeTexts(existing: conversation.keyPointItems, fresh: digest.keyPoints.map(sourced))
+        var notes = digest.notes
+        // A repeating calendar meeting gives the next date when nobody said it.
+        if let next = nextMeeting, !notes.contains(where: { $0.section == .nextMeeting }) {
+            notes.append(SourcedLine(text: next.formatted(.dateTime.weekday(.abbreviated).month().day().hour().minute()),
+                                     section: .nextMeeting, date: next))
+        }
+        conversation.noteItems = SummaryMerge.mergeTexts(existing: conversation.noteItems, fresh: notes.map {
+            var item = sourced($0)
+            item.section = $0.section
+            item.category = $0.category
+            item.date = $0.date
+            return item
+        })
         conversation.taskItems = SummaryMerge.mergeTasks(existing: conversation.taskItems, fresh: digest.actionItems.map {
             TaskItem(task: OwnerVoice.rewrite($0.task), owner: $0.owner, sourceIDs: numbered.sourceIDs(for: $0.lines),
                      dueDate: $0.dueDate, tags: $0.tags)
@@ -672,6 +730,10 @@ final class ConversationProcessor {
         guard !conversation.summary.isEmpty || !conversation.keyPoints.isEmpty || !conversation.actionItems.isEmpty else { return "" }
         var parts = ["Summary of \"\(conversation.title)\": \(conversation.summary)"]
         if !conversation.keyPoints.isEmpty { parts.append("Key points: " + conversation.keyPoints.joined(separator: "; ")) }
+        for section in SummarySection.allCases where section != .decision && section != .remember {   // those are the key points
+            let notes = conversation.notes(section)
+            if !notes.isEmpty { parts.append("\(section.title): " + notes.map(\.text).joined(separator: "; ")) }
+        }
         let tasks = conversation.visibleTasks.map { "\($0.owner): \($0.task)\($0.isDone ? " (done)" : "")" }
         if !tasks.isEmpty { parts.append("To-dos: " + tasks.joined(separator: "; ")) }
         return parts.joined(separator: "\n")

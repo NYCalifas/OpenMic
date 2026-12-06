@@ -216,3 +216,86 @@ struct OwnerVoiceTests {
         #expect(OwnerVoice.rewrite("Meet at the Memorial.") == "Meet at the Memorial.")
     }
 }
+
+@Suite("Summary layout")
+struct SummaryLayoutTests {
+    let items = [
+        SourcedText(text: "Maya and Daniel reviewed the Q1 budget.", group: 0),
+        SourcedText(text: "Marketing is capped at $40K.", group: 1, label: "Decisions"),
+        SourcedText(text: "Launch moves to Friday.", group: 1, label: "Decisions"),
+        SourcedText(text: "Vendor pricing is pending.", group: 2),
+        SourcedText(text: "Maya is worried about the event budget.", group: 2),
+        SourcedText(text: "Only one point here.", group: 3, label: "Risks"),
+    ]
+
+    @Test func groupsNeighborsIntoBlocks() {
+        let blocks = SummaryLayout.blocks(items)
+        #expect(blocks.count == 4)
+        #expect(blocks[1].isList && blocks[1].label == "Decisions" && blocks[1].items.count == 2)
+        #expect(!blocks[0].isList && !blocks[2].isList)
+        #expect(!blocks[3].isList)              // a label with one point stays a plain line
+    }
+
+    @Test func plainTextUsesLineBreaksAndBullets() {
+        #expect(SummaryLayout.plainText(Array(items.prefix(4))) == """
+        Maya and Daniel reviewed the Q1 budget.
+
+        Decisions:
+        • Marketing is capped at $40K.
+        • Launch moves to Friday.
+
+        Vendor pricing is pending.
+        """)
+    }
+
+    @Test func decodesItemsSavedBeforeGroups() throws {
+        let json = #"{"id":"7F1C2E7A-1111-4C2B-9E55-0D0E9A9B1C01","text":"Old.","sourceIDs":[],"isPinned":true,"isUserEdited":false}"#
+        let item = try JSONDecoder().decode(SourcedText.self, from: Data(json.utf8))
+        #expect(item.group == 0 && item.label == nil && item.isPinned)
+    }
+}
+
+@Suite("Conversation kind")
+struct ConversationKindTests {
+    var cal: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "America/New_York")!; return c }
+    // Tuesday, Dec 1 2026, 11:00 AM New York
+    var tuesday11: Date { cal.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 11))! }
+
+    @Test func calendarEventMeansMeeting() {
+        let start = tuesday11
+        let event = CalendarMatch(title: "Q1 budget", start: start, end: start + 1800)
+        let result = ConversationKindDetector.detect(start: start + 120, end: start + 1500, speakerCount: 2,
+                                                     transcript: "hi", placeName: nil, event: event, calendar: cal)
+        #expect(result == .init(kind: .meeting, reason: "from your calendar"))
+    }
+
+    @Test func eventThatDoesNotOverlapIsIgnored() {
+        let event = CalendarMatch(title: "Later", start: tuesday11 + 7200, end: tuesday11 + 9000)
+        let result = ConversationKindDetector.detect(start: tuesday11, end: tuesday11 + 600, speakerCount: 2,
+                                                     transcript: "how was the trip", placeName: nil, event: event, calendar: cal)
+        #expect(result.kind == .everyday)
+    }
+
+    @Test func meetingSignalsWithoutCalendar() {
+        let transcript = "Let's get started. First on the agenda is the roadmap. Action items and next steps at the end."
+        let result = ConversationKindDetector.detect(start: tuesday11, end: tuesday11 + 29 * 60, speakerCount: 3,
+                                                     transcript: transcript, placeName: "Work", event: nil, calendar: cal)
+        #expect(result.kind == .meeting)
+    }
+
+    @Test func casualChatIsEveryday() {
+        let saturday = cal.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 16))!
+        let result = ConversationKindDetector.detect(start: saturday, end: saturday + 18 * 60, speakerCount: 2,
+                                                     transcript: "Ellie starts at Lincoln High. Try the tacos on 5th.",
+                                                     placeName: "Blue Bottle", event: nil, calendar: cal)
+        #expect(result.kind == .everyday)
+    }
+
+    @Test func notesDecodeWithoutSections() throws {
+        let item = SourcedText(text: "Decided.", section: .decision, category: .other)
+        let data = try JSONEncoder().encode(item)
+        #expect(try JSONDecoder().decode(SourcedText.self, from: data).section == .decision)
+        #expect(NoteCategory(loose: "Recommendations") == .recommendation)
+        #expect(NoteCategory(loose: "thing") == .other)
+    }
+}

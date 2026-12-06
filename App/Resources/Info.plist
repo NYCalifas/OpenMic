@@ -22,6 +22,8 @@
 	<string>Allow "Always" so OpenMic can note where conversations happen while your iPhone is locked in your pocket. It uses low-power place detection, and locations stay on this iPhone.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>OpenMic listens for conversations you choose to capture, then transcribes and summarizes them privately on this iPhone.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>OpenMic checks your calendar on this iPhone to spot meetings, so their summaries become meeting minutes with the event's title and attendees. Nothing is changed or sent anywhere.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>OpenMic adds the to-dos you commit to in conversations to an "OpenMic" list in Reminders, and marks them done when you check them off.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
