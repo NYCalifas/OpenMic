@@ -269,7 +269,12 @@ final class ConversationProcessor {
             SourcedText(text: OwnerVoice.rewrite(line.text), sourceIDs: numbered.sourceIDs(for: line.lines))
         }
         conversation.title = digest.title
-        conversation.summaryItems = SummaryMerge.mergeTexts(existing: conversation.summaryItems, fresh: digest.summary.map(sourced))
+        conversation.summaryItems = SummaryMerge.mergeTexts(existing: conversation.summaryItems, fresh: digest.summary.map {
+            var item = sourced($0)
+            item.group = $0.group
+            item.label = $0.label
+            return item
+        })
         conversation.keyPointItems = SummaryMerge.mergeTexts(existing: conversation.keyPointItems, fresh: digest.keyPoints.map(sourced))
         conversation.taskItems = SummaryMerge.mergeTasks(existing: conversation.taskItems, fresh: digest.actionItems.map {
             TaskItem(task: OwnerVoice.rewrite($0.task), owner: $0.owner, sourceIDs: numbered.sourceIDs(for: $0.lines),

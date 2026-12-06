@@ -4,6 +4,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Changed (next build)
+- **Easier-to-skim summaries:** one idea per line, a blank line between topics, and a bold label such as "Decisions" with bullets when 2+ points belong together. Every line still taps through to where it was said, and edits and pins are kept. Share uses the same layout. Older conversations show one sentence per line; "Update summary" gives them the new layout.
+
 ### Added (build 11)
 - **Your voice ("Me"):** Settings › Your Voice records a 30-second reading. New conversations then label you as "Me" automatically, so your to-dos are attributed to you.
   - Tapping a speaker and choosing "This is me" teaches OpenMic more, while that conversation's audio still exists ("Keep audio recordings" on).

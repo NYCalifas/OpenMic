@@ -216,3 +216,41 @@ struct OwnerVoiceTests {
         #expect(OwnerVoice.rewrite("Meet at the Memorial.") == "Meet at the Memorial.")
     }
 }
+
+@Suite("Summary layout")
+struct SummaryLayoutTests {
+    let items = [
+        SourcedText(text: "Maya and Daniel reviewed the Q1 budget.", group: 0),
+        SourcedText(text: "Marketing is capped at $40K.", group: 1, label: "Decisions"),
+        SourcedText(text: "Launch moves to Friday.", group: 1, label: "Decisions"),
+        SourcedText(text: "Vendor pricing is pending.", group: 2),
+        SourcedText(text: "Maya is worried about the event budget.", group: 2),
+        SourcedText(text: "Only one point here.", group: 3, label: "Risks"),
+    ]
+
+    @Test func groupsNeighborsIntoBlocks() {
+        let blocks = SummaryLayout.blocks(items)
+        #expect(blocks.count == 4)
+        #expect(blocks[1].isList && blocks[1].label == "Decisions" && blocks[1].items.count == 2)
+        #expect(!blocks[0].isList && !blocks[2].isList)
+        #expect(!blocks[3].isList)              // a label with one point stays a plain line
+    }
+
+    @Test func plainTextUsesLineBreaksAndBullets() {
+        #expect(SummaryLayout.plainText(Array(items.prefix(4))) == """
+        Maya and Daniel reviewed the Q1 budget.
+
+        Decisions:
+        • Marketing is capped at $40K.
+        • Launch moves to Friday.
+
+        Vendor pricing is pending.
+        """)
+    }
+
+    @Test func decodesItemsSavedBeforeGroups() throws {
+        let json = #"{"id":"7F1C2E7A-1111-4C2B-9E55-0D0E9A9B1C01","text":"Old.","sourceIDs":[],"isPinned":true,"isUserEdited":false}"#
+        let item = try JSONDecoder().decode(SourcedText.self, from: Data(json.utf8))
+        #expect(item.group == 0 && item.label == nil && item.isPinned)
+    }
+}

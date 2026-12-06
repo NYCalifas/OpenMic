@@ -157,9 +157,7 @@ struct ConversationDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 if !conversation.summaryItems.isEmpty {
-                    Text(SourceLink.summary(conversation.summaryItems))
-                        .font(.body)
-                        .tint(.primary)
+                    SummaryBlocksView(items: conversation.summaryItems)
                 } else if !conversation.summary.isEmpty {
                     Text(conversation.summary).font(.body)
                 }
@@ -433,7 +431,8 @@ struct ConversationDetailView: View {
     }
 
     private var shareText: String {
-        var text = "\(conversation.title)\n\(conversation.summary)\n"
+        let summary = conversation.summaryItems.isEmpty ? conversation.summary : SummaryLayout.plainText(conversation.summaryItems)
+        var text = "\(conversation.title)\n\n\(summary)\n"
         if !conversation.keyPoints.isEmpty { text += "\nKey points:\n" + conversation.keyPoints.map { "• \($0)" }.joined(separator: "\n") }
         if !conversation.actionItems.isEmpty { text += "\n\nTo-dos:\n" + conversation.actionItems.map { "• \($0.owner): \($0.task)" }.joined(separator: "\n") }
         return text
@@ -533,18 +532,46 @@ enum SourceLink {
 
     static func id(from url: URL) -> UUID? { url.host().flatMap(UUID.init(uuidString:)) }
 
-    static func summary(_ items: [SourcedText]) -> AttributedString {
-        var result = AttributedString()
-        for (index, item) in items.enumerated() {
-            if index > 0 { result += AttributedString(" ") }
-            var sentence = AttributedString(item.text)
-            if !item.sourceIDs.isEmpty, let url = url(for: item.id) {
-                sentence.link = url
-                sentence.underlineStyle = Text.LineStyle(pattern: .dot, color: .secondary)
-            }
-            result += sentence
+    static func sentence(_ item: SourcedText) -> AttributedString {
+        var sentence = AttributedString(item.text)
+        if !item.sourceIDs.isEmpty, let url = url(for: item.id) {
+            sentence.link = url
+            sentence.underlineStyle = Text.LineStyle(pattern: .dot, color: .secondary)
         }
-        return result
+        return sentence
+    }
+}
+
+/// Summary format A: one idea per line, a blank line between topics, and a bold
+/// label with bullets when 2+ points belong together. Every line keeps its source link.
+struct SummaryBlocksView: View {
+    let items: [SourcedText]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(SummaryLayout.blocks(items)) { block in
+                if block.isList, let label = block.label {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(label)
+                            .font(.headline)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(block.items) { item in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(verbatim: "•").accessibilityHidden(true)
+                                Text(SourceLink.sentence(item))
+                            }
+                        }
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(block.items) { item in Text(SourceLink.sentence(item)) }
+                    }
+                }
+            }
+        }
+        .font(.body)
+        .tint(.primary)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

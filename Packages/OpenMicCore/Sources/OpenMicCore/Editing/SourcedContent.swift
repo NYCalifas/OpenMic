@@ -10,18 +10,78 @@ public struct SourcedText: Codable, Hashable, Sendable, Identifiable {
     /// Pinned or hand-edited items survive "Update summary".
     public var isPinned: Bool
     public var isUserEdited: Bool
+    /// Summary topic this sentence belongs to. Neighbors with the same group read as one
+    /// block; a new group starts after a blank line (see `SummaryLayout`).
+    public var group: Int
+    /// Short bold label for the group ("Decisions"); its points then show as bullets.
+    public var label: String?
 
     public init(id: UUID = UUID(), text: String, sourceIDs: [UUID] = [],
-                isPinned: Bool = false, isUserEdited: Bool = false) {
+                isPinned: Bool = false, isUserEdited: Bool = false,
+                group: Int = 0, label: String? = nil) {
         self.id = id
         self.text = text
         self.sourceIDs = sourceIDs
         self.isPinned = isPinned
         self.isUserEdited = isUserEdited
+        self.group = group
+        self.label = label
+    }
+
+    /// Tolerates items stored before groups existed.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        text = try c.decode(String.self, forKey: .text)
+        sourceIDs = try c.decodeIfPresent([UUID].self, forKey: .sourceIDs) ?? []
+        isPinned = try c.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
+        isUserEdited = try c.decodeIfPresent(Bool.self, forKey: .isUserEdited) ?? false
+        group = try c.decodeIfPresent(Int.self, forKey: .group) ?? 0
+        label = try c.decodeIfPresent(String.self, forKey: .label)
     }
 
     /// Kept as-is when the summary is regenerated.
     public var isLocked: Bool { isPinned || isUserEdited }
+}
+
+/// One block of a summary: a short paragraph (one idea per line) or a labeled bullet list.
+public struct SummaryBlock: Hashable, Sendable, Identifiable {
+    public var label: String?
+    public var items: [SourcedText]
+    public var id: UUID { items[0].id }
+    /// Bullets only when a label introduces 2+ related points.
+    public var isList: Bool { label != nil && items.count >= 2 }
+}
+
+/// Summary format A: one idea per line, a blank line between topics,
+/// and a bold label with bullets when 2+ points belong together.
+public enum SummaryLayout {
+    public static func blocks(_ items: [SourcedText]) -> [SummaryBlock] {
+        var blocks: [SummaryBlock] = []
+        for item in items {
+            if let last = blocks.last, last.items.last?.group == item.group {
+                blocks[blocks.count - 1].items.append(item)
+            } else {
+                blocks.append(SummaryBlock(label: nil, items: [item]))
+            }
+        }
+        return blocks.map { block in
+            var block = block
+            let label = block.items.compactMap(\.label).first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            block.label = label?.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: ":"))
+            return block
+        }
+    }
+
+    /// Plain-text version for Share and copy.
+    public static func plainText(_ items: [SourcedText]) -> String {
+        blocks(items).map { block in
+            if block.isList, let label = block.label {
+                return ([label + ":"] + block.items.map { "• " + $0.text }).joined(separator: "\n")
+            }
+            return block.items.map(\.text).joined(separator: "\n")
+        }.joined(separator: "\n\n")
+    }
 }
 
 /// Suggested categories for to-dos. The model picks one; the user can change it.

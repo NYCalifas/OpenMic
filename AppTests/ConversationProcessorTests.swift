@@ -75,6 +75,19 @@ struct ConversationProcessorTests {
         #expect(processor.lastError == nil)
     }
 
+    @Test func summaryKeepsTopicGroupsAndListLabels() async throws {
+        summarizer.digest.summary = [
+            SourcedLine(text: "Maya and you reviewed the launch.", lines: [1]),
+            SourcedLine(text: "Launch moves to Friday.", lines: [1], group: 1, label: "Decisions"),
+            SourcedLine(text: "You tell design today.", lines: [2], group: 1, label: "Decisions"),
+        ]
+        let conversation = try await twoSpeakerConversation(makeProcessor())
+        let blocks = SummaryLayout.blocks(conversation.summaryItems)
+        #expect(blocks.count == 2)
+        #expect(blocks[1].isList && blocks[1].label == "Decisions")
+        #expect(conversation.summaryItems[2].sourceIDs == [conversation.orderedSegments[1].id])
+    }
+
     // MARK: Your voice ("Me")
 
     func twoSpeakerConversation(_ processor: ConversationProcessor) async throws -> Conversation {

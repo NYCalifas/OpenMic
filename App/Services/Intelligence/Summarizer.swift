@@ -15,6 +15,17 @@ struct SourcedSentence {
     var lines: [Int]
 }
 
+/// One topic of the summary (format A): short sentences, or a labeled list of related points.
+@Generable
+struct SummaryPart {
+    @Guide(description: "A one or two word label such as \"Decisions\", \"Next steps\" or \"Concerns\", only when this part lists 2 or more related points. Empty otherwise.")
+    var label: String
+
+    @Guide(description: "Short sentences about this one topic, one idea each, under 20 words. When there is a label, each entry is one list point.",
+           .maximumCount(4))
+    var points: [SourcedSentence]
+}
+
 @Generable
 struct ActionItemDigest {
     @Guide(description: "Who committed to doing it, exactly as labeled in the transcript (for example \"Me\", \"Maya\" or \"Speaker 2\").")
@@ -38,9 +49,9 @@ struct ConversationDigest {
     @Guide(description: "A short, specific title for the conversation, at most 6 words.")
     var title: String
 
-    @Guide(description: "A neutral 2 to 3 sentence summary of what was discussed and decided, naming who said what. One entry per sentence.",
-           .maximumCount(3))
-    var summary: [SourcedSentence]
+    @Guide(description: "A neutral, easy-to-skim summary of what was discussed and decided, naming who said what, split by topic. Start with one sentence on what the conversation was about. Use a labeled part when 2 or more decisions, next steps or facts belong together. Short conversations need only one or two parts.",
+           .maximumCount(4))
+    var summary: [SummaryPart]
 
     @Guide(description: "Important facts, decisions, names, dates and numbers mentioned.", .maximumCount(6))
     var keyPoints: [SourcedSentence]
@@ -152,9 +163,20 @@ struct FoundationModelsSummarizer: Summarizing {
     For every sentence, key point and to-do, cite the numbers of the lines it is based on.
     Transcripts may contain recognition errors and missing words; never invent details.
     Attribute decisions and commitments to the speaker who made them.
-    Be factual, concise and neutral.
+    Be factual, concise and neutral. Write short sentences with one idea each so the summary is easy to skim.
     Write about the owner in the second person ("You agreed to…", "You're reminded to…"); never use "Me" as a name in sentences.
     """
+
+    /// Flattens topic parts into sentences tagged with their group and label.
+    static func summaryLines(_ parts: [SummaryPart]) -> [SourcedLine] {
+        parts.enumerated().flatMap { group, part in
+            let label = part.label.trimmingCharacters(in: .whitespacesAndNewlines)
+            return part.points.map {
+                SourcedLine(text: $0.text, lines: $0.lines, group: group,
+                            label: label.isEmpty || part.points.count < 2 ? nil : label)
+            }
+        }
+    }
 
     func digest(for numberedTranscript: String, date: Date) async throws -> SummaryDigest {
         guard isAvailable else { throw ModelFactory.unavailableError ?? OpenMicError.intelligenceUnavailable("") }
@@ -185,7 +207,7 @@ struct FoundationModelsSummarizer: Summarizing {
                 generating: ConversationDigest.self
             ).content
             return SummaryDigest(title: digest.title,
-                                 summary: digest.summary.map { SourcedLine(text: $0.text, lines: $0.lines) },
+                                 summary: Self.summaryLines(digest.summary),
                                  keyPoints: digest.keyPoints.map { SourcedLine(text: $0.text, lines: $0.lines) },
                                  actionItems: digest.actionItems.map {
                                      DigestTask(owner: $0.owner, task: $0.task, lines: $0.lines,

@@ -86,6 +86,9 @@ protocol EmbeddingProviding: Sendable {
 struct SourcedLine: Sendable, Equatable {
     var text: String
     var lines: [Int] = []
+    /// Summary only: topic group (a blank line separates groups) and an optional list label.
+    var group: Int = 0
+    var label: String?
 }
 
 /// A generated to-do plus the numbered transcript lines it came from.
