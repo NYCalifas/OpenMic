@@ -8,14 +8,21 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - **Old to-dos stuck after fixing the transcript.** "Update Summary" kept a to-do the new summary no longer mentions whenever it had a due date, because the summarizer's own due date was treated as something you set. Now only to-dos you touched stay: checked off, edited, snoozed or deleted. A due date you pick in Edit To-do counts as an edit. A stale to-do already synced to Reminders is removed from Reminders too.
 - **Smarter to-do tags.** "Work" now only comes from a work context: a meeting, a place named Work or an office, or a calendar event. Everyday conversations get Personal, Errand or Follow-up. Tags you set yourself are kept.
 
+### Changed (next build)
+- **My To-dos has three tabs: Mine · Others · Done** (Harvey picked layout A). Each to-do is in exactly one tab, so the counts no longer overlap.
+  - Upcoming is gone. Each tab is grouped by date (Overdue, Today, Tomorrow, Next 7 Days, Later, No Date). A snoozed to-do stays in its tab under its snooze date instead of disappearing.
+  - Others shows to-dos owned by people you've named. Tab counts follow the tag filter.
+  - To-dos nobody owns yet ("Speaker 2", "Unknown") show as **Unassigned**. A yellow "N to-dos need an owner" card opens a list where you assign each one.
+- **Cleaner owner picker** (Edit To-do, Reassign): Me, your People (with "Lana · Wife"), Unassigned, and Add Person…. Raw labels like "You", "Speaker" and "Unknown" no longer show; "You" counts as Me.
+- **Easier-to-skim summaries:** one idea per line, a blank line between topics, and a bold label such as "Decisions" with bullets when 2+ points belong together. Every line still taps through to where it was said, and edits and pins are kept. Share uses the same layout. Older conversations show one sentence per line; "Update summary" gives them the new layout.
+
 ### Added (next build)
+- **People** (Add Person, or Settings › Other People › People): a name, a relationship (Spouse, Partner, Family, Friend, Coworker, Other) and an optional label such as "Wife". People appear in the owner picker and as quick picks in "Who Is This?". A coworker owning a to-do counts as work context for the Work tag.
+  - "Offer to recognize their voice" only turns on Remember voice the next time you name them. Their voice is still saved only after the consent checkbox. People hold no voice data and are removed by "Delete everything".
 - **Summaries by conversation type.** Meetings get standard minutes: when, where, attendees, purpose, discussion, decisions, action items, open questions and the next meeting. Everyday conversations get "the Gist": what it was about, what's worth remembering (people, places, recommendations, dates), promises and things to follow up on.
   - OpenMic picks the type from your calendar (opt-in, Settings › Summaries › "Use Calendar to spot meetings"), the length (around 15, 30 or 60 min), how many people spoke, meeting phrases and the place.
   - Tap the type badge on a conversation to change it; the summary is rewritten in that format and your pins and edits are kept.
   - Edit summary now groups lines by section (Decisions, Worth remembering, …).
-
-### Changed (next build)
-- **Easier-to-skim summaries:** one idea per line, a blank line between topics, and a bold label such as "Decisions" with bullets when 2+ points belong together. Every line still taps through to where it was said, and edits and pins are kept. Share uses the same layout. Older conversations show one sentence per line; "Update summary" gives them the new layout.
 
 ### Added (build 11)
 - **Your voice ("Me"):** Settings › Your Voice records a 30-second reading. New conversations then label you as "Me" automatically, so your to-dos are attributed to you.

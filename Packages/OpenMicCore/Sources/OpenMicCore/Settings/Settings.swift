@@ -17,6 +17,8 @@ public enum SettingsKey {
     public static let tasksGrouping = "tasksGrouping"
     public static let talkTimeLedger = "talkTimeLedger"
     public static let placeBook = "placeBook"
+    /// PeopleBook JSON: people the user can assign to-dos to (name + relationship, no voice data).
+    public static let peopleBook = "peopleBook"
     public static let speakToAsk = "speakToAsk"
     /// Last time capture was confirmed alive (gap marker after iOS closes the app).
     public static let listeningHeartbeat = "listeningHeartbeat"

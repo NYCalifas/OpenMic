@@ -117,22 +117,37 @@ struct TaskBoardTests {
         return TaskEntry(item: item, conversationID: conversation, conversationTitle: "Sync", conversationDate: now, placeName: place)
     }
 
-    @Test func smartLists() {
+    @Test func threeTabsNoRepeats() {
         let entries = [
             entry("a"), entry("b", owner: "Maya"), entry("c", due: 86_400), entry("d", done: true),
-            entry("e", snoozed: 3_600), entry("f", tags: [.errand]),
+            entry("e", snoozed: 3_600), entry("f", tags: [.errand]), entry("g", owner: "Speaker 2"),
+            entry("h", owner: "You"), entry("i", owner: "Unknown"),
         ]
-        #expect(TaskBoard.filter(entries, list: .mine, now: now).map(\.item.task) == ["a", "c", "f"])
-        #expect(TaskBoard.filter(entries, list: .waiting, now: now).map(\.item.task) == ["b"])
-        #expect(TaskBoard.filter(entries, list: .upcoming, now: now).map(\.item.task) == ["c", "e"])
-        #expect(TaskBoard.filter(entries, list: .done, now: now).map(\.item.task) == ["d"])
+        let mine = TaskBoard.filter(entries, list: .mine, now: now).map(\.item.task)
+        let others = TaskBoard.filter(entries, list: .others, now: now).map(\.item.task)
+        let done = TaskBoard.filter(entries, list: .done, now: now).map(\.item.task)
+        let unowned = TaskBoard.needingOwner(entries).map(\.item.task)
+        #expect(mine == ["a", "c", "e", "f", "h"])          // snoozed stays in Mine, under its snooze date
+        #expect(others == ["b"])
+        #expect(done == ["d"])
+        #expect(unowned == ["g", "i"])
+        #expect(Set(mine + others + done + unowned).count == entries.count)   // each to-do in exactly one place
         #expect(TaskBoard.filter(entries, list: .mine, tag: .errand, now: now).map(\.item.task) == ["f"])
+        #expect(TaskBoard.count(entries, list: .mine, tag: .errand, now: now) == 1)   // counts follow the tag filter
     }
 
-    @Test func groupsByPersonWithMeFirst() {
-        let entries = [entry("a", owner: "Zoe"), entry("b"), entry("c", owner: "Adam")]
-        let groups = TaskBoard.groups(entries, by: .person, list: .waiting, now: now)
-        #expect(groups.map(\.title) == ["Me", "Adam", "Zoe"])
+    @Test func groupsByPersonWithMeFirstAndUnassignedLast() {
+        let entries = [entry("a", owner: "Zoe"), entry("b"), entry("c", owner: "Adam"), entry("d", owner: "Speaker 1"),
+                       entry("e", owner: "you")]
+        let groups = TaskBoard.groups(entries, by: .person, list: .others, now: now)
+        #expect(groups.map(\.title) == ["Me", "Adam", "Zoe", "Unassigned"])
+        #expect(groups.first?.entries.count == 2)
+    }
+
+    @Test func snoozedSortsBySnoozeDate() {
+        let entries = [entry("later", due: 86_400 * 3), entry("snoozed", snoozed: 3_600), entry("none")]
+        #expect(TaskBoard.groups(entries, by: .date, list: .mine, now: now).flatMap(\.entries).map(\.item.task)
+            == ["snoozed", "later", "none"])
     }
 
     @Test func groupsByDate() {
@@ -383,5 +398,56 @@ struct TaskTagRulesTests {
         #expect(TaskTagRules.adjust([], kind: .meeting, isWorkContext: false) == [.work])
         #expect(TaskTagRules.isWorkContext(placeName: "Work", hasCalendarEvent: false))
         #expect(!TaskTagRules.isWorkContext(placeName: "Home", hasCalendarEvent: false))
+    }
+}
+
+@Suite("People and owners")
+struct PeopleTests {
+    @Test func normalizesRawOwnerLabels() {
+        #expect(TaskOwner.normalize("You") == "Me")
+        #expect(TaskOwner.normalize(" me ") == "Me")
+        #expect(TaskOwner.normalize("Harvey", ownerName: "harvey") == "Me")
+        #expect(TaskOwner.normalize("Speaker") == "Unassigned")
+        #expect(TaskOwner.normalize("Speaker 2") == "Unassigned")
+        #expect(TaskOwner.normalize("Unknown") == "Unassigned")
+        #expect(TaskOwner.normalize("") == "Unassigned")
+        #expect(TaskOwner.normalize("Lana") == "Lana")
+        #expect(TaskOwner.normalize("Speakerman Jones") == "Speakerman Jones")
+    }
+
+    @Test func ownerChoicesHideRawLabels() {
+        var book = PeopleBook()
+        book.upsert(Person(name: "Lana", relationship: .spouse, label: "Wife"))
+        let choices = book.ownerChoices(namedSpeakers: ["Maya", "lana", "Me"],
+                                        taskOwners: ["You", "Unknown", "Speaker", "Speaker 3", "Daniel", "Maya?"])
+        #expect(choices == ["Daniel", "Lana", "Maya"])
+        #expect(book.label(for: "lana") == "Lana · Wife")
+        #expect(book.label(for: "Speaker 2") == "Unassigned")
+        #expect(book.label(for: "Maya") == "Maya")
+    }
+
+    @Test func upsertMatchesByNameAndRejectsMe() {
+        var book = PeopleBook()
+        let first = book.upsert(Person(name: " Maya ", relationship: .friend))
+        book.upsert(Person(name: "maya", relationship: .coworker))
+        #expect(book.people.count == 1)
+        #expect(book.people.first?.id == first?.id)
+        #expect(book.isCoworker("Maya"))
+        #expect(book.upsert(Person(name: "Me")) == nil)
+        #expect(book.upsert(Person(name: "Unknown")) == nil)
+        #expect(book.people.count == 1)
+    }
+
+    @Test func relationshipTitles() {
+        #expect(Person(name: "Lana", relationship: .spouse).displayName == "Lana · Spouse")
+        #expect(Person(name: "Lana", relationship: .spouse, label: "Wife").displayName == "Lana · Wife")
+        #expect(Person(name: "Sam").displayName == "Sam")
+    }
+
+    @Test func decodesOlderPeopleData() throws {
+        let json = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"Lana"}"#
+        let person = try JSONDecoder().decode(Person.self, from: Data(json.utf8))
+        #expect(person.relationship == .other)
+        #expect(!person.wantsVoice)
     }
 }
