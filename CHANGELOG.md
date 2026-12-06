@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added (docs)
+- **How OpenMic works** reference (`docs/HOW-IT-WORKS.md`), decision log (`docs/DECISIONS.md`), a build-and-roadmap timeline and an architecture diagram, both generated from JSON with `make diagrams`.
+- Docs stay current: `CLAUDE.md` rules, a PR template checklist, and a CI job that fails when app code changes without docs (skip with the `no-docs` label).
+
 ### Added (next build)
 - **Summaries by conversation type.** Meetings get standard minutes: when, where, attendees, purpose, discussion, decisions, action items, open questions and the next meeting. Everyday conversations get "the Gist": what it was about, what's worth remembering (people, places, recommendations, dates), promises and things to follow up on.
   - OpenMic picks the type from your calendar (opt-in, Settings › Summaries › "Use Calendar to spot meetings"), the length (around 15, 30 or 60 min), how many people spoke, meeting phrases and the place.

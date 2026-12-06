@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1452 1120" width="1452" height="1120" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif" role="img" aria-label="OpenMic architecture: hardware, models and what each one generates">
+<rect width="1452" height="1120" fill="#FFFFFF"/>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6B7280"/></marker></defs>
+<text x="32" y="42" font-size="24" font-weight="700" fill="#111827" text-anchor="start">OpenMic architecture: hardware, models and what each one generates</text>
+<text x="32" y="68" font-size="14" font-weight="400" fill="#4B5563" text-anchor="start">Top to bottom: hardware, capture, models, what they generate, and the screens that use it. Updated 2026-12-06.</text>
+<rect x="32" y="88" width="16" height="16" rx="4" fill="#F3F4F6" stroke="#374151" stroke-width="1.5"/>
+<text x="54" y="101" font-size="13" font-weight="500" fill="#111827" text-anchor="start">Hardware</text>
+<rect x="139.6" y="88" width="16" height="16" rx="4" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+<text x="162" y="101" font-size="13" font-weight="500" fill="#111827" text-anchor="start">App logic</text>
+<rect x="254.39999999999998" y="88" width="16" height="16" rx="4" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.5"/>
+<text x="276" y="101" font-size="13" font-weight="500" fill="#111827" text-anchor="start">AI model (on device)</text>
+<rect x="448.4" y="88" width="16" height="16" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="470" y="101" font-size="13" font-weight="500" fill="#111827" text-anchor="start">Cloud (opt-in, text only)</text>
+<rect x="678.4" y="88" width="16" height="16" rx="4" fill="#D1FAE5" stroke="#059669" stroke-width="1.5"/>
+<text x="700" y="101" font-size="13" font-weight="500" fill="#111827" text-anchor="start">Generated data</text>
+<rect x="829.2" y="88" width="16" height="16" rx="4" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.5"/>
+<text x="851" y="101" font-size="13" font-weight="500" fill="#111827" text-anchor="start">Screen / feature</text>
+<rect x="24" y="122" width="1404" height="104" rx="12" fill="#F9FAFB"/>
+<text x="36" y="179" font-size="14" font-weight="700" fill="#4B5563" text-anchor="start">Hardware</text>
+<rect x="24" y="266" width="1404" height="104" rx="12" fill="#FFFFFF"/>
+<text x="36" y="323" font-size="14" font-weight="700" fill="#4B5563" text-anchor="start">Capture</text>
+<rect x="24" y="410" width="1404" height="104" rx="12" fill="#F9FAFB"/>
+<text x="36" y="467" font-size="14" font-weight="700" fill="#4B5563" text-anchor="start">On-device models</text>
+<rect x="24" y="554" width="1404" height="104" rx="12" fill="#FFFFFF"/>
+<text x="36" y="611" font-size="14" font-weight="700" fill="#4B5563" text-anchor="start">Generates</text>
+<rect x="24" y="698" width="1404" height="104" rx="12" fill="#F9FAFB"/>
+<text x="36" y="755" font-size="14" font-weight="700" fill="#4B5563" text-anchor="start">Language models</text>
+<rect x="24" y="842" width="1404" height="104" rx="12" fill="#FFFFFF"/>
+<text x="36" y="899" font-size="14" font-weight="700" fill="#4B5563" text-anchor="start">Generates</text>
+<rect x="24" y="986" width="1404" height="104" rx="12" fill="#F9FAFB"/>
+<text x="36" y="1043" font-size="14" font-weight="700" fill="#4B5563" text-anchor="start">Features</text>
+<line x1="321" y1="216" x2="321" y2="276" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="329" y="250" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">audio</text>
+<line x1="639" y1="216" x2="639" y2="276" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="647" y="250" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">commands, flags</text>
+<line x1="1275" y1="216" x2="1275" y2="276" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="1283" y="250" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">visits, events</text>
+<line x1="494" y1="318" x2="466" y2="318" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="321" y1="360" x2="321" y2="420" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="329" y="394" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">clips</text>
+<line x1="426" y1="360" x2="534" y2="420" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="488" y="394" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">clips</text>
+<line x1="784" y1="462" x2="812" y2="462" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="321" y1="504" x2="321" y2="564" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="329" y="538" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">generates</text>
+<line x1="852" y1="504" x2="744" y2="564" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="806" y="538" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">names</text>
+<line x1="639" y1="504" x2="639" y2="564" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="647" y="538" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">turns</text>
+<line x1="1275" y1="360" x2="1275" y2="564" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="1283" y="466" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">place, type</text>
+<line x1="426" y1="648" x2="321" y2="708" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="382" y="682" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">text</text>
+<line x1="534" y1="648" x2="639" y2="708" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="594" y="682" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">who said what</text>
+<line x1="1170" y1="648" x2="744" y2="708" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="965" y="682" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">type</text>
+<line x1="784" y1="750" x2="812" y2="750" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="480" y1="792" x2="480" y2="852" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="488" y="826" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">generates</text>
+<line x1="1275" y1="792" x2="1275" y2="852" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="1283" y="826" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">vectors</text>
+<line x1="321" y1="936" x2="426" y2="996" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="639" y1="936" x2="534" y2="996" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="784" y1="894" x2="1130" y2="894" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="957" y="886" font-size="12" font-weight="600" fill="#4B5563" text-anchor="middle" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">indexed</text>
+<line x1="1275" y1="936" x2="1275" y2="996" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="1283" y="970" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">passages</text>
+<rect x="176" y="132" width="290" height="84" rx="10" fill="#F3F4F6" stroke="#374151" stroke-width="1.75"/>
+<text x="190" y="158" font-size="15" font-weight="700" fill="#111827" text-anchor="start">iPhone mics + AirPods</text>
+<text x="190" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Bottom mic by default</text>
+<text x="190" y="198" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">AirPods over Bluetooth</text>
+<rect x="494" y="132" width="290" height="84" rx="10" fill="#F3F4F6" stroke="#374151" stroke-width="1.75"/>
+<text x="508" y="158" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Apple Watch</text>
+<text x="508" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Double Tap flags a moment</text>
+<text x="508" y="198" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Pause, mic switch, voice Ask</text>
+<rect x="812" y="132" width="290" height="84" rx="10" fill="#F3F4F6" stroke="#374151" stroke-width="1.75"/>
+<text x="826" y="158" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Neural Engine + GPU</text>
+<text x="826" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Runs every on-device model</text>
+<text x="826" y="198" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">No audio leaves the iPhone</text>
+<rect x="1130" y="132" width="290" height="84" rx="10" fill="#F3F4F6" stroke="#374151" stroke-width="1.75"/>
+<text x="1144" y="158" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Location + Calendar</text>
+<text x="1144" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">GPS/Wi-Fi visits (opt-in)</text>
+<text x="1144" y="198" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">EventKit meetings (opt-in)</text>
+<rect x="176" y="276" width="290" height="84" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.75"/>
+<text x="190" y="302" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Capture engine</text>
+<text x="190" y="324" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">16 kHz mono, energy VAD</text>
+<text x="190" y="342" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">60 s AAC clips, 0.5 s pre-roll</text>
+<rect x="494" y="276" width="290" height="84" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.75"/>
+<text x="508" y="302" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Listening supervisor</text>
+<text x="508" y="324" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Auto-resume after calls/Siri</text>
+<text x="508" y="342" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Gap markers, stopped alert</text>
+<rect x="812" y="276" width="290" height="84" rx="10" fill="#F3F4F6" stroke="#374151" stroke-width="1.75"/>
+<text x="826" y="302" font-size="15" font-weight="700" fill="#111827" text-anchor="start">On-device storage</text>
+<text x="826" y="324" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">SwiftData, file protection</text>
+<text x="826" y="342" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">No backup; audio deleted after use</text>
+<rect x="1130" y="276" width="290" height="84" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.75"/>
+<text x="1144" y="302" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Place + meeting signals</text>
+<text x="1144" y="324" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">PlaceBook names places</text>
+<text x="1144" y="342" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Type detector: Meeting/Everyday</text>
+<rect x="176" y="420" width="290" height="84" rx="10" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.75"/>
+<text x="190" y="446" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Apple SpeechAnalyzer</text>
+<text x="190" y="468" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">SpeechTranscriber speech-to-text</text>
+<text x="190" y="486" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Learned words as hints</text>
+<rect x="494" y="420" width="290" height="84" rx="10" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.75"/>
+<text x="508" y="446" font-size="15" font-weight="700" fill="#111827" text-anchor="start">FluidAudio diarizer</text>
+<text x="508" y="468" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Core ML segmentation + voice</text>
+<text x="508" y="486" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">embeddings, 10-min windows</text>
+<rect x="812" y="420" width="290" height="84" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.75"/>
+<text x="826" y="446" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Voice matcher</text>
+<text x="826" y="468" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Your voice: "Me" at &gt;= 0.72</text>
+<text x="826" y="486" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Named people (consent) / "Maya?"</text>
+<rect x="176" y="564" width="290" height="84" rx="10" fill="#D1FAE5" stroke="#059669" stroke-width="1.75"/>
+<text x="190" y="590" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Transcript</text>
+<text x="190" y="612" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Timestamped lines</text>
+<text x="190" y="630" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Edits kept, original saved</text>
+<rect x="494" y="564" width="290" height="84" rx="10" fill="#D1FAE5" stroke="#059669" stroke-width="1.75"/>
+<text x="508" y="590" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Speaker labels</text>
+<text x="508" y="612" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Me, named people, Speaker 2</text>
+<text x="508" y="630" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Who said what</text>
+<rect x="1130" y="564" width="290" height="84" rx="10" fill="#D1FAE5" stroke="#059669" stroke-width="1.75"/>
+<text x="1144" y="590" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Conversation record</text>
+<text x="1144" y="612" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Time, place, type, gaps</text>
+<text x="1144" y="630" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Watch flags (45 s + 15 s)</text>
+<rect x="176" y="708" width="608" height="84" rx="10" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.75"/>
+<text x="190" y="734" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Apple Foundation Models (on-device LLM)</text>
+<text x="190" y="756" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Guided generation (@Generable structs), map-reduce for long talks</text>
+<text x="190" y="774" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Also answers Ask questions with citations</text>
+<rect x="812" y="708" width="290" height="84" rx="10" fill="#FEF3C7" stroke="#D97706" stroke-width="1.75" stroke-dasharray="6 4"/>
+<text x="826" y="734" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Private Cloud Compute</text>
+<text x="826" y="756" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Opt-in, text only, not stored</text>
+<text x="826" y="774" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Same API, falls back on device</text>
+<rect x="1130" y="708" width="290" height="84" rx="10" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.75"/>
+<text x="1144" y="734" font-size="15" font-weight="700" fill="#111827" text-anchor="start">NLEmbedding</text>
+<text x="1144" y="756" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Sentence vectors for Ask</text>
+<text x="1144" y="774" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Keyword-only until fixed</text>
+<rect x="176" y="852" width="608" height="84" rx="10" fill="#D1FAE5" stroke="#059669" stroke-width="1.75"/>
+<text x="190" y="878" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Title, summary, key points, to-dos</text>
+<text x="190" y="900" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Format A summary; Meeting minutes or the Gist by type</text>
+<text x="190" y="918" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">To-dos per speaker with due dates; tap any line for its source</text>
+<rect x="1130" y="852" width="290" height="84" rx="10" fill="#D1FAE5" stroke="#059669" stroke-width="1.75"/>
+<text x="1144" y="878" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Ask index</text>
+<text x="1144" y="900" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">~180-word chunks + summaries</text>
+<text x="1144" y="918" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">int8 vectors + keywords</text>
+<rect x="176" y="996" width="290" height="84" rx="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.75"/>
+<text x="190" y="1022" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Today + Library</text>
+<text x="190" y="1044" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Tiles, Insights, talk time</text>
+<text x="190" y="1062" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Conversation detail + edit</text>
+<rect x="494" y="996" width="290" height="84" rx="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.75"/>
+<text x="508" y="1022" font-size="15" font-weight="700" fill="#111827" text-anchor="start">To-dos + Reminders</text>
+<text x="508" y="1044" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Mine, Waiting, Upcoming, Done</text>
+<text x="508" y="1062" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Two-way Reminders sync</text>
+<rect x="812" y="996" width="290" height="84" rx="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.75"/>
+<text x="826" y="1022" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Places + Watch</text>
+<text x="826" y="1044" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Map/list of places</text>
+<text x="826" y="1062" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Watch app, Live Activity</text>
+<rect x="1130" y="996" width="290" height="84" rx="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.75"/>
+<text x="1144" y="1022" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Ask</text>
+<text x="1144" y="1044" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Hybrid rank 70% meaning/30% words</text>
+<text x="1144" y="1062" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Date, person, place filters</text>
+</svg>

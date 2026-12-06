@@ -1,0 +1,32 @@
+# Decision log
+
+Lightweight architecture/product decision records (ADR style): one row per decision Harvey made, newest first. Add a row in the same PR that acts on a decision (see [CLAUDE.md](../CLAUDE.md)).
+
+| Date | Area | Decision | Why / alternatives |
+|---|---|---|---|
+| 2026-12-06 | Docs | Docs-as-code: reference, decisions, timeline and architecture diagram live in the repo and are updated in every PR; CI enforces it | Harvey wants docs that update whenever the app changes |
+| 2026-12-06 | Summaries | Lists of 3+ items are always bullets (enforced in code); no repeated facts; say "you", never the owner's name | Grocery list came out as one sentence |
+| 2026-12-06 | Summaries | Keep "you" on screen; owner's name only in shared minutes (backlog). No multi-name aliases | Minutes may be shared, so his real name goes on his items |
+| 2026-12-06 | Summaries | Conversation types: Meeting minutes + Everyday "Gist", auto-detected, tap to override | Meetings need standard minutes; everyday talk needs the gist |
+| 2026-12-06 | Summaries | Format A (short paragraphs + bullets) default; B topic headings kept for long talks later | One dense paragraph was hard to skim |
+| 2026-12-06 | Email minutes | Plan approved: A one-tap email + B prompt (on device), then C auto-send (needs a sender + privacy review). Not built yet | iOS can't send mail silently, so auto-send needs a service or OAuth |
+| 2026-12-06 | Processing queue | On hold (oldest first, "2 of 4", Try Again) | Harvey to decide |
+| 2026-12-06 | Keep audio | Revisit later: clearer wording, playback, re-transcribe, re-label | Costs ~12 GB/yr at 3 h/day with little benefit today |
+| 2026-12-06 | Watch | Build Option A (remote + glance) now; B (backup mic) next; C (2nd mic all day) only if B proves value | watchOS can't start the mic or stream in the background |
+| 2026-12-06 | Watch | Flag this moment: 45 s before + 15 s after; placement is a Settings choice, Double Tap by default; button fallback on older Watches | Harvey's idea; one gesture without looking |
+| 2026-12-06 | Ask | Personalized suggestions in 3 layouts, user picks in Settings (A Smarter list default) | Harvey liked all three |
+| 2026-12-06 | Release | Upload with an App Store Connect API key (Admin role; App Manager can't use cloud signing) | Xcode sign-in kept expiring and blocking uploads |
+| 2026-12-05 | Ask | Send after pause picker: Fast 1 s (default) / Normal 1.5 s / Relaxed 2.5 s | 1.5 s felt slow |
+| 2026-12-05 | Speakers | Learn your voice as "Me"; remember others only with an in-app consent checkbox; off by default; separate 24 h audio hold toggle | Speaker ID is core; BIPA/TX/WA require consent. Consent links and geofences rejected as unfriendly |
+| 2026-12-05 | Crash reports | TestFlight crash reports only; never connect Harvey's iPhone | Harvey's preference |
+| 2026-12-05 | Mic choice | Plain grey "iPhone/AirPods" in the listening bar + press-and-hold flyout + Control Center + Live Activity | Quick access without a loud chip |
+| 2026-12-05 | Listening | Auto-resume every 5 s, gap markers with reasons, "Listening stopped" alert | Silent gaps were the biggest trust risk |
+| 2026-12-05 | Ask / retention | Retention archives: transcripts removed, summaries/to-dos stay searchable. Compact int8 index | Recall must outlive the 30-day transcript window |
+| 2026-12-05 | Ask | Chat-style thread, composer at the bottom; speak to ask (off by default) | TestFlight feedback |
+| 2026-12-05 | Editing | Transcript is the source of truth; tap-to-source links; To-dos tab; Reminders sync | Trust and correctability |
+| 2026-12-05 | Places | Opt-in location tags + Places map; one pin per place, smart names | Recall by place ("what did we discuss at the gym") |
+| 2026-12-05 | Release | TestFlight internal testing first; build number = UTC timestamp | Personal testing before any launch |
+| 2026-12-05 | AI providers | Pluggable: Apple PCC (Phase 1), bring-your-own API key + Sign in with ChatGPT (Phase 2), MCP connector (Phase 4) | Users want the AI they already pay for; consumer Claude subscriptions can't be used in third-party apps |
+| 2026-12-05 | Architecture | Hybrid: audio and speech on device; cloud LLM opt-in, text only | Compared on-device, hybrid and cloud on cost and privacy |
+| 2026-12-05 | Market | Solo professionals first, US launch, freemium + Pro (~$12.99/mo) | From the market analysis |
+| 2026-12-05 | Devices | iPhone 15 Pro and newer, including iPhone Duo | Needs Apple Intelligence |
