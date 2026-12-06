@@ -125,8 +125,8 @@ public struct FlagDigest<ID: Hashable & Sendable>: Sendable, Identifiable {
 
     public var id: UUID { moment.id }
 
-    public static let excerptLimit = 160
-    public static let taskLimit = 80
+    public static var excerptLimit: Int { 160 }
+    public static var taskLimit: Int { 80 }
 
     /// One digest per flag that covers at least one line, oldest first.
     public static func make(moments: [FlaggedMoment], lines: [FlagLine<ID>]) -> [FlagDigest] {
