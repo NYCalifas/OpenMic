@@ -81,9 +81,12 @@ struct FlaggedMomentTests {
 
     @Test func doubleTapIsOneFlag() {
         var ledger = FlagLedger()
-        #expect(ledger.add(FlaggedMoment(at: tap)))
-        #expect(!ledger.add(FlaggedMoment(at: tap.addingTimeInterval(4))))
-        #expect(ledger.add(FlaggedMoment(at: tap.addingTimeInterval(60))))
+        let first = ledger.add(FlaggedMoment(at: tap))
+        let repeatTap = ledger.add(FlaggedMoment(at: tap.addingTimeInterval(4)))
+        let later = ledger.add(FlaggedMoment(at: tap.addingTimeInterval(60)))
+        #expect(first)
+        #expect(!repeatTap)
+        #expect(later)
         #expect(ledger.moments.count == 2)
     }
 
