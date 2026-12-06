@@ -13,6 +13,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.remindersSync) private var remindersOn = false
     @AppStorage(SettingsKey.speakToAsk) private var speakToAsk = false
     @AppStorage(SettingsKey.askSendDelay) private var sendDelay: AskSendDelay = .fast
+    @AppStorage(SettingsKey.askSuggestionStyle) private var suggestionStyle: AskSuggestionStyle = .list
     @AppStorage(SettingsKey.recognizeOthers) private var recognizeOthers = false
     @AppStorage(SettingsKey.voiceLearning) private var voiceLearning = false
     @State private var confirmDeleteAll = false
@@ -128,6 +129,11 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Speak to ask by default", isOn: $speakToAsk)
+                    NavigationLink {
+                        AskSuggestionStyleView()
+                    } label: {
+                        LabeledContent("Suggestions", value: suggestionStyle.title)
+                    }
                     Picker("Send after pause", selection: $sendDelay) {
                         ForEach(AskSendDelay.allCases) { delay in
                             Text("\(delay.title) (\(delay.detail))").tag(delay)
@@ -234,6 +240,50 @@ struct SettingsView: View {
             .sheet(isPresented: $settingUpVoice) { VoiceSetupView() }
             .onAppear { coordinator.refreshOwnerVoice() }
         }
+    }
+}
+
+/// Settings › Ask › Suggestions: pick how suggested questions look, with a preview of each.
+struct AskSuggestionStyleView: View {
+    @AppStorage(SettingsKey.askSuggestionStyle) private var style: AskSuggestionStyle = .list
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 16)], spacing: 20) {
+                ForEach(AskSuggestionStyle.allCases) { option in
+                    Button {
+                        withAnimation(.smooth) { style = option }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Image(option.previewImage)
+                                .resizable()
+                                .scaledToFit()
+                                .clipShape(.rect(cornerRadius: 18))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 18)
+                                        .strokeBorder(style == option ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary),
+                                                      lineWidth: style == option ? 3 : 1)
+                                }
+                                .accessibilityHidden(true)
+                            HStack(alignment: .firstTextBaseline) {
+                                Image(systemName: style == option ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(style == option ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(option == .list ? "\(option.title) (default)" : option.title).font(.headline)
+                                    Text(option.detail).font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .multilineTextAlignment(.leading)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(style == option ? .isSelected : [])
+                }
+            }
+            .padding()
+        }
+        .navigationTitle("Suggestions")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

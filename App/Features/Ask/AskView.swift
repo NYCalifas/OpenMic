@@ -27,12 +27,23 @@ struct AskView: View {
         var isThinking: Bool { result == nil && error == nil }
     }
 
-    private let suggestions = [
-        "When is my dentist appointment?",
-        "What did Daniel agree to do?",
-        "What book did Maya recommend?",
-        "What were my to-dos from today?",
-    ]
+    @AppStorage(SettingsKey.askSuggestionStyle) private var suggestionStyle: AskSuggestionStyle = .list
+    @State private var shuffle = 0
+    /// Recent conversations the suggested questions are built from (on device).
+    @Query(Self.recentConversations) private var recent: [Conversation]
+
+    static var recentConversations: FetchDescriptor<Conversation> {
+        let summarized = ConversationStatus.summarized.rawValue
+        var descriptor = FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == summarized },
+                                                       sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
+        descriptor.fetchLimit = 40
+        return descriptor
+    }
+
+    private var suggestionSources: [AskSuggestions.Source] {
+        let weekAgo = Date.now.addingTimeInterval(-7 * 86_400)
+        return recent.filter { $0.startedAt >= weekAgo }.map(\.askSuggestionSource)
+    }
 
     private var isBusy: Bool { exchanges.last?.isThinking == true }
 
@@ -42,7 +53,18 @@ struct AskView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 24) {
                         if exchanges.isEmpty {
-                            SuggestionsView(suggestions: suggestions) { ask($0) }
+                            switch suggestionStyle {
+                            case .list:
+                                SuggestionsView(suggestions: AskSuggestions.make(from: suggestionSources, shuffle: shuffle,
+                                                                                 timeLabel: AskTimeLabel.format),
+                                                onShuffle: { withAnimation(.smooth) { shuffle += 1 } }) { ask($0) }
+                            case .grouped:
+                                GroupedSuggestionsView(groups: AskSuggestions.grouped(from: suggestionSources,
+                                                                                      timeLabel: AskTimeLabel.format)) { ask($0) }
+                            case .recent:
+                                RecentCardsView(cards: AskSuggestions.cards(from: suggestionSources, timeLabel: AskTimeLabel.format),
+                                                fallback: AskSuggestions.generic) { ask($0) }
+                            }
                         }
                         ForEach(exchanges) { exchange in
                             ExchangeView(exchange: exchange).id(exchange.id)
@@ -254,23 +276,158 @@ private struct ExchangeView: View {
     }
 }
 
+/// "Today 11:30 AM", "Yesterday", "Wednesday".
+enum AskTimeLabel {
+    static func format(_ date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "Today \(date.formatted(date: .omitted, time: .shortened))" }
+        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        return date.formatted(.dateTime.weekday(.wide))
+    }
+}
+
+extension Conversation {
+    /// What Ask suggestions need: confirmed names only (never "Speaker 2" or "Maya?").
+    var askSuggestionSource: AskSuggestions.Source {
+        let people = speakerKeys.compactMap { speakerNames[$0] }
+            .filter { $0.caseInsensitiveCompare("Me") != .orderedSame }
+        return .init(id: id, title: title, startedAt: startedAt, place: placeName, people: people,
+                     topics: topics, tasks: taskItems)
+    }
+}
+
+private struct SuggestionsHeader: View {
+    var title = "Try asking"
+    var onShuffle: (() -> Void)?
+
+    var body: some View {
+        HStack {
+            Label(title, systemImage: "sparkles")
+                .font(.headline)
+                .foregroundStyle(.secondary)
+            Spacer()
+            if let onShuffle {
+                Button("Shuffle", systemImage: "shuffle", action: onShuffle)
+                    .labelStyle(.titleOnly)
+                    .font(.subheadline)
+            }
+        }
+    }
+}
+
+private struct SuggestionsFooter: View {
+    var body: some View {
+        Text("Suggestions come from your recent conversations. Answers are generated on this iPhone, with sources.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .padding(.top, 8)
+    }
+}
+
+/// Layout A: four questions, each with a small "why" line.
 private struct SuggestionsView: View {
-    let suggestions: [String]
+    let suggestions: [AskSuggestions.Suggestion]
+    var onShuffle: (() -> Void)?
     let onTap: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Try asking", systemImage: "sparkles")
-                .font(.headline)
-                .foregroundStyle(.secondary)
-            ForEach(suggestions, id: \.self) { suggestion in
-                Button(suggestion) { onTap(suggestion) }
-                    .buttonStyle(.glass)
+            SuggestionsHeader(onShuffle: onShuffle)
+            ForEach(suggestions) { suggestion in
+                Button {
+                    onTap(suggestion.question)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(suggestion.question)
+                        if !suggestion.context.isEmpty {
+                            Text(suggestion.context)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                }
+                .buttonStyle(.glass)
+                .accessibilityHint(suggestion.context)
             }
-            Text("Answers are generated on this iPhone from your own transcripts, with sources.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .padding(.top, 8)
+            SuggestionsFooter()
+        }
+    }
+}
+
+/// Layout B: rows for People, To-dos, Places and Topics.
+private struct GroupedSuggestionsView: View {
+    let groups: [AskSuggestions.Group]
+    let onTap: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            SuggestionsHeader()
+            ForEach(groups) { group in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(group.title.uppercased())
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(group.suggestions) { suggestion in
+                                Button(suggestion.question) { onTap(suggestion.question) }
+                                    .buttonStyle(.glass)
+                                    .accessibilityHint(suggestion.context)
+                            }
+                        }
+                    }
+                    .scrollClipDisabled()
+                }
+            }
+            SuggestionsFooter()
+        }
+    }
+}
+
+/// Layout C: the latest conversations, each with a question or two.
+private struct RecentCardsView: View {
+    let cards: [AskSuggestions.Card]
+    let fallback: [AskSuggestions.Suggestion]
+    let onTap: (String) -> Void
+
+    var body: some View {
+        if cards.isEmpty {
+            SuggestionsView(suggestions: fallback, onTap: onTap)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                SuggestionsHeader(title: "Pick up where you left off")
+                ForEach(cards) { card in
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(card.title).font(.headline)
+                        Text(card.detail)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .padding(.bottom, 6)
+                        ForEach(card.questions, id: \.self) { question in
+                            Divider()
+                            Button {
+                                onTap(question)
+                            } label: {
+                                HStack {
+                                    Text(question).multilineTextAlignment(.leading)
+                                    Spacer(minLength: 8)
+                                    Image(systemName: "chevron.forward")
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .padding(.vertical, 9)
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.tint)
+                        }
+                    }
+                    .padding(14)
+                    .background(.background.secondary, in: .rect(cornerRadius: 18))
+                }
+                SuggestionsFooter()
+            }
         }
     }
 }

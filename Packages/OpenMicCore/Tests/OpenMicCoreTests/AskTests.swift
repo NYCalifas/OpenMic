@@ -135,6 +135,25 @@ struct AskSuggestionTests {
         #expect(next.first?.question == "What did Sam say?")
     }
 
+    @Test func groupedRowsAndCards() {
+        let sources = [
+            source("Q1 budget review", hoursAgo: 2, place: "Office", people: ["Maya", "Daniel"], topics: ["the Q1 budget"],
+                   tasks: [TaskItem(task: "Send pricing", owner: "Daniel")]),
+            source("Coffee with Sam", hoursAgo: 26, place: "Blue Bottle Coffee", people: ["Sam"]),
+        ]
+        let groups = AskSuggestions.grouped(from: sources) { _ in "Today" }
+        #expect(groups.map(\.title) == ["People", "To-dos", "Places", "Topics"])
+        #expect(groups[0].suggestions.count == 3)
+        #expect(AskSuggestions.grouped(from: []) { _ in "" }.first?.suggestions == AskSuggestions.generic)
+
+        let cards = AskSuggestions.cards(from: sources) { _ in "Today" }
+        #expect(cards.map(\.title) == ["Q1 budget review", "Coffee with Sam"])
+        #expect(cards[0].detail == "Today · Office · Maya, Daniel")
+        #expect(cards[0].questions == ["What did Maya say about the Q1 budget?", "What did Daniel agree to do?"])
+        #expect(cards[1].questions == ["What did Sam say?", "What did we decide in Coffee with Sam?"])
+        #expect(AskSuggestionStyle.allCases.map(\.previewImage) == ["AskStyleA", "AskStyleB", "AskStyleC"])
+    }
+
     @Test func fallsBackToGenericWithNoData() {
         #expect(AskSuggestions.make(from: []) { _ in "" } == AskSuggestions.generic)
         let one = AskSuggestions.make(from: [source("A", hoursAgo: 1, people: ["Maya"])]) { _ in "" }

@@ -16,6 +16,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - **Use voice to learn who's speaking** (Settings › Learning Voices, off by default): holds each conversation's audio on the iPhone for 24 hours so "This is me" and "Remember voice" can learn from it, then deletes it. Without it (and without Keep audio recordings), audio is still deleted right after transcription.
 - Naming a speaker now opens a "Who Is This?" sheet instead of an alert.
 
+### Added (build 12)
+- **Ask suggestions from your own conversations:** suggested questions are built on this iPhone from the last 7 days (named people, open to-dos, places, topics). Generic questions remain as a fallback.
+  - Three layouts, picked in Settings › Ask › Suggestions with a preview of each: **Smarter list** (default, with a "why" line and Shuffle), **Grouped rows** and **By recent conversation**.
+
 ### Changed (build 12)
 - **Send after pause** (Settings › Ask): choose how long a pause sends a spoken question: Fast (1 s, the new default), Normal (1.5 s, the old timing) or Relaxed (2.5 s). Nothing said for 8 s still cancels.
 
