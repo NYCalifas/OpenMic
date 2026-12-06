@@ -45,6 +45,8 @@ testflight: archive   ## Archive and upload to TestFlight (internal testing)
 	  -exportOptionsPlist Config/ExportOptions-TestFlight.plist -exportPath build/export \
 	  -allowProvisioningUpdates $(ASC_AUTH)
 	@echo "Uploaded build $(BUILD_NUMBER). It appears in App Store Connect › TestFlight after processing (5–30 min)."
+	@# Keep each uploaded build's dSYMs so its crash reports can be symbolicated later.
+	@mkdir -p build/dSYMs/$(BUILD_NUMBER) && cp -R $(ARCHIVE)/dSYMs/. build/dSYMs/$(BUILD_NUMBER)/
 
 lint:
 	swiftlint lint
