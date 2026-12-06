@@ -97,3 +97,54 @@ struct StructuredLookupTests {
         #expect(StructuredLookup.run(for: "What book did Maya recommend?", facts: facts, now: now) == nil)
     }
 }
+
+@Suite("Ask suggestions")
+struct AskSuggestionTests {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func source(_ title: String, hoursAgo: Double, place: String? = nil, people: [String] = [],
+                topics: [String] = [], tasks: [TaskItem] = []) -> AskSuggestions.Source {
+        .init(id: UUID(), title: title, startedAt: now.addingTimeInterval(-hoursAgo * 3_600), place: place,
+              people: people, topics: topics, tasks: tasks)
+    }
+
+    @Test func buildsVariedQuestionsFromRealConversations() {
+        let sources = [
+            source("Q1 budget review", hoursAgo: 2, place: "Office", people: ["Maya"], topics: ["the Q1 budget"],
+                   tasks: [TaskItem(task: "Send the deck", owner: "Me"), TaskItem(task: "Send pricing", owner: "Daniel")]),
+            source("Coffee with Sam", hoursAgo: 26, place: "Blue Bottle Coffee", people: ["Sam"]),
+        ]
+        let result = AskSuggestions.make(from: sources) { _ in "Today" }
+        #expect(result.count == 4)
+        #expect(result.map(\.kind) == [.person, .waiting, .mine, .place])
+        #expect(result[0].question == "What did Maya say about the Q1 budget?")
+        #expect(result[0].context == "Q1 budget review · Today")
+        #expect(result[1].question == "What did Daniel agree to do?")
+        #expect(result[2].context == "1 open to-do is yours")
+        #expect(result[3].question == "What did we talk about at Office?")
+    }
+
+    @Test func shuffleShowsOtherCandidates() {
+        let sources = [
+            source("A", hoursAgo: 1, people: ["Maya"]),
+            source("B", hoursAgo: 2, people: ["Sam"]),
+        ]
+        let first = AskSuggestions.make(from: sources, count: 1) { _ in "" }
+        let next = AskSuggestions.make(from: sources, count: 1, shuffle: 1) { _ in "" }
+        #expect(first.first?.question == "What did Maya say?")
+        #expect(next.first?.question == "What did Sam say?")
+    }
+
+    @Test func fallsBackToGenericWithNoData() {
+        #expect(AskSuggestions.make(from: []) { _ in "" } == AskSuggestions.generic)
+        let one = AskSuggestions.make(from: [source("A", hoursAgo: 1, people: ["Maya"])]) { _ in "" }
+        #expect(one.count == 4)
+        #expect(one.first?.question == "What did Maya say?")
+    }
+
+    @Test func skipsDoneDeletedAndUnnamed() {
+        var done = TaskItem(task: "x", owner: "Me"); done.isDone = true
+        let sources = [source("A", hoursAgo: 1, tasks: [done, TaskItem(task: "y", owner: "Speaker 2")])]
+        #expect(AskSuggestions.make(from: sources) { _ in "" } == AskSuggestions.generic)
+    }
+}
