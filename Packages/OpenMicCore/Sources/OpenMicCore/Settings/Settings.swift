@@ -36,6 +36,8 @@ public enum SettingsKey {
     public static let calendarMeetings = "calendarMeetings"
     /// The user's first name: summaries say "you" instead of it. Optional.
     public static let ownerName = "ownerName"
+    /// TranscriptStyle raw value; Paragraphs when unset.
+    public static let transcriptStyle = "transcriptStyle"
 }
 
 public enum ProcessingMode: String, CaseIterable, Identifiable, Sendable {
