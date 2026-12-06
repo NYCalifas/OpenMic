@@ -122,17 +122,31 @@ struct FlaggedMomentTests {
 
     @Test func digestQuotesFlaggedLinesAndSuggestsATodo() {
         let flag = FlaggedMoment(at: tap)
+        func line(_ id: Int, _ from: TimeInterval, _ to: TimeInterval, _ text: String, _ speaker: String) -> FlagLine<Int> {
+            FlagLine(id: id, start: tap.addingTimeInterval(from), end: tap.addingTimeInterval(to), text: text, speaker: speaker)
+        }
         let lines = [
-            FlagLine(id: 1, start: tap.addingTimeInterval(-90), end: tap.addingTimeInterval(-80), text: "Marketing stays flat.", speaker: "Maya"),
-            FlagLine(id: 2, start: tap.addingTimeInterval(-20), end: tap.addingTimeInterval(-15), text: "The review moves to Thursday.", speaker: "Maya"),
-            FlagLine(id: 3, start: tap.addingTimeInterval(-10), end: tap.addingTimeInterval(-6), text: "I need your numbers by Wednesday.", speaker: "Maya"),
-            FlagLine(id: 4, start: tap.addingTimeInterval(4), end: tap.addingTimeInterval(6), text: "Got it.", speaker: "You"),
+            line(1, -90, -80, "Marketing stays flat.", "Maya"),
+            line(2, -20, -15, "The review moves to Thursday.", "Maya"),
+            line(3, -10, -6, "I need your numbers by Wednesday.", "Maya"),
+            line(4, 4, 6, "Got it.", "You"),
         ]
         let digests = FlagDigest.make(moments: [flag, FlaggedMoment(at: tap.addingTimeInterval(3_600))], lines: lines)
         #expect(digests.count == 1)
         #expect(digests[0].lineIDs == [2, 3, 4])
         #expect(digests[0].excerpt.hasPrefix("Maya: The review moves to Thursday. Maya: I need"))
-        #expect(digests[0].suggestedTask == "Follow up: I need your numbers by Wednesday.")
+        #expect(digests[0].suggestedTask == "Follow up with Maya: I need your numbers by Wednesday.")
+    }
+
+    @Test func suggestionSkipsSmallTalk() {
+        let small = [FlagLine(id: 1, start: tap.addingTimeInterval(-5), end: tap, text: "Perfect, I'll take it.", speaker: "Dr. Lee"),
+                     FlagLine(id: 2, start: tap.addingTimeInterval(-20), end: tap.addingTimeInterval(-15), text: "Great.", speaker: "You")]
+        // "I'll take it" isn't a task, so the suggestion names the person instead.
+        #expect(FlagDigest.suggestedTask(small, tappedAt: tap) == "Follow up with Dr. Lee on this moment")
+        let chat = [FlagLine(id: 1, start: tap.addingTimeInterval(-5), end: tap, text: "That's so funny.", speaker: "Alex")]
+        #expect(FlagDigest.suggestedTask(chat, tappedAt: tap) == "Follow up with Alex on this moment")
+        let mine = [FlagLine(id: 1, start: tap.addingTimeInterval(-5), end: tap, text: "I'll send the deck tonight.", speaker: "You")]
+        #expect(FlagDigest.suggestedTask(mine, tappedAt: tap) == "Follow up: I'll send the deck tonight.")
     }
 
     @Test func clipCutsAtAWord() {

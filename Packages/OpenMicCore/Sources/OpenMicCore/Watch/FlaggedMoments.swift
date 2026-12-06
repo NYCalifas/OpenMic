@@ -141,12 +141,41 @@ public struct FlagDigest<ID: Hashable & Sendable>: Sendable, Identifiable {
             let covered = ordered.filter { moment.covers(start: $0.start, end: $0.end) }
             guard let first = covered.first else { return nil }
             let quote = covered.map { "\($0.speaker): \($0.text)" }.joined(separator: " ")
-            // The line right before the tap is usually what mattered.
-            let key = covered.last { $0.start <= moment.at } ?? first
             return FlagDigest(moment: moment, lineIDs: covered.map(\.id),
                               excerpt: clip(quote, to: excerptLimit),
-                              suggestedTask: "Follow up: " + clip(key.text, to: taskLimit))
+                              suggestedTask: suggestedTask(covered, tappedAt: moment.at))
         }
+    }
+
+    /// A to-do worded as a task: the line that asks for something (a request,
+    /// promise or deadline), closest before the tap; otherwise a plain
+    /// "Follow up with Maya on this moment" rather than repeating small talk.
+    static func suggestedTask(_ lines: [FlagLine<ID>], tappedAt: Date) -> String {
+        let actionable = lines.filter { isActionable($0.text) }
+        let pick = actionable.last { $0.start <= tappedAt } ?? actionable.first
+        let others = lines.filter { !isOwner($0.speaker) }
+        if let pick {
+            let text = clip(pick.text, to: taskLimit)
+            return isOwner(pick.speaker) ? "Follow up: \(text)" : "Follow up with \(pick.speaker): \(text)"
+        }
+        let person = (others.last { $0.start <= tappedAt } ?? others.first)?.speaker
+        return person.map { "Follow up with \($0) on this moment" } ?? "Follow up on this moment"
+    }
+
+    static func isOwner(_ speaker: String) -> Bool {
+        ["me", "you", "someone"].contains(speaker.lowercased())
+    }
+
+    /// Requests, promises and deadlines: "can you…", "I'll send…", "by Friday".
+    static func isActionable(_ text: String) -> Bool {
+        let lower = " " + text.lowercased().replacingOccurrences(of: "’", with: "'") + " "
+        let cues = [" need ", " needs ", " send ", " call ", " email ", " text ", " book ", " buy ", " pay ", " remind ",
+                    " remember ", " don't forget", " can you ", " could you ", " will you ", " please ",
+                    " i'll send", " i'll call", " i'll email", " i'll get", " i'll share", " i'll check", " we'll send",
+                    " let's ", " have to ", " has to ", " must ", " should ", " due ", " deadline", " by tomorrow",
+                    " by tonight", " by today", " by end of", " by eod", " by monday", " by tuesday", " by wednesday",
+                    " by thursday", " by friday", " by saturday", " by sunday", " by next "]
+        return cues.contains { lower.contains($0) }
     }
 
     /// Shortens at a word boundary and adds "…".

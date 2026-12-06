@@ -29,7 +29,7 @@ final class WatchLink: NSObject {
     let supportsDoubleTap: Bool = {
         var info = utsname()
         uname(&info)
-        let machine = withUnsafeBytes(of: &info.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        let machine = withUnsafeBytes(of: &info.machine) { String(bytes: $0.prefix { $0 != 0 }, encoding: .utf8) } ?? ""
         return DoubleTapSupport.isSupported(machine: machine)
     }()
 
