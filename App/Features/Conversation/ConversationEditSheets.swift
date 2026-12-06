@@ -228,7 +228,8 @@ struct TaskEditSheet: View {
                         var updated = draft
                         updated.task = updated.task.trimmingCharacters(in: .whitespacesAndNewlines)
                         if !hasDueDate { updated.dueDate = nil } else if updated.dueDate == nil { updated.dueDate = .now }
-                        if updated.task != task.task || updated.owner != task.owner || updated.tags != task.tags { updated.isUserEdited = true }
+                        if updated.task != task.task || updated.owner != task.owner || updated.tags != task.tags
+                            || updated.dueDate != task.dueDate { updated.isUserEdited = true }
                         onSave(updated)
                         dismiss()
                     }

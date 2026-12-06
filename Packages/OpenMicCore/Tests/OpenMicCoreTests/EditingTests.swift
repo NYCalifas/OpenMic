@@ -348,3 +348,27 @@ struct SummaryCleanupTests {
         #expect(OwnerVoice.rewrite("Harveyson called.", ownerName: "Harvey") == "Harveyson called.")
     }
 }
+
+@Suite("Stale to-dos after transcript edits")
+struct StaleTaskTests {
+    @Test func modelDueDateDoesNotKeepAStaleTodo() {
+        let stale = TaskItem(task: "Find a good diet for a sandwich iron", owner: "Me",
+                             dueDate: Date(timeIntervalSince1970: 1_000), tags: [.work])
+        let fresh = [TaskItem(task: "Get a good list for shopping", owner: "Me")]
+        let merged = SummaryMerge.mergeTasks(existing: [stale], fresh: fresh)
+        #expect(merged.map(\.task) == ["Get a good list for shopping"])
+    }
+
+    @Test func staleSyncedTodoBecomesATombstone() {
+        var synced = TaskItem(task: "Old task", owner: "Me")
+        synced.reminderID = "r1"
+        let merged = SummaryMerge.mergeTasks(existing: [synced], fresh: [])
+        #expect(merged.count == 1 && merged[0].isDeleted)   // sync removes the reminder
+    }
+
+    @Test func userTouchedTodoStays() {
+        var mine = TaskItem(task: "Old task", owner: "Me")
+        mine.isUserEdited = true
+        #expect(SummaryMerge.mergeTasks(existing: [mine], fresh: []).map(\.task) == ["Old task"])
+    }
+}
