@@ -48,6 +48,7 @@ Reference for what the app does, how each part works, and why it was built that 
 ## 6. Summaries and conversation types
 - Apple Foundation Models, on device by default (or PCC if opted in), with guided generation into typed structs; long conversations are summarized in parts, then combined.
 - **Generates:** title, summary, key points, to-dos (owner, due date, tag), topics.
+- **To-do rules:** to-dos and promises only for real commitments ("I'll…", "I need to…", "let's…"), accepted requests and concrete errands. Not for wishes, ideas, "maybe someday", descriptions of what's happening now, or TV, music and video lines.
 - **Format A** (default): one idea per line, blank line between topics, bold label with bullets for 2+ related points. Any list of 3+ items becomes bullets in code, not just the prompt. Summaries say "you", never the owner's name.
 - **Conversation types:** detector uses the calendar (opt-in), length near 15/30/60 min, speaker count, meeting phrases and place.
   - *Meeting* → standard minutes: when/where, attendees, purpose, discussion, decisions, action items (owner + due), open questions, next meeting.
@@ -65,7 +66,9 @@ Reference for what the app does, how each part works, and why it was built that 
 
 ## 8. To-dos, Today and Library
 - **To-dos tab (layout A):** three tabs, **Mine · Others · Done**. Every to-do is in exactly one tab, grouped by date (Overdue, Today, Tomorrow, Next 7 Days, Later, No Date). Snoozed to-dos stay in their tab under the snooze date; tab counts follow the tag filter (Work/Personal/Follow-up/Errand). Reminders-style completion with Undo.
-- **Owners:** raw labels like "Speaker 2" or "Unknown" show as **Unassigned**; a yellow "N to-dos need an owner" card opens a Needs an Owner sheet. The owner picker lists Me, your People, Unassigned and Add Person…; a raw "You" counts as Me.
+- **Owners and review:** raw labels like "Speaker 2" or "Unknown" show as **Unassigned**. The owner picker lists Me, your People, Unassigned and Add Person…; a raw "You" counts as Me.
+- **Review To-dos:** a yellow "N to-dos to review" card opens a sheet listing open to-dos with no owner or that sound like ideas (core `TaskQuality.isVague`: "maybe", "someday", "try out", "explore", "think about" → "Sounds like an idea, not a task"). Each has It's mine, Assign… and Not a to-do (also swipe and long-press in the list).
+- **Not a to-do** deletes the item (with Undo) and remembers its text in a dismissed list (last 200, cleared by "Delete everything"). New action items with ≥ 0.6 word overlap (Jaccard on content words) with a dismissed one are skipped.
 - **People** (Add Person, or Settings › Other People › People): name, relationship (Spouse, Partner, Family, Friend, Coworker, Other) and an optional label such as "Wife". Stored on device (`PeopleBook`), no voice data. "Offer to recognize their voice" only pre-turns on Remember voice in Who Is This?; the consent checkbox is still required. A coworker who owns a to-do counts as work context for the Work tag. Removed by "Delete everything".
 - **Reminders sync** (opt-in): your to-dos go to an "OpenMic" list; completion syncs both ways.
 - **Today tiles:** Conversations today, Talk time (Insights: 7/30-day chart, people, places, all-time), My open to-dos.

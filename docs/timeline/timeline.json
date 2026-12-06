@@ -214,6 +214,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Next build",
+      "title": "Review To-dos + stricter rules",
+      "detail": [
+        "Review card: owner or idea?",
+        "Not a to-do, real commitments only"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",

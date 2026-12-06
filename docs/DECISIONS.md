@@ -4,6 +4,7 @@ Lightweight architecture/product decision records (ADR style): one row per decis
 
 | Date | Area | Decision | Why / alternatives |
 |---|---|---|---|
+| 2026-12-06 | To-dos | Review To-dos card (no owner or idea-like), Not a to-do remembered so it isn't re-created; to-dos only for real commitments | Approved by Harvey 2026-12-06 |
 | 2026-12-06 | Transcript | Paragraphs view by default (same speaker, split at speaker change, >10 s pause, 60 s, gaps); Lines still available | Approved by Harvey 2026-12-06 |
 | 2026-12-06 | To-dos | Layout A: Mine · Others · Done tabs grouped by date; Unassigned owners with a Needs an Owner card; People list (no voice data) | Overlapping tabs and raw "Speaker 2" owners were confusing |
 | 2026-12-06 | Docs | Docs-as-code: reference, decisions, timeline and architecture diagram live in the repo and are updated in every PR; CI enforces it | Harvey wants docs that update whenever the app changes |
