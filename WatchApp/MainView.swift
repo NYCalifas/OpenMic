@@ -2,8 +2,9 @@ import OpenMicCore
 import SwiftUI
 
 /// Main screen (mockup W2): status, time, the mic in plain grey text and a big
-/// Pause. Flag sits top right and answers to Double Tap; To-dos and Ask flank
-/// Pause in the bottom toolbar. Press and hold opens Pause and the mic choice (W3).
+/// Pause; To-dos and Ask flank it in the bottom toolbar. Press and hold opens
+/// Pause and the mic choice (W3). Where the flag goes follows Settings ›
+/// Apple Watch on iPhone (`WatchFlagStyle`); Double Tap flags in every style.
 struct MainView: View {
     @Environment(WatchLink.self) private var link
     @State private var showMicMenu = false
@@ -24,6 +25,17 @@ struct MainView: View {
                         .monospacedDigit()
                 }
                 Text(snapshot.mic).foregroundStyle(.secondary)
+                if snapshot.flagStyle == .doubleTapOnly {
+                    Button(action: flag) {
+                        Label("Double Tap to flag", systemImage: "flag.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.yellow)
+                    }
+                    .buttonStyle(.plain)
+                    .handGestureShortcut(.primaryAction)
+                    .accessibilityLabel("Flag this moment")
+                    .padding(.top, 2)
+                }
                 if let detail = snapshot.detail {
                     Text(detail).font(.footnote).foregroundStyle(.orange)
                 }
@@ -45,32 +57,49 @@ struct MainView: View {
         .overlay(alignment: .center) { flagConfirmation }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    link.flagMoment()
-                    flaggedAt = .now
-                } label: {
-                    Image(systemName: "flag.fill")
+                switch snapshot.flagStyle {
+                case .topButton: flagButton
+                case .bigButton: pauseButton
+                case .doubleTapOnly: EmptyView()
                 }
-                .tint(.yellow)
-                .handGestureShortcut(.primaryAction)
-                .accessibilityLabel("Flag this moment")
             }
             ToolbarItemGroup(placement: .bottomBar) {
                 NavigationLink { TodosView() } label: { Image(systemName: "list.bullet") }
                     .accessibilityLabel("To-dos")
-                Button {
-                    link.setListening(!snapshot.wantsListening)
-                } label: {
-                    Image(systemName: snapshot.wantsListening ? "pause.fill" : "play.fill")
+                if snapshot.flagStyle == .bigButton {
+                    flagButton.controlSize(.large)
+                } else {
+                    pauseButton.controlSize(.large)
                 }
-                .controlSize(.large)
-                .tint(snapshot.wantsListening ? .orange : .green)
-                .accessibilityLabel(snapshot.wantsListening ? "Pause listening" : "Resume listening")
                 NavigationLink { AskView() } label: { Image(systemName: "sparkles") }
                     .accessibilityLabel("Ask")
             }
         }
         .sheet(isPresented: $showMicMenu) { MicMenuView() }
+    }
+
+    private var flagButton: some View {
+        Button(action: flag) {
+            Image(systemName: "flag.fill")
+        }
+        .tint(.yellow)
+        .handGestureShortcut(.primaryAction)
+        .accessibilityLabel("Flag this moment")
+    }
+
+    private var pauseButton: some View {
+        Button {
+            link.setListening(!snapshot.wantsListening)
+        } label: {
+            Image(systemName: snapshot.wantsListening ? "pause.fill" : "play.fill")
+        }
+        .tint(snapshot.wantsListening ? .orange : .green)
+        .accessibilityLabel(snapshot.wantsListening ? "Pause listening" : "Resume listening")
+    }
+
+    private func flag() {
+        link.flagMoment()
+        withAnimation { flaggedAt = .now }
     }
 
     private var statusColor: Color {

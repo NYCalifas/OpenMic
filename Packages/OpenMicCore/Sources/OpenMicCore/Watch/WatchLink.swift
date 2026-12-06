@@ -26,6 +26,9 @@ public struct WatchSnapshot: Codable, Equatable, Sendable {
     public var openTodoCount: Int
     public var conversationsToday: Int
     public var talkSecondsToday: TimeInterval
+    /// Where the flag lives on the Watch (Settings › Apple Watch on iPhone).
+    /// Optional so snapshots saved by an older build still decode.
+    public var flagStyleRaw: String?
     public var updatedAt: Date
 
     public static let todoLimit = 20
@@ -33,7 +36,7 @@ public struct WatchSnapshot: Codable, Equatable, Sendable {
     public init(status: Status, since: Date? = nil, mic: String = "iPhone", micChoice: String = "iPhone",
                 airPodsAvailable: Bool = false, detail: String? = nil, todos: [WatchTodo] = [],
                 openTodoCount: Int? = nil, conversationsToday: Int = 0, talkSecondsToday: TimeInterval = 0,
-                updatedAt: Date = Date()) {
+                flagStyle: WatchFlagStyle = .default, updatedAt: Date = Date()) {
         self.status = status
         self.since = since
         self.mic = mic
@@ -44,8 +47,11 @@ public struct WatchSnapshot: Codable, Equatable, Sendable {
         self.openTodoCount = openTodoCount ?? todos.count
         self.conversationsToday = conversationsToday
         self.talkSecondsToday = talkSecondsToday
+        self.flagStyleRaw = flagStyle.rawValue
         self.updatedAt = updatedAt
     }
+
+    public var flagStyle: WatchFlagStyle { flagStyleRaw.flatMap(WatchFlagStyle.init(rawValue:)) ?? .default }
 
     public var isListening: Bool { status == .listening }
     /// Listening was wanted (listening, recovering or interrupted), so Pause is the action.

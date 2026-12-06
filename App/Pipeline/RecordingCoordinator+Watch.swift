@@ -17,7 +17,11 @@ extension RecordingCoordinator {
         return WatchSnapshot(status: watchStatus, since: listeningSince, mic: activeMic.title, micChoice: micChoice.title,
                              airPodsAvailable: route.headsetConnected, detail: watchDetail, todos: mine,
                              openTodoCount: mine.count, conversationsToday: today.count,
-                             talkSecondsToday: talkTimeLedger.seconds(on: now), updatedAt: now)
+                             talkSecondsToday: talkTimeLedger.seconds(on: now), flagStyle: watchFlagStyle, updatedAt: now)
+    }
+
+    private var watchFlagStyle: WatchFlagStyle {
+        settings.defaults.string(forKey: SettingsKey.watchFlagStyle).flatMap(WatchFlagStyle.init(rawValue:)) ?? .default
     }
 
     private var watchStatus: WatchSnapshot.Status {

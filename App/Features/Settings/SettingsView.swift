@@ -14,6 +14,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.speakToAsk) private var speakToAsk = false
     @AppStorage(SettingsKey.askSendDelay) private var sendDelay: AskSendDelay = .fast
     @AppStorage(SettingsKey.askSuggestionStyle) private var suggestionStyle: AskSuggestionStyle = .list
+    @AppStorage(SettingsKey.watchFlagStyle) private var watchFlagStyle: WatchFlagStyle = .default
     @AppStorage(SettingsKey.recognizeOthers) private var recognizeOthers = false
     @AppStorage(SettingsKey.voiceLearning) private var voiceLearning = false
     @State private var confirmDeleteAll = false
@@ -125,6 +126,18 @@ struct SettingsView: View {
                     Text("Location")
                 } footer: {
                     Text("Uses low-power place detection, not continuous GPS. Choose \"Always\" so places are noted while your iPhone is locked. Locations never leave this iPhone.")
+                }
+
+                Section {
+                    NavigationLink {
+                        WatchFlagStyleView()
+                    } label: {
+                        LabeledContent("Flag this moment", value: watchFlagStyle.title)
+                    }
+                } header: {
+                    Text("Apple Watch")
+                } footer: {
+                    Text("Flag a moment on your Watch when something important is said. Double Tap always flags; this picks which button the Watch shows.")
                 }
 
                 Section {
@@ -284,6 +297,52 @@ struct AskSuggestionStyleView: View {
         }
         .navigationTitle("Suggestions")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Settings › Apple Watch › Flag this moment: pick where the flag goes, with a preview of each.
+struct WatchFlagStyleView: View {
+    @Environment(RecordingCoordinator.self) private var coordinator
+    @AppStorage(SettingsKey.watchFlagStyle) private var style: WatchFlagStyle = .default
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 16)], spacing: 20) {
+                ForEach(WatchFlagStyle.allCases) { option in
+                    Button {
+                        withAnimation(.smooth) { style = option }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Image(option.previewImage)
+                                .resizable()
+                                .scaledToFit()
+                                .clipShape(.rect(cornerRadius: 18))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 18)
+                                        .strokeBorder(style == option ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary),
+                                                      lineWidth: style == option ? 3 : 1)
+                                }
+                                .accessibilityHidden(true)
+                            HStack(alignment: .firstTextBaseline) {
+                                Image(systemName: style == option ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(style == option ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(option == .default ? "\(option.title) (default)" : option.title).font(.headline)
+                                    Text(option.detail).font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .multilineTextAlignment(.leading)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(style == option ? .isSelected : [])
+                }
+            }
+            .padding()
+        }
+        .navigationTitle("Flag this moment")
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: style) { coordinator.publishToWatch() }
     }
 }
 

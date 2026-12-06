@@ -4,6 +4,8 @@ public enum SettingsKey {
     public static let keepAudio = "keepAudio"
     public static let retentionDays = "retentionDays"
     public static let flagLedger = "flagLedger"
+    /// WatchFlagStyle raw value; Double Tap only when unset.
+    public static let watchFlagStyle = "watchFlagStyle"
     public static let conversationGapSeconds = "conversationGapSeconds"
     public static let vadSensitivity = "vadSensitivity"
     public static let intelligenceProvider = "intelligenceProvider"

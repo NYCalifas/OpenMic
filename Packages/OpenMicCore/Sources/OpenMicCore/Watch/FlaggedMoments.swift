@@ -63,3 +63,35 @@ public struct FlagLedger: Codable, Equatable, Sendable {
     /// Drops flags older than the cutoff (same retention as transcripts).
     public mutating func purge(before cutoff: Date) { moments.removeAll { $0.at < cutoff } }
 }
+
+/// Settings › Apple Watch › Flag this moment: where the flag lives on the Watch.
+/// Double Tap (pinch twice) flags in every style.
+public enum WatchFlagStyle: String, CaseIterable, Codable, Identifiable, Sendable {
+    case doubleTapOnly, topButton, bigButton
+
+    public static let `default` = WatchFlagStyle.doubleTapOnly
+
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .doubleTapOnly: "Double Tap only"
+        case .topButton: "Flag button, top right"
+        case .bigButton: "Flag is the big button"
+        }
+    }
+    public var detail: String {
+        switch self {
+        case .doubleTapOnly: "No extra button. Pinch twice to flag; the hint under the mic also flags when tapped."
+        case .topButton: "A yellow button next to the clock. Pause stays the big button."
+        case .bigButton: "Flag takes the center spot. Pause moves to the small top-right button."
+        }
+    }
+    /// Preview image in the iPhone app's asset catalog.
+    public var previewImage: String {
+        switch self {
+        case .doubleTapOnly: "WatchFlagC"
+        case .topButton: "WatchFlagA"
+        case .bigButton: "WatchFlagB"
+        }
+    }
+}

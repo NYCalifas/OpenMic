@@ -104,6 +104,16 @@ struct FlaggedMomentTests {
         #expect(ledger.moments(from: tap.addingTimeInterval(100), to: tap.addingTimeInterval(200)).isEmpty)
     }
 
+    @Test func flagStyleDefaultsToDoubleTapAndSurvivesOldSnapshots() throws {
+        #expect(WatchSnapshot(status: .idle).flagStyle == .doubleTapOnly)
+        #expect(WatchSnapshot(status: .idle, flagStyle: .bigButton).flagStyle == .bigButton)
+        var old = WatchSnapshot(status: .idle)
+        old.flagStyleRaw = nil                       // saved before the setting existed
+        let decoded = try WatchWire.unpack(WatchSnapshot.self, from: WatchWire.pack(old))
+        #expect(decoded.flagStyle == .doubleTapOnly)
+        #expect(Set(WatchFlagStyle.allCases.map(\.previewImage)).count == 3)
+    }
+
     @Test func purgeDropsOldFlags() {
         var ledger = FlagLedger(moments: [FlaggedMoment(at: tap), FlaggedMoment(at: tap.addingTimeInterval(1_000))])
         ledger.purge(before: tap.addingTimeInterval(500))
