@@ -235,12 +235,28 @@ final class RecordingCoordinator {
     /// Call after "Use voice to learn who's speaking" or "Keep audio" changes.
     func expireLearningAudio() { processor.expireLearningAudio() }
 
+    // MARK: "Not a to-do"
+
+    /// Remembers a to-do the user rejected, so summaries skip similar ones.
+    func learnNotATodo(_ text: String) { updateDismissed { $0.add(text) } }
+    /// Undo of "Not a to-do".
+    func forgetNotATodo(_ text: String) { updateDismissed { $0.remove(text) } }
+
+    private func updateDismissed(_ change: (inout DismissedTasks) -> Void) {
+        let defaults = services.settings.defaults
+        var list = defaults.data(forKey: SettingsKey.dismissedTasks)
+            .flatMap { try? JSONDecoder().decode(DismissedTasks.self, from: $0) } ?? DismissedTasks()
+        change(&list)
+        defaults.set(try? JSONEncoder().encode(list), forKey: SettingsKey.dismissedTasks)
+    }
+
     func deleteEverything() {
         listening.stop()
         processor.deleteEverything()
         ownerVoice = nil
         rememberedPeople = []
         people.removeAll()
+        services.settings.defaults.removeObject(forKey: SettingsKey.dismissedTasks)
     }
 
     // MARK: Your voice ("Me")

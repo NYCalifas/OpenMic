@@ -38,6 +38,8 @@ public enum SettingsKey {
     public static let ownerName = "ownerName"
     /// TranscriptStyle raw value; Paragraphs when unset.
     public static let transcriptStyle = "transcriptStyle"
+    /// DismissedTasks JSON: to-dos the user marked "Not a to-do" (similar ones are skipped).
+    public static let dismissedTasks = "dismissedTasks"
 }
 
 public enum ProcessingMode: String, CaseIterable, Identifiable, Sendable {

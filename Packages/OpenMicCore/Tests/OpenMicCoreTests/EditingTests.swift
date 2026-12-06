@@ -487,3 +487,44 @@ struct TranscriptParagraphTests {
         #expect(TranscriptParagraphs.paragraphID(containing: UUID(), in: paragraphs) == nil)
     }
 }
+
+@Suite("To-do quality")
+struct TaskQualityTests {
+    @Test func flagsVagueIdeas() {
+        #expect(TaskQuality.isVague("try out new tech and new devices via this channel"))
+        #expect(TaskQuality.isVague("Maybe repaint the fence"))
+        #expect(TaskQuality.isVague("Think about a new car someday"))
+        #expect(!TaskQuality.isVague("Head to Acme grocery store to get fruits"))
+        #expect(!TaskQuality.isVague("Send Maya the Q1 budget by Friday"))
+        #expect(!TaskQuality.isVague("Pick up the kids at 3"))
+    }
+
+    @Test func reviewListHasUnownedAndVague() {
+        let now = Date()
+        func entry(_ task: String, _ owner: String) -> TaskEntry {
+            TaskEntry(item: TaskItem(task: task, owner: owner), conversationID: UUID(), conversationTitle: "c", conversationDate: now)
+        }
+        let entries = [entry("Buy milk", "Me"), entry("Maybe learn piano", "Me"), entry("Call the plumber", "Speaker 2")]
+        #expect(TaskBoard.needingReview(entries).map(\.item.task) == ["Maybe learn piano", "Call the plumber"])
+    }
+
+    @Test func remembersNotATodo() {
+        var dismissed = DismissedTasks()
+        dismissed.add("Set up OpenMic to identify speaking turns")
+        #expect(dismissed.matches("set up openmic to identify the speaking turns"))
+        #expect(!dismissed.matches("Set up the printer"))
+        #expect(!dismissed.matches("Buy milk"))
+        dismissed.remove("set up openmic to identify speaking turns")
+        #expect(dismissed.texts.isEmpty)
+    }
+
+    @Test func keepsTheNewestAndIgnoresEmpty() {
+        var dismissed = DismissedTasks()
+        dismissed.add("  ")
+        dismissed.add("the a to")
+        #expect(dismissed.texts.isEmpty)
+        for index in 0..<(DismissedTasks.limit + 5) { dismissed.add("item number \(index)") }
+        #expect(dismissed.texts.count == DismissedTasks.limit)
+        #expect(dismissed.texts.last == "item number \(DismissedTasks.limit + 4)")
+    }
+}
