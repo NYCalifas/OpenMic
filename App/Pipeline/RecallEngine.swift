@@ -34,6 +34,8 @@ struct RecallEngine {
     let embedder: EmbeddingProviding
     let answerer: RecallAnswering
     var ranker = HybridRanker()
+    /// "Flag this moment" taps, for "what did I flag?" questions.
+    var flags: [FlaggedMoment] = []
     var now: () -> Date = { .now }
 
     func ask(_ question: String, history: [RecallTurn] = []) async throws -> RecallResult {
@@ -79,6 +81,13 @@ struct RecallEngine {
         if let place = PlaceHint.match(in: query, places: Set(chunks.compactMap { $0.conversation?.placeName })) {
             chunks = chunks.filter { $0.conversation?.placeName == place }
             filters.append("at \(place)")
+        }
+        if FlagHint.matches(query), !flags.isEmpty {
+            let flaggedChunks = chunks.filter { FlagHint.passage(startingAt: $0.startedAt, isNear: flags) }
+            if !flaggedChunks.isEmpty {
+                chunks = flaggedChunks
+                filters.append("flagged")
+            }
         }
         let names = Set(chunks.compactMap { $0.conversation?.speakerNames.values }.joined())
         if let person = PersonHint.match(in: query, names: names) {

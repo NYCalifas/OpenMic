@@ -35,6 +35,9 @@ struct ConversationDetailView: View {
     @State private var completion = CompletionController()
     @State private var showCompleted = false
 
+    // Flag this moment (from the Watch)
+    @State private var flags: [FlaggedMoment] = []
+
     private static let summaryAnchor = UUID()
 
     var body: some View {
@@ -53,9 +56,11 @@ struct ConversationDetailView: View {
                 if conversation.needsSummaryUpdate { updateBanner }
                 peopleSection
                 keyPointsSection(proxy)
+                flagSuggestionsSection
                 tasksSection(proxy)
                 transcriptSection
             }
+            .onAppear(perform: loadFlags)
             .environment(\.openURL, OpenURLAction { url in
                 guard url.scheme == SourceLink.scheme, let id = SourceLink.id(from: url),
                       let item = conversation.summaryItems.first(where: { $0.id == id }) else { return .systemAction }
@@ -233,8 +238,32 @@ struct ConversationDetailView: View {
     }
 
     @ViewBuilder private func keyPointsSection(_ proxy: ScrollViewProxy) -> some View {
-        if !conversation.keyPointItems.isEmpty {
+        if !conversation.keyPointItems.isEmpty || !flagDigests.isEmpty {
             Section("Key points") {
+                ForEach(flagDigests) { digest in
+                    Button {
+                        jump(to: digest.lineIDs, from: digest.id, proxy: proxy)
+                    } label: {
+                        HStack(alignment: .firstTextBaseline) {
+                            Label {
+                                Text(digest.excerpt).foregroundStyle(.primary)
+                            } icon: {
+                                Image(systemName: "flag.fill").foregroundStyle(.yellow)
+                            }
+                            Spacer(minLength: 4)
+                            SourceChevron()
+                        }
+                    }
+                    .id(digest.id)
+                    .listRowBackground(Color.yellow.opacity(0.14))
+                    .accessibilityLabel("Flagged: \(digest.excerpt)")
+                    .swipeActions(edge: .trailing) {
+                        Button("Remove Flag", systemImage: "flag.slash", role: .destructive) { removeFlag(digest.moment) }
+                    }
+                    .contextMenu {
+                        Button("Remove Flag", systemImage: "flag.slash", role: .destructive) { removeFlag(digest.moment) }
+                    }
+                }
                 ForEach(conversation.keyPointItems) { point in
                     Button {
                         jump(to: point.sourceIDs, from: point.id, proxy: proxy)
@@ -255,6 +284,53 @@ struct ConversationDetailView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// "Suggested from your flag": one to-do per flag that has none yet.
+    @ViewBuilder private var flagSuggestionsSection: some View {
+        let suggestions = flagDigests.filter { digest in
+            !conversation.taskItems.contains { !Set($0.sourceIDs).isDisjoint(with: digest.lineIDs) }
+        }
+        if !suggestions.isEmpty {
+            Section("Suggested from your flag") {
+                ForEach(suggestions) { digest in
+                    HStack {
+                        Image(systemName: "circle").foregroundStyle(.secondary)
+                        Text(digest.suggestedTask)
+                        Spacer(minLength: 8)
+                        Button("Add") { addTask(from: digest) }
+                            .buttonStyle(.borderless)
+                            .fontWeight(.semibold)
+                            .accessibilityLabel("Add to-do: \(digest.suggestedTask)")
+                    }
+                }
+            }
+        }
+    }
+
+    private var flagDigests: [FlagDigest<UUID>] {
+        FlagDigest.make(moments: flags, lines: conversation.orderedSegments.map {
+            FlagLine(id: $0.id, start: $0.startedAt, end: $0.endedAt, text: $0.text,
+                     speaker: $0.speakerKey.map(conversation.speakerName(for:)) ?? "Someone")
+        })
+    }
+
+    private func loadFlags() {
+        flags = coordinator.flags(in: conversation)
+    }
+
+    private func removeFlag(_ moment: FlaggedMoment) {
+        coordinator.removeFlag(moment.id)
+        withAnimation { loadFlags() }
+    }
+
+    private func addTask(from digest: FlagDigest<UUID>) {
+        withAnimation {
+            conversation.taskItems.append(TaskItem(task: digest.suggestedTask, owner: "Me", sourceIDs: digest.lineIDs,
+                                                   isUserEdited: true, tags: [.followUp]))
+            coordinator.commitEdits(to: conversation)
+            coordinator.publishToWatch()
         }
     }
 
@@ -333,9 +409,15 @@ struct ConversationDetailView: View {
                      : "Transcript is being prepared on device.")
                     .foregroundStyle(.secondary)
             }
+            let digests = flagDigests
+            let flagged = Set(digests.flatMap(\.lineIDs))
             ForEach(conversation.orderedSegments) { segment in
                 if let gap = gapBefore(segment) {
                     GapMarker(gap: gap.record)
+                        .listRowBackground(Color.clear)
+                }
+                if let digest = digests.first(where: { $0.lineIDs.first == segment.id }) {
+                    FlagMarker(moment: digest.moment)
                         .listRowBackground(Color.clear)
                 }
                 TranscriptRow(segment: segment,
@@ -344,7 +426,8 @@ struct ConversationDetailView: View {
                               onEdit: { editingSegment = segment },
                               onReassign: { coordinator.reassignSpeaker(of: segment, to: $0) })
                     .id(segment.id)
-                    .listRowBackground(highlighted.contains(segment.id) ? Color.yellow.opacity(0.18) : nil)
+                    .listRowBackground(highlighted.contains(segment.id) ? Color.yellow.opacity(0.18)
+                                       : flagged.contains(segment.id) ? Color.yellow.opacity(0.12) : nil)
             }
         } header: {
             Text("Transcript")
@@ -448,6 +531,19 @@ private struct SourceChevron: View {
             .font(.caption)
             .foregroundStyle(.tertiary)
             .accessibilityLabel("Show in transcript")
+    }
+}
+
+/// "Flagged on Watch · 11:42 AM" above the first line a flag covers.
+private struct FlagMarker: View {
+    let moment: FlaggedMoment
+
+    var body: some View {
+        Label("Flagged on Watch · \(moment.at.formatted(date: .omitted, time: .shortened))", systemImage: "flag.fill")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.yellow.mix(with: .primary, by: 0.35))
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(.yellow.opacity(0.2), in: Capsule())
     }
 }
 

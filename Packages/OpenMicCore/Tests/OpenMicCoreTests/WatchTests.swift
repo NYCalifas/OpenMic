@@ -119,4 +119,34 @@ struct FlaggedMomentTests {
         ledger.purge(before: tap.addingTimeInterval(500))
         #expect(ledger.moments.count == 1)
     }
+
+    @Test func digestQuotesFlaggedLinesAndSuggestsATodo() {
+        let flag = FlaggedMoment(at: tap)
+        let lines = [
+            FlagLine(id: 1, start: tap.addingTimeInterval(-90), end: tap.addingTimeInterval(-80), text: "Marketing stays flat.", speaker: "Maya"),
+            FlagLine(id: 2, start: tap.addingTimeInterval(-20), end: tap.addingTimeInterval(-15), text: "The review moves to Thursday.", speaker: "Maya"),
+            FlagLine(id: 3, start: tap.addingTimeInterval(-10), end: tap.addingTimeInterval(-6), text: "I need your numbers by Wednesday.", speaker: "Maya"),
+            FlagLine(id: 4, start: tap.addingTimeInterval(4), end: tap.addingTimeInterval(6), text: "Got it.", speaker: "You"),
+        ]
+        let digests = FlagDigest.make(moments: [flag, FlaggedMoment(at: tap.addingTimeInterval(3_600))], lines: lines)
+        #expect(digests.count == 1)
+        #expect(digests[0].lineIDs == [2, 3, 4])
+        #expect(digests[0].excerpt.hasPrefix("Maya: The review moves to Thursday. Maya: I need"))
+        #expect(digests[0].suggestedTask == "Follow up: I need your numbers by Wednesday.")
+    }
+
+    @Test func clipCutsAtAWord() {
+        #expect(FlagDigest<Int>.clip("short", to: 10) == "short")
+        #expect(FlagDigest<Int>.clip("one two three four", to: 10) == "one two…")
+    }
+
+    @Test func askUnderstandsFlagQuestions() {
+        #expect(FlagHint.matches("What did I flag today?"))
+        #expect(FlagHint.matches("show flagged moments"))
+        #expect(!FlagHint.matches("what about the flagship store"))
+        let moments = [FlaggedMoment(at: tap)]
+        #expect(FlagHint.passage(startingAt: tap.addingTimeInterval(-100), isNear: moments))
+        #expect(!FlagHint.passage(startingAt: tap.addingTimeInterval(-200), isNear: moments))
+        #expect(!FlagHint.passage(startingAt: tap.addingTimeInterval(30), isNear: moments))
+    }
 }

@@ -273,7 +273,8 @@ final class RecordingCoordinator {
     }
 
     func makeRecallEngine() -> RecallEngine {
-        RecallEngine(context: processor.context, embedder: services.embedder, answerer: services.answerer)
+        RecallEngine(context: processor.context, embedder: services.embedder, answerer: services.answerer,
+                     flags: services.settings.flagLedger.moments)
     }
 
     // MARK: Lifecycle

@@ -95,3 +95,75 @@ public enum WatchFlagStyle: String, CaseIterable, Codable, Identifiable, Sendabl
         }
     }
 }
+
+/// One transcript line, as flag digests need it.
+public struct FlagLine<ID: Hashable & Sendable>: Sendable {
+    public var id: ID
+    public var start: Date
+    public var end: Date
+    public var text: String
+    public var speaker: String
+
+    public init(id: ID, start: Date, end: Date, text: String, speaker: String) {
+        self.id = id
+        self.start = start
+        self.end = end
+        self.text = text
+        self.speaker = speaker
+    }
+}
+
+/// What a flag looks like inside one conversation: its lines, a short quote
+/// for Key points, and a suggested to-do.
+public struct FlagDigest<ID: Hashable & Sendable>: Sendable, Identifiable {
+    public var moment: FlaggedMoment
+    public var lineIDs: [ID]
+    /// e.g. "Maya: One change: the review moves to Thursday. …"
+    public var excerpt: String
+    /// e.g. "Follow up: the review moves to Thursday"
+    public var suggestedTask: String
+
+    public var id: UUID { moment.id }
+
+    public static let excerptLimit = 160
+    public static let taskLimit = 80
+
+    /// One digest per flag that covers at least one line, oldest first.
+    public static func make(moments: [FlaggedMoment], lines: [FlagLine<ID>]) -> [FlagDigest] {
+        let ordered = lines.sorted { $0.start < $1.start }
+        return moments.sorted { $0.at < $1.at }.compactMap { moment in
+            let covered = ordered.filter { moment.covers(start: $0.start, end: $0.end) }
+            guard let first = covered.first else { return nil }
+            let quote = covered.map { "\($0.speaker): \($0.text)" }.joined(separator: " ")
+            // The line right before the tap is usually what mattered.
+            let key = covered.last { $0.start <= moment.at } ?? first
+            return FlagDigest(moment: moment, lineIDs: covered.map(\.id),
+                              excerpt: clip(quote, to: excerptLimit),
+                              suggestedTask: "Follow up: " + clip(key.text, to: taskLimit))
+        }
+    }
+
+    /// Shortens at a word boundary and adds "…".
+    static func clip(_ text: String, to limit: Int) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count > limit else { return trimmed }
+        let cut = trimmed.prefix(limit)
+        let base = cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut
+        return base.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces)) + "…"
+    }
+}
+
+/// Ask: "what did I flag today?" limits the search to flagged moments.
+public enum FlagHint {
+    public static func matches(_ query: String) -> Bool {
+        query.lowercased()
+            .components(separatedBy: CharacterSet.letters.inverted)
+            .contains { ["flag", "flags", "flagged", "flagging"].contains($0) }
+    }
+
+    /// Whether a passage starting at `start` belongs to a flag. Passages start
+    /// before the lines they contain, so this looks back further than a flag does.
+    public static func passage(startingAt start: Date, isNear moments: [FlaggedMoment]) -> Bool {
+        moments.contains { start >= $0.at.addingTimeInterval(-120) && start <= $0.at.addingTimeInterval(FlaggedMoment.secondsAfter) }
+    }
+}

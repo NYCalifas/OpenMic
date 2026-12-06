@@ -44,6 +44,17 @@ extension RecordingCoordinator {
         }
     }
 
+    /// Flags that touch this conversation's time span.
+    func flags(in conversation: Conversation) -> [FlaggedMoment] {
+        settings.flagLedger.moments(from: conversation.startedAt, to: conversation.endedAt)
+    }
+
+    func removeFlag(_ id: UUID) {
+        var ledger = settings.flagLedger
+        ledger.remove(id)
+        settings.flagLedger = ledger
+    }
+
     func publishToWatch() {
         watchLink.publish(watchSnapshot())
     }
