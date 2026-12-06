@@ -3,6 +3,11 @@ public enum SettingsKey {
     public static let processingMode = "processingMode"
     public static let keepAudio = "keepAudio"
     public static let retentionDays = "retentionDays"
+    public static let flagLedger = "flagLedger"
+    /// WatchFlagStyle raw value; Double Tap only when unset.
+    public static let watchFlagStyle = "watchFlagStyle"
+    /// Bool, set once the Watch reports in; missing = not known yet.
+    public static let watchSupportsDoubleTap = "watchSupportsDoubleTap"
     public static let conversationGapSeconds = "conversationGapSeconds"
     public static let vadSensitivity = "vadSensitivity"
     public static let intelligenceProvider = "intelligenceProvider"

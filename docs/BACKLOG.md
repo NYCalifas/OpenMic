@@ -38,3 +38,59 @@ Ideas and decisions parked for later. Move an item into a PR when it's picked up
   - Open questions:
     - Read the call's start time from the file's metadata or creation date, or ask the user.
     - The other caller's consent: Apple's call recording already announces itself to everyone on the call.
+
+## Apple Watch app
+Design only, nothing built. Mockups: [gallery](https://claude.ai/artifact/FyCuJ7et4f6CJbRNLJxhx5), PNGs in the project files under `OpenMic-mockups/watch/` (W1–W10, D1). Recommended path: Option B (A first, then the backup mic). Effort is for one developer working with Claude; battery numbers are estimates until measured.
+
+Priority: **P1** = first Watch release, **P2** = next, **P3** = later or only if testing shows value.
+
+**watchOS rules that shape this list**
+- The Watch mic starts only from a tap while the app is open. It can keep recording in the background after that.
+- After a call or Siri interrupts it, it can't restart on its own; the user must tap again.
+- No reliable live streaming to iPhone in the background. Audio is sent as files over WatchConnectivity (about 11 MB per hour at speech quality).
+- iPhone keeps doing transcription, speaker ID, summaries and Ask. The Watch records, shows and controls.
+
+### Option A: remote and glance (P1, about 2 weeks total)
+| Item | Priority | Effort | Notes |
+|---|---|---|---|
+| watchOS target and shared code | P1 | 2 days | watchOS 27 app in `project.yml`, reuse `OpenMicCore` types (`MicChoice`, `ListeningSupervisor.State`). |
+| iPhone ↔ Watch link | P1 | 2 days | `WCSession`: status via application context, commands (pause, resume, switch mic) via messages, a queue when out of reach. |
+| Main screen (W2) | P1 | 1 day | Status, timer, mic name in grey, Pause in the glass toolbar, matching the iPhone listening bar. |
+| Press and hold: Pause and mic choice (W3) | P1 | 0.5 day | Same flyout as iPhone: Pause, iPhone, AirPods. |
+| Complications (W1) | P1 | 1.5 days | WidgetKit corner gauge and rectangular "Listening · 2h 12m · iPhone"; refresh from the app group on state change. |
+| Control Center control (W7) | P1 | 0.5 day | Reuse `MicControlIntent` / App Intents for pause and resume. |
+| To-dos › Mine (W6) | P1 | 1.5 days | Open items with complete, haptic and Undo; syncs back to iPhone (and Reminders if on). |
+| Flag this moment (Harvey's idea, 2026-12-06; **built**, placement is a Settings choice, default Double Tap only) | P1 | 2 days | One tap on the Watch (main screen button, complication, Control Center, or Double Tap gesture) marks that something important was just said. iPhone bookmarks the last ~45 s (adjustable 30–60 s) plus the next ~15 s, highlights those transcript lines, lifts them into the summary's key points, suggests a to-do from them, and Ask can filter "flagged". Works offline: the Watch stores the timestamp and syncs it later. A short haptic confirms. |
+| Quick Ask by voice (W4, W5) | P2 | 2 days | Watch dictation on device, send text only to iPhone, return a short answer with its source and "Open on iPhone". |
+| Smart Stack widget (W7) | P2 | 0.5 day | Relevance-ranked while listening; shows next to-do. |
+| Gap alert on wrist | P2 | 0.5 day | Mirror the iPhone "Listening stopped" notification with a tap to resume on iPhone. |
+| Double-tap / wrist gesture to pause | P3 | 0.5 day | Primary action on the main screen. |
+| Today glance (conversations, talk time) | P3 | 1 day | Read-only version of the iPhone Today tiles. |
+
+### Option B: Watch as backup mic (recommended next, about 1.5–3 weeks on top of A)
+| Item | Priority | Effort | Notes |
+|---|---|---|---|
+| Watch recorder | P1 | 3 days | `AVAudioEngine` 16 kHz mono AAC, 60 s clips like iPhone, energy VAD to skip silence, orange mic indicator. |
+| "iPhone stopped" prompt (W8) | P1 | 2 days | Haptic plus notification when iPhone stops listening or is out of range; "Record on Watch" button (user tap is required by watchOS). |
+| Recording screen (W9) | P1 | 1 day | Timer, level, clips waiting to sync, Stop. |
+| Clip sync to iPhone | P1 | 2 days | `transferFile` with start time metadata; delete on the Watch after iPhone confirms. |
+| Fill the gap on iPhone (D1) | P1 | 3 days | Place Watch clips in the matching gap marker, transcribe and diarize on iPhone, label the source as "Watch". |
+| Watch option in the mic menu | P2 | 0.5 day | Shown in W3 as a third row. |
+| Interruption recovery | P2 | 1 day | After a call or Siri, buzz and ask for one tap to continue. |
+| Watch battery test | P1 | 1 day | Extend Phase 0 battery logging to the Watch; confirm or replace the 10–15% per hour estimate. |
+| Storage limit on the Watch | P2 | 0.5 day | Cap unsynced audio (for example 2 h), warn when near full. |
+
+### Option C: second mic all day (P3, about 3–5 weeks on top of B)
+Only if B testing shows clear value. AirPods already pick up the wearer's voice best.
+| Item | Priority | Effort | Notes |
+|---|---|---|---|
+| Dual-mic session (W10) | P3 | 3 days | Watch records alongside iPhone for the whole session; battery shown on screen. |
+| Clock alignment | P3 | 3 days | Timestamps plus cross-correlation of loudness to line up within about 20 ms. |
+| Best source per moment | P3 | 4 days | Pick the clearer mic by signal-to-noise and ASR confidence; transcribe once, no duplicates. |
+| "You" tag from wrist loudness | P3 | 4 days | Own-voice detection from the Watch/iPhone level ratio; feeds `OwnerVoice` without a voiceprint. |
+| Battery guardrails | P3 | 1 day | Auto-stop the Watch mic below a set battery level; Low Power Mode respected. |
+
+### Open questions
+- Which Watch models to support (watchOS 27 dropped older ones).
+- Whether the Watch app ships in the same TestFlight build as iPhone or later.
+- Whether "Record on Watch" should also be offered for in-person moments when the phone is in another room on purpose.

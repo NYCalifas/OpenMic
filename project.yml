@@ -5,6 +5,7 @@ options:
   bundleIdPrefix: app.openmic
   deploymentTarget:
     iOS: "27.0"
+    watchOS: "27.0"
   createIntermediateGroups: true
   postGenCommand: echo "Generated OpenMic.xcodeproj"
 settings:
@@ -36,6 +37,9 @@ targets:
       - package: OpenMicCore
       - package: FluidAudio
       - target: OpenMicWidgets
+        embed: true
+      # Apple Watch app (installs on the paired Watch from the iPhone build).
+      - target: OpenMicWatch
         embed: true
     settings:
       base:
@@ -77,6 +81,53 @@ targets:
         INFOPLIST_FILE: Widgets/Info.plist
         GENERATE_INFOPLIST_FILE: YES
         TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+  # Apple Watch companion: status, pause, mic switch, to-dos, Ask, Flag this moment.
+  OpenMicWatch:
+    type: application
+    platform: watchOS
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
+    sources:
+      - path: WatchApp
+      - path: WatchShared
+    dependencies:
+      - package: OpenMicCore
+      - target: OpenMicWatchWidgets
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(OPENMIC_BUNDLE_ID).watchkitapp
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: WatchApp/OpenMicWatch.entitlements
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: OpenMic
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: $(OPENMIC_BUNDLE_ID)
+        INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
+  # Watch complications and Smart Stack card.
+  OpenMicWatchWidgets:
+    type: app-extension
+    platform: watchOS
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
+    sources:
+      - path: WatchWidgets
+      - path: WatchShared
+    dependencies:
+      - package: OpenMicCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(OPENMIC_BUNDLE_ID).watchkitapp.widgets
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: WatchWidgets/OpenMicWatchWidgets.entitlements
+        INFOPLIST_FILE: WatchWidgets/Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "4"
         SKIP_INSTALL: YES
   OpenMicTests:
     type: bundle.unit-test
