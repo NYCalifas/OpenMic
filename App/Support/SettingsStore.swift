@@ -41,6 +41,16 @@ struct SettingsStore: @unchecked Sendable {
         nonmutating set { defaults.set(try? JSONEncoder().encode(newValue), forKey: SettingsKey.talkTimeLedger) }
     }
 
+    /// "Flag this moment" taps from the Watch.
+    var flagLedger: FlagLedger {
+        get {
+            guard let data = defaults.data(forKey: SettingsKey.flagLedger),
+                  let value = try? JSONDecoder().decode(FlagLedger.self, from: data) else { return FlagLedger() }
+            return value
+        }
+        nonmutating set { defaults.set(try? JSONEncoder().encode(newValue), forKey: SettingsKey.flagLedger) }
+    }
+
     var vadSensitivity: Double { defaults.object(forKey: SettingsKey.vadSensitivity) as? Double ?? 0.5 }
 
     var wantsListening: Bool {

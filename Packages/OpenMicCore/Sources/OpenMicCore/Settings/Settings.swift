@@ -3,6 +3,7 @@ public enum SettingsKey {
     public static let processingMode = "processingMode"
     public static let keepAudio = "keepAudio"
     public static let retentionDays = "retentionDays"
+    public static let flagLedger = "flagLedger"
     public static let conversationGapSeconds = "conversationGapSeconds"
     public static let vadSensitivity = "vadSensitivity"
     public static let intelligenceProvider = "intelligenceProvider"

@@ -27,12 +27,14 @@ final class RecordingCoordinator {
     let places: PlaceStore
     let route = AudioRouteMonitor()
     private let liveActivity = LiveActivityManager()
+    let watchLink = PhoneWatchLink()
     private let voiceProfiles: VoiceProfileStoring = FileVoiceProfileStore()
     /// The enrolled "Me" voice, or nil before setup.
     private(set) var ownerVoice: VoiceProfile?
     /// People the user chose to remember, with their consent.
     private(set) var rememberedPeople: [KnownVoice] = []
     private let services: AppServices
+    var settings: SettingsStore { services.settings }
     private var closeTimer: Timer?
 
     init(services: AppServices, context: ModelContext) {
@@ -96,6 +98,11 @@ final class RecordingCoordinator {
             try? processor.context.save()
         }
         services.notifications.registerCategories()
+        watchLink.handle = { [weak self] command in
+            guard let self else { return WatchReply(error: "OpenMic on iPhone isn't ready yet.") }
+            return await handleWatch(command)
+        }
+        watchLink.activate()
     }
 
     // MARK: Microphone (listening bar, Live Activity, Control Center)
@@ -117,6 +124,7 @@ final class RecordingCoordinator {
         liveActivity.update(wantsListening: listening.wantsListening, isListening: listening.isListening,
                             since: listening.listeningSince, mic: listening.activeMic.title,
                             airPodsAvailable: route.headsetConnected)
+        publishToWatch()
     }
 
     /// The Control Center toggle can run outside the app; it writes the choice to
@@ -175,6 +183,7 @@ final class RecordingCoordinator {
     func commitEdits(to conversation: Conversation) { processor.commitEdits(to: conversation) }
     func updateTask(_ id: UUID, in conversation: Conversation, _ change: (inout TaskItem) -> Void) {
         processor.updateTask(id, in: conversation, change)
+        publishToWatch()
     }
     func syncAllReminders() { processor.syncAllReminders() }
     var talkTimeLedger: TalkTimeLedger { services.settings.talkTimeLedger }
@@ -283,6 +292,7 @@ final class RecordingCoordinator {
         processor.upgradeLegacySummaries()
         refreshPlaces()
         processor.seedTalkTimeIfNeeded()
+        publishToWatch()
         if processor.closeConversationIfIdle() || processor.pendingCount > 0 {
             Task { await processor.processIfAllowed() }
         }
