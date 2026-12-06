@@ -44,8 +44,15 @@ public enum SummaryMerge {
             }
             result.append(merged)
         }
-        // Keep anything the user touched even if the model no longer mentions it.
+        // Keep anything the user touched even if the model no longer mentions it. The rest is
+        // stale (e.g. its transcript line was corrected) and goes; one already in Reminders is
+        // kept as a hidden tombstone so the sync removes the reminder too.
         result += unmatched.filter(\.hasUserState)
+        result += unmatched.filter { !$0.hasUserState && $0.reminderID != nil }.map {
+            var gone = $0
+            gone.isDeleted = true
+            return gone
+        }
         return result
     }
 

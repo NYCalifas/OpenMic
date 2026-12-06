@@ -21,22 +21,22 @@ public struct TaskEntry: Sendable, Identifiable, Equatable {
 
 /// Smart lists and grouping for all to-dos across conversations.
 public enum TaskBoard {
+    /// Three tabs, no repeats: every to-do is in exactly one (or in "needs an owner").
+    /// Dates are groups inside each tab (Overdue, Today, Tomorrow…), so there's no Upcoming tab.
     public enum List: String, CaseIterable, Identifiable, Sendable {
-        case mine, waiting, upcoming, done
+        case mine, others, done
         public var id: String { rawValue }
         public var title: String {
             switch self {
             case .mine: "Mine"
-            case .waiting: "Waiting on Others"
-            case .upcoming: "Upcoming"
+            case .others: "Others"
             case .done: "Done"
             }
         }
         public var symbol: String {
             switch self {
             case .mine: "person.fill"
-            case .waiting: "person.2.fill"
-            case .upcoming: "calendar"
+            case .others: "person.2.fill"
             case .done: "checkmark.circle.fill"
             }
         }
@@ -67,21 +67,30 @@ public enum TaskBoard {
             let item = entry.item
             guard !item.isDeleted else { return false }
             if let tag, !item.tags.contains(tag) { return false }
-            let snoozed = (item.snoozedUntil ?? .distantPast) > now
             switch list {
-            case .mine: return item.isMine && !item.isDone && !snoozed
-            case .waiting: return !item.isMine && !item.isDone && !snoozed
-            case .upcoming: return !item.isDone && (item.dueDate != nil || snoozed)
+            case .mine: return item.isMine && !item.isDone
+            case .others: return !item.isMine && !item.isUnassigned && !item.isDone
             case .done: return item.isDone
             }
         }
     }
 
-    /// The date a to-do is "on" for Upcoming: due date, else the snooze end.
+    /// Open to-dos nobody owns yet ("Speaker 2", "Unknown"…): the "need an owner" card.
+    public static func needingOwner(_ entries: [TaskEntry], tag: TaskTag? = nil) -> [TaskEntry] {
+        entries.filter { entry in
+            let item = entry.item
+            guard !item.isDeleted, !item.isDone, item.isUnassigned else { return false }
+            if let tag, !item.tags.contains(tag) { return false }
+            return true
+        }
+    }
+
+    /// The date a to-do is "on": due date, else the snooze end (snoozed to-dos move to that day).
     public static func scheduledDate(_ item: TaskItem) -> Date? { item.dueDate ?? item.snoozedUntil }
 
-    public static func count(_ entries: [TaskEntry], list: List, now: Date = Date()) -> Int {
-        filter(entries, list: list, now: now).count
+    /// Matches what the tab shows, including the tag filter.
+    public static func count(_ entries: [TaskEntry], list: List, tag: TaskTag? = nil, now: Date = Date()) -> Int {
+        filter(entries, list: list, tag: tag, now: now).count
     }
 
     /// Groups (in display order) for a list.
@@ -90,10 +99,15 @@ public enum TaskBoard {
         let sorted = sort(entries, list: list)
         switch grouping {
         case .person:
-            return bucket(sorted) { ($0.item.owner, $0.item.owner) }
+            return bucket(sorted) { entry in
+                let owner = TaskOwner.normalize(entry.item.owner)
+                return (owner.lowercased(), owner)
+            }
                 .sorted { lhs, rhs in
-                    if lhs.id.caseInsensitiveCompare("Me") == .orderedSame { return true }
-                    if rhs.id.caseInsensitiveCompare("Me") == .orderedSame { return false }
+                    if lhs.title == TaskOwner.me { return true }
+                    if rhs.title == TaskOwner.me { return false }
+                    if lhs.title == TaskOwner.unassigned { return false }
+                    if rhs.title == TaskOwner.unassigned { return true }
                     return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
                 }
         case .conversation:
@@ -116,12 +130,10 @@ public enum TaskBoard {
         switch list {
         case .done:
             return entries.sorted { ($0.item.completedAt ?? .distantPast) > ($1.item.completedAt ?? .distantPast) }
-        case .upcoming:
-            return entries.sorted { (scheduledDate($0.item) ?? .distantFuture) < (scheduledDate($1.item) ?? .distantFuture) }
-        case .mine, .waiting:
-            // Due soonest first, then newest conversation first.
+        case .mine, .others:
+            // Due (or snoozed-until) soonest first, then newest conversation first.
             return entries.sorted { lhs, rhs in
-                switch (lhs.item.dueDate, rhs.item.dueDate) {
+                switch (scheduledDate(lhs.item), scheduledDate(rhs.item)) {
                 case let (left?, right?): return left < right
                 case (.some, nil): return true
                 case (nil, .some): return false

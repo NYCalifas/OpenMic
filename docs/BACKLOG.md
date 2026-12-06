@@ -11,6 +11,12 @@ Ideas and decisions parked for later. Move an item into a PR when it's picked up
 ## Summaries
 - **Topic headings (format B) for long conversations.** Format A (short paragraphs, a blank line between topics, bold label plus bullets for related points) shipped as the default on 2026-12-06. Harvey wants B, a bold heading per topic with a one-line takeaway and bullets, combined with A later when a conversation has enough substance to warrant separate sections. One idea: switch to headings automatically for long, multi-topic conversations (for example 3+ topic groups or 20+ minutes). Mockup: `OpenMic-mockups/summary-format/sum-B.png`.
 
+- **Your name in shared minutes (Harvey said yes to the backlog 2026-12-06, not started).** On screen, summaries say "you". When minutes are shared or exported (Share), write the owner's first name (Settings › Your Voice) in place of "you" on their items and to-dos ("Harvey: Send the revised deck"), so they read correctly for others. Could be a Share option ("Use my name") rather than always on.
+- **Email meeting minutes to work (Harvey picked A + B + C and APPROVED the plan on 2026-12-06; not started, build when he says go).** Mockups: `OpenMic-mockups/email-minutes/`. Works with any address (Microsoft 365, Gmail, …).
+  - Settings › Meeting Minutes: work email, Send = Ask (default) / Always / Never, "Only work-calendar meetings", include toggles (decisions and action items, discussion, use my name instead of "you", full transcript off).
+  - Phase 1, on device, no server: A = ✉︎ button on a meeting opens `MFMailComposeViewController` (or the share sheet / `mailto:` if Mail isn't set up) with the minutes as HTML plus plain text. B = a local notification when minutes are ready, with actions Send / Review First / Not Now. Send opens the same compose sheet, because iOS won't let an app send mail silently.
+  - Phase 2, auto-send (C): needs a sender. Option 1 is an OpenMic mail service (`minutes@openmic.app` via SES or Postmark, SPF, DKIM and DMARC, about $0.10 per 1,000 emails), which sends minutes text only, never audio or transcripts. Option 2 is the user's own account through OAuth (Microsoft Graph `Mail.Send`, Gmail API `gmail.send`), which needs app verification and per-provider work. Rules: work calendar, attendee domain, or any meeting. Each meeting shows "Sent to work · time".
+  - Before C: privacy policy update (minutes leave the device), opt-in consent, a delivery log, and rate limits.
 - **More conversation types.** Phone call and lecture or class formats (shown as "Coming later" in the type menu). Meeting minutes and the Gist shipped 2026-12-06.
 
 ## Places
@@ -21,6 +27,9 @@ Ideas and decisions parked for later. Move an item into a PR when it's picked up
 - **Keyboard after sending.** It currently closes after a question so the answer is easy to read. Harvey is testing how this feels. Revisit keeping it open for follow-up questions.
 
 ## Capture
+- **Revisit "Keep audio recordings" (Harvey 2026-12-06: backlog, revisit later).** Today keeping audio only lets "This is me" / "Remember voice" learn from older conversations; there is no playback. It costs about 12 GB a year at 3 h/day. Audio never leaves the iPhone and is excluded from backups.
+  - Clearer Settings wording that says what it does and what it costs.
+  - Features that would make it worthwhile: tap a transcript line to hear it, re-transcribe with a better model, and re-run speaker labels after naming someone.
 - **Auto-delete short empty conversations (Settings toggle with options, details TBD).** Harvey is leaning toward a Settings toggle and is still deciding the details.
   - Proposed rule, delete only if all of these are true:
     - 19 seconds or shorter.

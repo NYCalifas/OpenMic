@@ -22,6 +22,8 @@ public enum SettingsKey {
     public static let tasksGrouping = "tasksGrouping"
     public static let talkTimeLedger = "talkTimeLedger"
     public static let placeBook = "placeBook"
+    /// PeopleBook JSON: people the user can assign to-dos to (name + relationship, no voice data).
+    public static let peopleBook = "peopleBook"
     public static let speakToAsk = "speakToAsk"
     /// Last time capture was confirmed alive (gap marker after iOS closes the app).
     public static let listeningHeartbeat = "listeningHeartbeat"
@@ -37,6 +39,10 @@ public enum SettingsKey {
     public static let askSuggestionStyle = "askSuggestionStyle"
     /// Read the user's calendar (on device) to spot meetings and write minutes. Off by default.
     public static let calendarMeetings = "calendarMeetings"
+    /// The user's first name: summaries say "you" instead of it. Optional.
+    public static let ownerName = "ownerName"
+    /// TranscriptStyle raw value; Paragraphs when unset.
+    public static let transcriptStyle = "transcriptStyle"
 }
 
 public enum ProcessingMode: String, CaseIterable, Identifiable, Sendable {

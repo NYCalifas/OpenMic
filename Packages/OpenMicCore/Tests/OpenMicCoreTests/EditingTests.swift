@@ -117,22 +117,37 @@ struct TaskBoardTests {
         return TaskEntry(item: item, conversationID: conversation, conversationTitle: "Sync", conversationDate: now, placeName: place)
     }
 
-    @Test func smartLists() {
+    @Test func threeTabsNoRepeats() {
         let entries = [
             entry("a"), entry("b", owner: "Maya"), entry("c", due: 86_400), entry("d", done: true),
-            entry("e", snoozed: 3_600), entry("f", tags: [.errand]),
+            entry("e", snoozed: 3_600), entry("f", tags: [.errand]), entry("g", owner: "Speaker 2"),
+            entry("h", owner: "You"), entry("i", owner: "Unknown"),
         ]
-        #expect(TaskBoard.filter(entries, list: .mine, now: now).map(\.item.task) == ["a", "c", "f"])
-        #expect(TaskBoard.filter(entries, list: .waiting, now: now).map(\.item.task) == ["b"])
-        #expect(TaskBoard.filter(entries, list: .upcoming, now: now).map(\.item.task) == ["c", "e"])
-        #expect(TaskBoard.filter(entries, list: .done, now: now).map(\.item.task) == ["d"])
+        let mine = TaskBoard.filter(entries, list: .mine, now: now).map(\.item.task)
+        let others = TaskBoard.filter(entries, list: .others, now: now).map(\.item.task)
+        let done = TaskBoard.filter(entries, list: .done, now: now).map(\.item.task)
+        let unowned = TaskBoard.needingOwner(entries).map(\.item.task)
+        #expect(mine == ["a", "c", "e", "f", "h"])          // snoozed stays in Mine, under its snooze date
+        #expect(others == ["b"])
+        #expect(done == ["d"])
+        #expect(unowned == ["g", "i"])
+        #expect(Set(mine + others + done + unowned).count == entries.count)   // each to-do in exactly one place
         #expect(TaskBoard.filter(entries, list: .mine, tag: .errand, now: now).map(\.item.task) == ["f"])
+        #expect(TaskBoard.count(entries, list: .mine, tag: .errand, now: now) == 1)   // counts follow the tag filter
     }
 
-    @Test func groupsByPersonWithMeFirst() {
-        let entries = [entry("a", owner: "Zoe"), entry("b"), entry("c", owner: "Adam")]
-        let groups = TaskBoard.groups(entries, by: .person, list: .waiting, now: now)
-        #expect(groups.map(\.title) == ["Me", "Adam", "Zoe"])
+    @Test func groupsByPersonWithMeFirstAndUnassignedLast() {
+        let entries = [entry("a", owner: "Zoe"), entry("b"), entry("c", owner: "Adam"), entry("d", owner: "Speaker 1"),
+                       entry("e", owner: "you")]
+        let groups = TaskBoard.groups(entries, by: .person, list: .others, now: now)
+        #expect(groups.map(\.title) == ["Me", "Adam", "Zoe", "Unassigned"])
+        #expect(groups.first?.entries.count == 2)
+    }
+
+    @Test func snoozedSortsBySnoozeDate() {
+        let entries = [entry("later", due: 86_400 * 3), entry("snoozed", snoozed: 3_600), entry("none")]
+        #expect(TaskBoard.groups(entries, by: .date, list: .mine, now: now).flatMap(\.entries).map(\.item.task)
+            == ["snoozed", "later", "none"])
     }
 
     @Test func groupsByDate() {
@@ -297,5 +312,178 @@ struct ConversationKindTests {
         #expect(try JSONDecoder().decode(SourcedText.self, from: data).section == .decision)
         #expect(NoteCategory(loose: "Recommendations") == .recommendation)
         #expect(NoteCategory(loose: "thing") == .other)
+    }
+}
+
+@Suite("Summary cleanup")
+struct SummaryCleanupTests {
+    @Test func findsInlineLists() {
+        let list = SummaryCleanup.inlineList(in: "You agreed to get strawberries, blueberries, bananas, tomatoes, blueberry muffins, oranges, lime, apples, Coke, Gatorade, Muffins.")
+        #expect(list?.lead == "You agreed to get")
+        #expect(list?.items.first == "Strawberries")
+        #expect(list?.items.count == 11)
+        #expect(list?.items.contains("Blueberry muffins") == true)
+        let oxford = SummaryCleanup.inlineList(in: "Maya needs eggs, milk, and bread.")
+        #expect(oxford == .init(lead: "Maya needs", items: ["Eggs", "Milk", "Bread"]))
+        #expect(SummaryCleanup.inlineList(in: "Maya and Daniel reviewed the budget, and agreed to wait.") == nil)
+        #expect(SummaryCleanup.inlineList(in: "Apples, pears, plums.") == nil)          // no lead
+    }
+
+    @Test func expandsListsIntoLabeledBullets() {
+        let items = [
+            SourcedText(text: "You head out at 9 AM.", group: 0),
+            SourcedText(text: "You agreed to get eggs, milk and bread.", group: 0),
+            SourcedText(text: "Maya is coming over.", group: 1),
+        ]
+        let expanded = SummaryCleanup.expandLists(items)
+        let blocks = SummaryLayout.blocks(expanded)
+        #expect(blocks.count == 3)
+        #expect(blocks[1].isList && blocks[1].label == "You agreed to get")
+        #expect(blocks[1].items.map(\.text) == ["Eggs", "Milk", "Bread"])
+        #expect(blocks[2].items.map(\.text) == ["Maya is coming over."])
+    }
+
+    @Test func leavesLabeledAndPinnedAlone() {
+        let labeled = SourcedText(text: "Go to Acme, the bank and the gym.", group: 0, label: "Plan")
+        let pinned = SourcedText(text: "Get eggs, milk and bread.", isPinned: true, group: 1)
+        #expect(SummaryCleanup.expandLists([labeled, pinned]).map(\.text) == [labeled.text, pinned.text])
+    }
+
+    @Test func dropsNotesThatRepeatTheSummary() {
+        let summary = [SourcedText(text: "You agreed to go to Acme grocery store."), SourcedText(text: "Strawberries")]
+        let notes = [SourcedText(text: "Acme grocery store"), SourcedText(text: "Strawberries, blueberries"),
+                     SourcedText(text: "Ellie starts at Lincoln High.")]
+        #expect(SummaryCleanup.removeRepeats(notes, of: summary).map(\.text) == ["Strawberries, blueberries", "Ellie starts at Lincoln High."])
+    }
+
+    @Test func ownerNameBecomesYou() {
+        #expect(OwnerVoice.rewrite("Check if Harvey needs to go to the store", ownerName: "Harvey")
+                == "Check if you need to go to the store")
+        #expect(OwnerVoice.rewrite("Harvey's list is long.", ownerName: "Harvey") == "Your list is long.")
+        #expect(OwnerVoice.rewrite("Harveyson called.", ownerName: "Harvey") == "Harveyson called.")
+    }
+}
+
+@Suite("Stale to-dos after transcript edits")
+struct StaleTaskTests {
+    @Test func modelDueDateDoesNotKeepAStaleTodo() {
+        let stale = TaskItem(task: "Find a good diet for a sandwich iron", owner: "Me",
+                             dueDate: Date(timeIntervalSince1970: 1_000), tags: [.work])
+        let fresh = [TaskItem(task: "Get a good list for shopping", owner: "Me")]
+        let merged = SummaryMerge.mergeTasks(existing: [stale], fresh: fresh)
+        #expect(merged.map(\.task) == ["Get a good list for shopping"])
+    }
+
+    @Test func staleSyncedTodoBecomesATombstone() {
+        var synced = TaskItem(task: "Old task", owner: "Me")
+        synced.reminderID = "r1"
+        let merged = SummaryMerge.mergeTasks(existing: [synced], fresh: [])
+        #expect(merged.count == 1 && merged[0].isDeleted)   // sync removes the reminder
+    }
+
+    @Test func userTouchedTodoStays() {
+        var mine = TaskItem(task: "Old task", owner: "Me")
+        mine.isUserEdited = true
+        #expect(SummaryMerge.mergeTasks(existing: [mine], fresh: []).map(\.task) == ["Old task"])
+    }
+}
+
+@Suite("To-do tags")
+struct TaskTagRulesTests {
+    @Test func workOnlyInWorkContext() {
+        #expect(TaskTagRules.adjust([.work], kind: .everyday, isWorkContext: false) == [.personal])
+        #expect(TaskTagRules.adjust([.work], kind: .everyday, isWorkContext: true) == [.work])
+        #expect(TaskTagRules.adjust([.work], kind: .meeting, isWorkContext: false) == [.work])
+        #expect(TaskTagRules.adjust([.errand], kind: .everyday, isWorkContext: false) == [.errand])
+        #expect(TaskTagRules.adjust([], kind: .meeting, isWorkContext: false) == [.work])
+        #expect(TaskTagRules.isWorkContext(placeName: "Work", hasCalendarEvent: false))
+        #expect(!TaskTagRules.isWorkContext(placeName: "Home", hasCalendarEvent: false))
+    }
+}
+
+@Suite("People and owners")
+struct PeopleTests {
+    @Test func normalizesRawOwnerLabels() {
+        #expect(TaskOwner.normalize("You") == "Me")
+        #expect(TaskOwner.normalize(" me ") == "Me")
+        #expect(TaskOwner.normalize("Harvey", ownerName: "harvey") == "Me")
+        #expect(TaskOwner.normalize("Speaker") == "Unassigned")
+        #expect(TaskOwner.normalize("Speaker 2") == "Unassigned")
+        #expect(TaskOwner.normalize("Unknown") == "Unassigned")
+        #expect(TaskOwner.normalize("") == "Unassigned")
+        #expect(TaskOwner.normalize("Lana") == "Lana")
+        #expect(TaskOwner.normalize("Speakerman Jones") == "Speakerman Jones")
+    }
+
+    @Test func ownerChoicesHideRawLabels() {
+        var book = PeopleBook()
+        book.upsert(Person(name: "Lana", relationship: .spouse, label: "Wife"))
+        let choices = book.ownerChoices(namedSpeakers: ["Maya", "lana", "Me"],
+                                        taskOwners: ["You", "Unknown", "Speaker", "Speaker 3", "Daniel", "Maya?"])
+        #expect(choices == ["Daniel", "Lana", "Maya"])
+        #expect(book.label(for: "lana") == "Lana · Wife")
+        #expect(book.label(for: "Speaker 2") == "Unassigned")
+        #expect(book.label(for: "Maya") == "Maya")
+    }
+
+    @Test func upsertMatchesByNameAndRejectsMe() {
+        var book = PeopleBook()
+        let first = book.upsert(Person(name: " Maya ", relationship: .friend))
+        book.upsert(Person(name: "maya", relationship: .coworker))
+        #expect(book.people.count == 1)
+        #expect(book.people.first?.id == first?.id)
+        #expect(book.isCoworker("Maya"))
+        #expect(book.upsert(Person(name: "Me")) == nil)
+        #expect(book.upsert(Person(name: "Unknown")) == nil)
+        #expect(book.people.count == 1)
+    }
+
+    @Test func relationshipTitles() {
+        #expect(Person(name: "Lana", relationship: .spouse).displayName == "Lana · Spouse")
+        #expect(Person(name: "Lana", relationship: .spouse, label: "Wife").displayName == "Lana · Wife")
+        #expect(Person(name: "Sam").displayName == "Sam")
+    }
+
+    @Test func decodesOlderPeopleData() throws {
+        let json = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"Lana"}"#
+        let person = try JSONDecoder().decode(Person.self, from: Data(json.utf8))
+        #expect(person.relationship == .other)
+        #expect(!person.wantsVoice)
+    }
+}
+
+@Suite("Transcript paragraphs")
+struct TranscriptParagraphTests {
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func seg(_ speaker: String?, _ start: TimeInterval, _ length: TimeInterval = 2) -> TranscriptParagraphs.Segment {
+        .init(id: UUID(), speakerKey: speaker, startedAt: t0.addingTimeInterval(start), endedAt: t0.addingTimeInterval(start + length))
+    }
+
+    @Test func joinsSameSpeakerTurns() {
+        // The "3 bags" exchange: 7 segments, 4 turns.
+        let segments = [seg("1", 0), seg("2", 3, 1), seg("2", 4), seg("1", 6, 4), seg("1", 11), seg("2", 20), seg("2", 28)]
+        let paragraphs = TranscriptParagraphs.group(segments)
+        #expect(paragraphs.map(\.segmentIDs.count) == [1, 2, 2, 2])
+        #expect(paragraphs.map(\.speakerKey) == ["1", "2", "1", "2"])
+        #expect(paragraphs[1].startedAt == t0.addingTimeInterval(3))
+        #expect(paragraphs[1].id == segments[1].id)
+    }
+
+    @Test func breaksOnLongPauseSpanAndGaps() {
+        let pause = [seg("1", 0), seg("1", 20)]
+        #expect(TranscriptParagraphs.group(pause).count == 2)
+        let long = (0..<8).map { seg("1", Double($0) * 10, 9) }        // 80 s monologue
+        #expect(TranscriptParagraphs.group(long).map(\.segmentIDs.count) == [6, 2])
+        let gap = [seg("1", 0), seg("1", 3)]
+        #expect(TranscriptParagraphs.group(gap, breakBefore: [gap[1].id]).count == 2)
+        #expect(TranscriptParagraphs.group([]).isEmpty)
+    }
+
+    @Test func findsParagraphForASegment() {
+        let segments = [seg("1", 0), seg("1", 2), seg("2", 5)]
+        let paragraphs = TranscriptParagraphs.group(segments)
+        #expect(TranscriptParagraphs.paragraphID(containing: segments[1].id, in: paragraphs) == segments[0].id)
+        #expect(TranscriptParagraphs.paragraphID(containing: UUID(), in: paragraphs) == nil)
     }
 }

@@ -1,6 +1,7 @@
 import OpenMicCore
 import SwiftData
 import SwiftUI
+import UIKit
 
 /// One conversation: summary, key points, to-dos, then the transcript.
 ///
@@ -27,6 +28,9 @@ struct ConversationDetailView: View {
 
     // Edit sheets
     @State private var editingSegment: TranscriptSegment?
+    /// Tapped sentence in Paragraphs view (shows Edit / Who said this?).
+    @State private var selectedSegment: TranscriptSegment?
+    @AppStorage(SettingsKey.transcriptStyle) private var transcriptStyle: TranscriptStyle = .paragraphs
     @State private var editingTask: TaskItem?
     @State private var editingKeyPoint: SourcedText?
     @State private var editingSummary = false
@@ -62,6 +66,12 @@ struct ConversationDetailView: View {
             }
             .onAppear(perform: loadFlags)
             .environment(\.openURL, OpenURLAction { url in
+                if url.scheme == SegmentLink.scheme {
+                    guard let id = SourceLink.id(from: url),
+                          let segment = conversation.orderedSegments.first(where: { $0.id == id }) else { return .handled }
+                    withAnimation(.snappy) { selectedSegment = segment }
+                    return .handled
+                }
                 guard url.scheme == SourceLink.scheme, let id = SourceLink.id(from: url),
                       let item = (conversation.summaryItems + conversation.noteItems).first(where: { $0.id == id })
                 else { return .systemAction }
@@ -92,7 +102,12 @@ struct ConversationDetailView: View {
                 ShareLink(item: shareText) { Image(systemName: "square.and.arrow.up") }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                Menu("More", systemImage: "ellipsis") {
+                    Button("Update Summary", systemImage: "arrow.triangle.2.circlepath") { updateSummary() }
+                        .disabled(isUpdating || !canUpdateSummary)
+                    Divider()
+                    Button("Delete Conversation", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                }
             }
         }
         .onAppear {
@@ -118,6 +133,19 @@ struct ConversationDetailView: View {
                 coordinator.commitEdits(to: conversation)
             }
         }
+        .confirmationDialog(selectedSegment.map { "\u{201C}\($0.text)\u{201D}" } ?? "",
+                            isPresented: Binding(get: { selectedSegment != nil },
+                                                 set: { if !$0 { withAnimation { selectedSegment = nil } } }),
+                            titleVisibility: .visible, presenting: selectedSegment) { segment in
+            Button("Edit Line") { editingSegment = segment }
+            if segment.isEdited {
+                Button("Revert to What Was Heard") { coordinator.revertSegment(segment) }
+            }
+            ForEach(conversation.speakerKeys.filter { $0 != segment.speakerKey }, id: \.self) { key in
+                Button("Said by \(conversation.speakerName(for: key))") { coordinator.reassignSpeaker(of: segment, to: key) }
+            }
+            Button("Copy") { UIPasteboard.general.string = segment.text }
+        }
         .sheet(isPresented: $editingSummary) {
             SummaryEditSheet(items: conversation.summaryItems + conversation.noteItems) { items in
                 conversation.summaryItems = items.filter { $0.section == nil }
@@ -131,7 +159,8 @@ struct ConversationDetailView: View {
                                  suggestion: conversation.speakerNames[key] == nil ? conversation.speakerSuggestions[key] : nil,
                                  canRemember: recognizeOthers,
                                  hasAudio: !conversation.audioClips.isEmpty,
-                                 remembered: coordinator.rememberedPeople.map(\.name)) { name, remember in
+                                 remembered: coordinator.rememberedPeople.map(\.name),
+                                 people: coordinator.people.people) { name, remember in
                     saveName(name, remember: remember)
                 }
             }
@@ -196,6 +225,9 @@ struct ConversationDetailView: View {
             .contextMenu {
                 if !conversation.summaryItems.isEmpty {
                     Button("Edit summary", systemImage: "pencil") { editingSummary = true }
+                }
+                if canUpdateSummary {
+                    Button("Update summary", systemImage: "arrow.triangle.2.circlepath") { updateSummary() }
                 }
             }
         } footer: {
@@ -376,6 +408,18 @@ struct ConversationDetailView: View {
         }
     }
 
+    /// Rewriting needs the transcript (archived conversations only keep the summary).
+    private var canUpdateSummary: Bool { !conversation.isArchived && conversation.status == .summarized }
+
+    /// Regenerates the summary in the current format. Pins, edits and to-do state are kept.
+    private func updateSummary() {
+        isUpdating = true
+        Task {
+            await coordinator.resummarize(conversation)
+            isUpdating = false
+        }
+    }
+
     private var tasksTitle: String {
         switch conversation.kind {
         case .meeting: "Action items"
@@ -438,34 +482,91 @@ struct ConversationDetailView: View {
                      ? "The transcript was removed on your retention schedule. The summary, key points and to-dos are kept."
                      : "Transcript is being prepared on device.")
                     .foregroundStyle(.secondary)
+            } else {
+                Picker("Transcript view", selection: $transcriptStyle.animation()) {
+                    ForEach(TranscriptStyle.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
             }
-            let digests = flagDigests
-            let flagged = Set(digests.flatMap(\.lineIDs))
-            ForEach(conversation.orderedSegments) { segment in
-                if let gap = gapBefore(segment) {
-                    GapMarker(gap: gap.record)
-                        .listRowBackground(Color.clear)
-                }
-                if let digest = digests.first(where: { $0.lineIDs.first == segment.id }) {
-                    FlagMarker(moment: digest.moment)
-                        .listRowBackground(Color.clear)
-                }
-                TranscriptRow(segment: segment,
-                              conversation: conversation,
-                              isHighlighted: highlighted.contains(segment.id),
-                              onEdit: { editingSegment = segment },
-                              onReassign: { coordinator.reassignSpeaker(of: segment, to: $0) })
-                    .id(segment.id)
-                    .listRowBackground(highlighted.contains(segment.id) ? Color.yellow.opacity(0.18)
-                                       : flagged.contains(segment.id) ? Color.yellow.opacity(0.12) : nil)
+            if transcriptStyle == .paragraphs {
+                paragraphRows
+            } else {
+                lineRows
             }
         } header: {
             Text("Transcript")
         } footer: {
             if !conversation.orderedSegments.isEmpty {
-                Text("Tap a line to fix what was heard. Tap a name to change who said it.")
+                Text(transcriptStyle == .paragraphs
+                     ? "Tap a sentence to fix what was heard or who said it. Tap a name to change the whole paragraph."
+                     : "Tap a line to fix what was heard. Tap a name to change who said it.")
             }
         }
+    }
+
+    @ViewBuilder private var lineRows: some View {
+        let digests = flagDigests
+        let flagged = Set(digests.flatMap(\.lineIDs))
+        ForEach(conversation.orderedSegments) { segment in
+            if let gap = gapBefore(segment) {
+                GapMarker(gap: gap.record)
+                    .listRowBackground(Color.clear)
+            }
+            if let digest = digests.first(where: { $0.lineIDs.first == segment.id }) {
+                FlagMarker(moment: digest.moment)
+                    .listRowBackground(Color.clear)
+            }
+            TranscriptRow(segment: segment,
+                          conversation: conversation,
+                          isHighlighted: highlighted.contains(segment.id),
+                          onEdit: { editingSegment = segment },
+                          onReassign: { coordinator.reassignSpeaker(of: segment, to: $0) })
+                .id(segment.id)
+                .listRowBackground(highlighted.contains(segment.id) ? Color.yellow.opacity(0.18)
+                                   : flagged.contains(segment.id) ? Color.yellow.opacity(0.12) : nil)
+        }
+    }
+
+    @ViewBuilder private var paragraphRows: some View {
+        let segments = conversation.orderedSegments
+        let byID = Dictionary(segments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let digests = flagDigests
+        let flagged = Set(digests.flatMap(\.lineIDs))
+        ForEach(paragraphs) { paragraph in
+            let members = paragraph.segmentIDs.compactMap { byID[$0] }
+            if let first = members.first, let gap = gapBefore(first) {
+                GapMarker(gap: gap.record)
+                    .listRowBackground(Color.clear)
+            }
+            if let digest = digests.first(where: { digest in
+                digest.lineIDs.first.map(paragraph.segmentIDs.contains) ?? false
+            }) {
+                FlagMarker(moment: digest.moment)
+                    .listRowBackground(Color.clear)
+            }
+            TranscriptParagraphRow(paragraph: paragraph, segments: members, conversation: conversation,
+                                   highlighted: highlighted, flagged: flagged, selected: selectedSegment?.id,
+                                   onReassign: { key in members.forEach { coordinator.reassignSpeaker(of: $0, to: key) } },
+                                   onRename: { renamingKey = $0 })
+                .id(paragraph.id)
+        }
+    }
+
+    /// Back-to-back segments from one speaker, split at speaker changes, long pauses and listening gaps.
+    private var paragraphs: [TranscriptParagraphs.Paragraph] {
+        let segments = conversation.orderedSegments
+        let breaks = Set(segments.filter { gapBefore($0) != nil }.map(\.id))
+        return TranscriptParagraphs.group(segments.map {
+            .init(id: $0.id, speakerKey: $0.speakerKey, startedAt: $0.startedAt, endedAt: $0.endedAt)
+        }, breakBefore: breaks)
+    }
+
+    /// Where to scroll for a segment: its paragraph in Paragraphs view, else the line itself.
+    private func scrollTarget(for segmentID: UUID) -> UUID {
+        guard transcriptStyle == .paragraphs else { return segmentID }
+        return TranscriptParagraphs.paragraphID(containing: segmentID, in: paragraphs) ?? segmentID
     }
 
     // MARK: Actions
@@ -476,7 +577,7 @@ struct ConversationDetailView: View {
             highlighted = Set(sources)
             returnAnchor = anchor
         }
-        withAnimation(.smooth) { proxy.scrollTo(first, anchor: .center) }
+        withAnimation(.smooth) { proxy.scrollTo(scrollTarget(for: first), anchor: .center) }
     }
 
     private func togglePin(_ id: UUID) {
@@ -498,14 +599,8 @@ struct ConversationDetailView: View {
         updateTask(updated.id) { $0 = updated }
     }
 
-    private var ownerChoices: [String] {
-        var names = ["Me"]
-        for key in conversation.speakerKeys {
-            let name = conversation.speakerName(for: key)
-            if !names.contains(name) { names.append(name) }
-        }
-        return names
-    }
+    /// People for the owner menu: your people plus names used in this conversation.
+    private var ownerChoices: [String] { coordinator.people.ownerChoices(for: [conversation]) }
 
     /// - Parameter remember: the user checked "I confirm … agreed to be recognized".
     private func saveName(_ name: String, remember: Bool = false) {
@@ -551,7 +646,7 @@ struct ConversationDetailView: View {
             text += "\nKey points:\n" + conversation.keyPoints.map { "• \($0)" }.joined(separator: "\n")
         }
         if !conversation.actionItems.isEmpty {
-            text += "\n\n\(tasksTitle):\n" + conversation.actionItems.map { "• \($0.owner): \($0.task)" }.joined(separator: "\n")
+            text += "\n\n\(tasksTitle):\n" + conversation.actionItems.map { "• \(TaskOwner.normalize($0.owner)): \($0.task)" }.joined(separator: "\n")
         }
         return text
     }
@@ -578,6 +673,102 @@ private struct FlagMarker: View {
             .foregroundStyle(.yellow.mix(with: .primary, by: 0.35))
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(.yellow.opacity(0.2), in: Capsule())
+    }
+}
+
+/// Links each sentence in a paragraph to its segment (tap to edit it).
+enum SegmentLink {
+    static let scheme = "openmic-segment"
+    static func url(for id: UUID) -> URL? { URL(string: "\(scheme)://\(id.uuidString)") }
+}
+
+/// One speaker turn: name and start time once, then the segments as flowing sentences.
+/// Each sentence stays its own segment: tap it to edit, re-attribute or copy; summary jumps
+/// highlight just the source sentences.
+private struct TranscriptParagraphRow: View {
+    let paragraph: TranscriptParagraphs.Paragraph
+    let segments: [TranscriptSegment]
+    let conversation: Conversation
+    let highlighted: Set<UUID>
+    let flagged: Set<UUID>
+    let selected: UUID?
+    let onReassign: (String) -> Void
+    let onRename: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                speakerMenu
+                Text(paragraph.startedAt, format: .dateTime.hour().minute().second())
+                    .foregroundStyle(.secondary)
+                if segments.contains(where: \.isEdited) {
+                    Text("Edited").foregroundStyle(.secondary)
+                }
+            }
+            .font(.caption.monospacedDigit())
+            Text(text)
+                .tint(.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityHint("Tap a sentence to edit it")
+        }
+        .listRowBackground(segments.contains { highlighted.contains($0.id) } ? Color.yellow.opacity(0.08) : nil)
+    }
+
+    private var text: AttributedString {
+        var result = AttributedString()
+        for (index, segment) in segments.enumerated() {
+            var sentence = AttributedString(segment.text.trimmingCharacters(in: .whitespacesAndNewlines))
+            sentence.link = SegmentLink.url(for: segment.id)
+            if segment.id == selected {
+                sentence.backgroundColor = Color.accentColor.opacity(0.3)
+            } else if highlighted.contains(segment.id) {
+                sentence.backgroundColor = Color.yellow.opacity(0.35)
+            } else if flagged.contains(segment.id) {
+                sentence.backgroundColor = Color.yellow.opacity(0.18)
+            }
+            if index > 0 { result += AttributedString(" ") }
+            result += sentence
+        }
+        return result
+    }
+
+    @ViewBuilder private var speakerMenu: some View {
+        let keys = conversation.speakerKeys
+        if keys.isEmpty {
+            EmptyView()
+        } else {
+            Menu {
+                Section("Who said this paragraph?") {
+                    ForEach(keys, id: \.self) { key in
+                        Button {
+                            onReassign(key)
+                        } label: {
+                            if key == paragraph.speakerKey {
+                                Label(conversation.speakerName(for: key), systemImage: "checkmark")
+                            } else {
+                                Text(conversation.speakerName(for: key))
+                            }
+                        }
+                    }
+                    Button("Someone else", systemImage: "person.badge.plus") {
+                        let next = (keys.compactMap(Int.init).max() ?? 0) + 1
+                        onReassign(String(next))
+                    }
+                }
+                if let key = paragraph.speakerKey {
+                    Button("Rename Speaker…", systemImage: "pencil") { onRename(key) }
+                }
+            } label: {
+                if let key = paragraph.speakerKey {
+                    Text(conversation.displayName(for: key))
+                        .fontWeight(.semibold)
+                        .foregroundStyle(SpeakerStyle.color(for: key))
+                } else {
+                    Text("Unknown").fontWeight(.semibold).foregroundStyle(.secondary)
+                }
+            }
+            .buttonStyle(.borderless)
+        }
     }
 }
 

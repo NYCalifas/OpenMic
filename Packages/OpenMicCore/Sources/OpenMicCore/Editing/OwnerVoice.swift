@@ -6,7 +6,17 @@ public enum OwnerVoice {
     static let irregular = ["is": "are", "was": "were", "has": "have", "does": "do", "isn't": "aren't",
                             "wasn't": "weren't", "hasn't": "haven't", "doesn't": "don't", "am": "are"]
 
-    public static func rewrite(_ text: String) -> String {
+    /// - Parameter ownerName: the user's first name (Settings), also rewritten to "you".
+    /// Words after which "Me" is the subject of a clause ("check if Me needs" → "check if you need").
+    static let subjectIntro: Set<String> = ["if", "whether", "that", "when", "because", "so", "and", "but", "while", "until",
+                                            "before", "after", "once", "unless"]
+
+    public static func rewrite(_ text: String, ownerName: String? = nil) -> String {
+        var text = text
+        if let name = ownerName?.trimmingCharacters(in: .whitespaces), name.count > 1 {
+            text = text.replacingOccurrences(of: "\\b\(NSRegularExpression.escapedPattern(for: name))\\b",
+                                             with: "Me", options: .regularExpression)
+        }
         var words = text.components(separatedBy: " ")
         var atSentenceStart = true
         for i in words.indices {
@@ -18,7 +28,8 @@ public enum OwnerVoice {
             let replacement = possessive ? (atSentenceStart ? "Your" : "your") : (atSentenceStart ? "You" : "you")
             words[i] = word.replacingOccurrences(of: core, with: replacement)
             // "Me needs" → "You need": only when "Me" is the subject opening a sentence.
-            if !possessive, atSentenceStart, word == core, i + 1 < words.count {
+            let afterClause = i > 0 && subjectIntro.contains(words[i - 1].lowercased())
+            if !possessive, atSentenceStart || afterClause, word == core, i + 1 < words.count {
                 words[i + 1] = conjugated(words[i + 1])
             }
         }

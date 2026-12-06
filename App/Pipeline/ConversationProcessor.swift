@@ -241,6 +241,29 @@ final class ConversationProcessor {
         save()
     }
 
+    /// Conversations summarized before meeting minutes / the Gist that still have a transcript.
+    func olderSummaryCount() -> Int {
+        (try? context.fetchCount(olderSummariesDescriptor())) ?? 0
+    }
+
+    /// Rewrites older summaries in the new formats, newest first. Pins, edits and to-dos are kept.
+    func updateOlderSummaries(progress: (Int, Int) -> Void) async {
+        let conversations = (try? context.fetch(olderSummariesDescriptor())) ?? []
+        for (index, conversation) in conversations.enumerated() {
+            guard !Task.isCancelled, deps.summarizer.isAvailable else { return }
+            progress(index + 1, conversations.count)
+            await summarize(conversation)
+            save()
+        }
+    }
+
+    private func olderSummariesDescriptor() -> FetchDescriptor<Conversation> {
+        let summarized = ConversationStatus.summarized.rawValue
+        return FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.statusRaw == summarized && $0.kindRaw == nil && !$0.isArchived },
+            sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
+    }
+
     /// The user picked a type from the badge: keep it and rewrite the summary in that format.
     func setKind(_ kind: ConversationKind, for conversation: Conversation) async {
         conversation.kind = kind
@@ -274,7 +297,21 @@ final class ConversationProcessor {
         return SummaryContext(kind: kind,
                               calendarTitle: kind == .meeting ? conversation.calendarTitle : nil,
                               attendees: kind == .meeting ? conversation.calendarAttendees : [],
-                              nextMeeting: kind == .meeting ? event?.nextOccurrence : nil)
+                              nextMeeting: kind == .meeting ? event?.nextOccurrence : nil,
+                              ownerName: ownerName)
+    }
+
+    /// The user's first name from Settings, if set.
+    /// People the user added (Add Person). A coworker owning a to-do counts as work context.
+    private var peopleBook: PeopleBook {
+        guard let data = deps.settings.defaults.data(forKey: SettingsKey.peopleBook),
+              let book = try? JSONDecoder().decode(PeopleBook.self, from: data) else { return PeopleBook() }
+        return book
+    }
+
+    private var ownerName: String? {
+        let name = deps.settings.defaults.string(forKey: SettingsKey.ownerName)?.trimmingCharacters(in: .whitespaces) ?? ""
+        return name.isEmpty ? nil : name
     }
 
     private func summarize(_ conversation: Conversation) async {
@@ -305,16 +342,21 @@ final class ConversationProcessor {
     private func apply(_ digest: SummaryDigest, from numbered: NumberedTranscript, to conversation: Conversation,
                        nextMeeting: Date? = nil) {
         conversation.backfillSourcedItems()     // older conversations: keep the user's state when merging
+        let ownerName = ownerName
+        let people = peopleBook
+        let workContext = TaskTagRules.isWorkContext(placeName: conversation.placeName,
+                                                     hasCalendarEvent: conversation.calendarTitle != nil)
         func sourced(_ line: SourcedLine) -> SourcedText {
-            SourcedText(text: OwnerVoice.rewrite(line.text), sourceIDs: numbered.sourceIDs(for: line.lines))
+            SourcedText(text: OwnerVoice.rewrite(line.text, ownerName: ownerName), sourceIDs: numbered.sourceIDs(for: line.lines))
         }
         conversation.title = digest.title
-        conversation.summaryItems = SummaryMerge.mergeTexts(existing: conversation.summaryItems, fresh: digest.summary.map {
+        // Lists of 3+ things become bullets in code, whatever the model wrote.
+        conversation.summaryItems = SummaryMerge.mergeTexts(existing: conversation.summaryItems, fresh: SummaryCleanup.expandLists(digest.summary.map {
             var item = sourced($0)
             item.group = $0.group
             item.label = $0.label
             return item
-        })
+        }))
         conversation.keyPointItems = SummaryMerge.mergeTexts(existing: conversation.keyPointItems, fresh: digest.keyPoints.map(sourced))
         var notes = digest.notes
         // A repeating calendar meeting gives the next date when nobody said it.
@@ -322,16 +364,25 @@ final class ConversationProcessor {
             notes.append(SourcedLine(text: next.formatted(.dateTime.weekday(.abbreviated).month().day().hour().minute()),
                                      section: .nextMeeting, date: next))
         }
-        conversation.noteItems = SummaryMerge.mergeTexts(existing: conversation.noteItems, fresh: notes.map {
+        let freshNotes = notes.map {
             var item = sourced($0)
             item.section = $0.section
             item.category = $0.category
             item.date = $0.date
             return item
-        })
+        }
+        // "Worth remembering" shouldn't repeat what the gist already says.
+        let remember = SummaryCleanup.removeRepeats(freshNotes.filter { $0.section == .remember }, of: conversation.summaryItems)
+        conversation.noteItems = SummaryMerge.mergeTexts(existing: conversation.noteItems,
+                                                         fresh: freshNotes.filter { $0.section != .remember || remember.contains($0) })
         conversation.taskItems = SummaryMerge.mergeTasks(existing: conversation.taskItems, fresh: digest.actionItems.map {
-            TaskItem(task: OwnerVoice.rewrite($0.task), owner: $0.owner, sourceIDs: numbered.sourceIDs(for: $0.lines),
-                     dueDate: $0.dueDate, tags: $0.tags)
+            // The owner's own first name means "Me". Raw labels like "Speaker 2" are kept as written,
+            // so naming that speaker later moves the to-do to them; until then it shows as Unassigned.
+            let owner = TaskOwner.normalize($0.owner, ownerName: ownerName) == TaskOwner.me ? TaskOwner.me : $0.owner
+            return TaskItem(task: OwnerVoice.rewrite($0.task, ownerName: ownerName), owner: owner, sourceIDs: numbered.sourceIDs(for: $0.lines),
+                            dueDate: $0.dueDate,
+                            tags: TaskTagRules.adjust($0.tags, kind: conversation.kind,
+                                                      isWorkContext: workContext || people.isCoworker(owner)))
         })
         conversation.topics = digest.topics
         conversation.needsSummaryUpdate = false

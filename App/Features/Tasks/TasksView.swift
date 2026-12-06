@@ -2,8 +2,8 @@ import OpenMicCore
 import SwiftData
 import SwiftUI
 
-/// Every to-do from every conversation, in smart lists (Mine, Waiting on Others,
-/// Upcoming, Done), grouped by date, person, conversation or place.
+/// Every to-do from every conversation, in three tabs (Mine, Others, Done) grouped by date,
+/// person, conversation or place. To-dos nobody owns yet get a "need an owner" card.
 struct TasksView: View {
     @Environment(RecordingCoordinator.self) private var coordinator
     @Query(sort: \Conversation.startedAt, order: .reverse) private var storedConversations: [Conversation]
@@ -16,6 +16,14 @@ struct TasksView: View {
     @State private var route: TaskRoute?
     @State private var editing: TaskEntry?
     @State private var reassigning: TaskEntry?
+    @State private var showingNeedsOwner = false
+    /// Add Person, then give them this to-do (nil = just add).
+    @State private var addingPerson: AddPersonRequest?
+
+    struct AddPersonRequest: Identifiable {
+        let id = UUID()
+        var entry: TaskEntry?
+    }
 
     struct TaskRoute: Hashable {
         let conversation: Conversation
@@ -32,6 +40,7 @@ struct TasksView: View {
                     .pickerStyle(.segmented)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
+                    if list != .done, !needingOwner.isEmpty { needsOwnerCard }
                 }
                 ForEach(groups) { group in
                     Section {
@@ -59,16 +68,29 @@ struct TasksView: View {
                 ConversationDetailView(conversation: route.conversation, focusTaskID: route.taskID)
             }
             .sheet(item: $editing) { entry in
-                TaskEditSheet(task: entry.item, owners: owners) { updated in
+                TaskEditSheet(task: entry.item, owners: owners, namedIn: namedIn) { updated in
                     update(entry) { $0 = updated }
+                }
+            }
+            .sheet(isPresented: $showingNeedsOwner) {
+                NeedsOwnerSheet(entries: needingOwner, owners: owners, namedIn: namedIn) { entry, owner in
+                    assign(entry, to: owner)
+                }
+            }
+            .sheet(item: $addingPerson) { request in
+                AddPersonSheet(namedIn: namedIn) { person in
+                    let saved = coordinator.people.save(person)
+                    if let entry = request.entry, let saved { assign(entry, to: saved.name) }
                 }
             }
             .confirmationDialog("Who owns this?", isPresented: Binding(get: { reassigning != nil },
                                                                         set: { if !$0 { reassigning = nil } }),
                                 titleVisibility: .visible, presenting: reassigning) { entry in
+                Button(TaskOwner.me) { assign(entry, to: TaskOwner.me) }
                 ForEach(owners, id: \.self) { name in
-                    Button(name) { update(entry) { $0.owner = name; $0.isUserEdited = true } }
+                    Button(coordinator.people.book.label(for: name)) { assign(entry, to: name) }
                 }
+                Button("Add Person…") { addingPerson = AddPersonRequest(entry: entry) }
             }
         }
     }
@@ -113,9 +135,9 @@ struct TasksView: View {
                 }
             }
             Menu("Reassign", systemImage: "person.crop.circle") {
-                ForEach(owners, id: \.self) { name in
-                    Button(name) { update(entry) { $0.owner = name; $0.isUserEdited = true } }
-                }
+                OwnerMenuItems(choices: owners, selected: item.owner,
+                               onPick: { assign(entry, to: $0) },
+                               onAddPerson: { addingPerson = AddPersonRequest(entry: entry) })
             }
             Menu("Tags", systemImage: "tag") {
                 ForEach(TaskTag.allCases) { tag in
@@ -156,12 +178,9 @@ struct TasksView: View {
             case .mine:
                 ContentUnavailableView("Nothing on your plate", systemImage: "checkmark.circle",
                                        description: Text("Things you commit to in conversations show up here."))
-            case .waiting:
-                ContentUnavailableView("Not waiting on anyone", systemImage: "person.2",
-                                       description: Text("When someone promises you something, it shows up here."))
-            case .upcoming:
-                ContentUnavailableView("Nothing scheduled", systemImage: "calendar",
-                                       description: Text("To-dos with a due date or snooze show up here."))
+            case .others:
+                ContentUnavailableView("Nothing from others", systemImage: "person.2",
+                                       description: Text("When someone you've named promises something, it shows up here."))
             case .done:
                 ContentUnavailableView("No completed to-dos", systemImage: "checkmark.circle.fill")
             }
@@ -184,30 +203,65 @@ struct TasksView: View {
         TaskBoard.groups(TaskBoard.filter(entries, list: list, tag: tag), by: grouping, list: list)
     }
 
-    private var owners: [String] {
-        var names = ["Me"]
-        for conversation in conversations {
-            for key in conversation.speakerKeys {
-                let name = conversation.speakerName(for: key)
-                if !name.hasPrefix("Speaker "), !names.contains(name) { names.append(name) }
+    /// People for the owner picker (Me and Unassigned are added by the menus).
+    private var owners: [String] { coordinator.people.ownerChoices(for: conversations) }
+
+    private var needingOwner: [TaskEntry] { TaskBoard.needingOwner(entries, tag: tag) }
+
+    private var needsOwnerCard: some View {
+        let count = needingOwner.count
+        return Button {
+            showingNeedsOwner = true
+        } label: {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(count == 1 ? "1 to-do needs an owner" : "\(count) to-dos need an owner")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Tap to assign them to you or someone")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text("Assign").font(.subheadline.weight(.semibold))
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
             }
-            for task in conversation.visibleTasks where !names.contains(task.owner) { names.append(task.owner) }
+            .foregroundStyle(.yellow)
+            .padding(12)
+            .background(.yellow.opacity(0.12), in: .rect(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.yellow.opacity(0.35)))
         }
-        return names
+        .buttonStyle(.plain)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 0, trailing: 0))
+        .accessibilityHint("Shows to-dos with no owner")
     }
 
     private func shortTitle(_ list: TaskBoard.List) -> String {
-        let count = list == .done ? 0 : TaskBoard.count(entries, list: list)
-        let title = list == .waiting ? "Waiting" : list.title
-        return count > 0 ? "\(title) \(count)" : title
+        let count = list == .done ? 0 : TaskBoard.count(entries, list: list, tag: tag)
+        return count > 0 ? "\(list.title) \(count)" : list.title
+    }
+
+    private func ownerLabel(_ item: TaskItem) -> String {
+        item.isMine ? TaskOwner.me : coordinator.people.book.label(for: item.owner)
     }
 
     private func detail(for entry: TaskEntry) -> String {
         switch grouping {
-        case .conversation: entry.item.isMine ? "Me" : entry.item.owner
+        case .conversation: ownerLabel(entry.item)
         case .person: entry.conversationTitle
-        case .date, .place: (entry.item.isMine ? "Me" : entry.item.owner) + " · " + entry.conversationTitle
+        case .date, .place: ownerLabel(entry.item) + " · " + entry.conversationTitle
         }
+    }
+
+    /// Conversations where a speaker already has this name.
+    private func namedIn(_ name: String) -> [String] {
+        conversations.filter { conversation in
+            conversation.speakerNames.values.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+        }.map(\.title)
+    }
+
+    private func assign(_ entry: TaskEntry, to owner: String) {
+        withAnimation { update(entry) { $0.owner = owner; $0.isUserEdited = true } }
     }
 
     private func conversation(for entry: TaskEntry) -> Conversation? {
@@ -232,5 +286,58 @@ struct TasksView: View {
         completion.showUndo(message: "Snoozed until \(until.formatted(.relative(presentation: .named)))", symbol: "moon.zzz") {
             withAnimation { update(entry) { $0.snoozedUntil = nil } }
         }
+    }
+}
+
+/// The "need an owner" list: each to-do with an owner menu (Me, People, Add Person…).
+struct NeedsOwnerSheet: View {
+    let entries: [TaskEntry]
+    let owners: [String]
+    let namedIn: (String) -> [String]
+    let onAssign: (TaskEntry, String) -> Void
+    @Environment(RecordingCoordinator.self) private var coordinator
+    @Environment(\.dismiss) private var dismiss
+    @State private var addingFor: TaskEntry?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if entries.isEmpty {
+                    ContentUnavailableView("All assigned", systemImage: "checkmark.circle",
+                                           description: Text("Every open to-do has an owner."))
+                }
+                ForEach(entries) { entry in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(entry.item.task)
+                        HStack {
+                            Text(entry.conversationTitle).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                            Spacer()
+                            Menu {
+                                OwnerMenuItems(choices: owners, selected: entry.item.owner,
+                                               onPick: { onAssign(entry, $0) },
+                                               onAddPerson: { addingFor = entry })
+                            } label: {
+                                Label("Assign", systemImage: "person.crop.circle.badge.questionmark")
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+            .sheet(item: $addingFor) { entry in
+                AddPersonSheet(namedIn: namedIn) { person in
+                    if let saved = coordinator.people.save(person) { onAssign(entry, saved.name) }
+                }
+            }
+            .navigationTitle("Needs an Owner")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", systemImage: "checkmark") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

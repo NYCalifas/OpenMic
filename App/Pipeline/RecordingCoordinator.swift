@@ -25,6 +25,8 @@ final class RecordingCoordinator {
     let batteryLogger: BatteryTestLogger
     let location: LocationService
     let places: PlaceStore
+    /// People you can assign to-dos to (Add Person).
+    let people: PeopleStore
     let route = AudioRouteMonitor()
     private let liveActivity = LiveActivityManager()
     let watchLink = PhoneWatchLink()
@@ -41,6 +43,7 @@ final class RecordingCoordinator {
         self.services = services
         self.location = services.locationService
         self.places = PlaceStore(defaults: services.settings.defaults)
+        self.people = PeopleStore(defaults: services.settings.defaults)
         let calls = CallMonitor()
         self.listening = ListeningController(capture: services.capture,
                                              permissions: services.permissions,
@@ -231,6 +234,8 @@ final class RecordingCoordinator {
         defaults.set(true, forKey: SettingsKey.calendarMeetings)
         return true
     }
+    func olderSummaryCount() -> Int { processor.olderSummaryCount() }
+    func updateOlderSummaries(progress: (Int, Int) -> Void) async { await processor.updateOlderSummaries(progress: progress) }
     /// The user picked a type from the badge: rewrite the summary in that format.
     func setKind(_ kind: ConversationKind, for conversation: Conversation) async {
         await processor.setKind(kind, for: conversation)
@@ -244,6 +249,7 @@ final class RecordingCoordinator {
         processor.deleteEverything()
         ownerVoice = nil
         rememberedPeople = []
+        people.removeAll()
     }
 
     // MARK: Your voice ("Me")

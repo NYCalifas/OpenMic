@@ -124,6 +124,8 @@ struct SummaryContext: Sendable, Equatable {
     var attendees: [String] = []
     /// Next occurrence of a repeating calendar meeting (filled in after generation; not sent to the model).
     var nextMeeting: Date?
+    /// The owner's first name, so the model knows "Harvey" is the user ("you").
+    var ownerName: String?
 }
 
 protocol Summarizing: Sendable {
