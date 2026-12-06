@@ -128,6 +128,18 @@ struct ConversationProcessorTests {
         #expect(conversation.notes(.decision).map(\.text) == ["Ship Friday."])
     }
 
+    @Test func olderSummariesCanBeRewrittenInTheNewFormat() async throws {
+        let processor = makeProcessor()
+        let conversation = try await twoSpeakerConversation(processor)
+        conversation.kindRaw = nil                                  // summarized before types existed
+        #expect(processor.olderSummaryCount() == 1)
+        var progress: [Int] = []
+        await processor.updateOlderSummaries { done, _ in progress.append(done) }
+        #expect(progress == [1])
+        #expect(conversation.kind == .everyday)
+        #expect(processor.olderSummaryCount() == 0)
+    }
+
     // MARK: Your voice ("Me")
 
     func twoSpeakerConversation(_ processor: ConversationProcessor) async throws -> Conversation {

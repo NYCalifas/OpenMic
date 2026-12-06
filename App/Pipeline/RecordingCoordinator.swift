@@ -222,6 +222,8 @@ final class RecordingCoordinator {
         defaults.set(true, forKey: SettingsKey.calendarMeetings)
         return true
     }
+    func olderSummaryCount() -> Int { processor.olderSummaryCount() }
+    func updateOlderSummaries(progress: (Int, Int) -> Void) async { await processor.updateOlderSummaries(progress: progress) }
     /// The user picked a type from the badge: rewrite the summary in that format.
     func setKind(_ kind: ConversationKind, for conversation: Conversation) async {
         await processor.setKind(kind, for: conversation)

@@ -87,7 +87,12 @@ struct ConversationDetailView: View {
                 ShareLink(item: shareText) { Image(systemName: "square.and.arrow.up") }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                Menu("More", systemImage: "ellipsis") {
+                    Button("Update Summary", systemImage: "arrow.triangle.2.circlepath") { updateSummary() }
+                        .disabled(isUpdating || !canUpdateSummary)
+                    Divider()
+                    Button("Delete Conversation", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                }
             }
         }
         .onAppear {
@@ -192,6 +197,9 @@ struct ConversationDetailView: View {
                 if !conversation.summaryItems.isEmpty {
                     Button("Edit summary", systemImage: "pencil") { editingSummary = true }
                 }
+                if canUpdateSummary {
+                    Button("Update summary", systemImage: "arrow.triangle.2.circlepath") { updateSummary() }
+                }
             }
         } footer: {
             if conversation.summaryItems.contains(where: { !$0.sourceIDs.isEmpty }) {
@@ -295,6 +303,18 @@ struct ConversationDetailView: View {
                     .foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+
+    /// Rewriting needs the transcript (archived conversations only keep the summary).
+    private var canUpdateSummary: Bool { !conversation.isArchived && conversation.status == .summarized }
+
+    /// Regenerates the summary in the current format. Pins, edits and to-do state are kept.
+    private func updateSummary() {
+        isUpdating = true
+        Task {
+            await coordinator.resummarize(conversation)
+            isUpdating = false
         }
     }
 

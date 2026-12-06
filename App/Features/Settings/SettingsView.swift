@@ -20,6 +20,8 @@ struct SettingsView: View {
     @State private var remindersDenied = false
     @AppStorage(SettingsKey.calendarMeetings) private var calendarOn = false
     @State private var calendarDenied = false
+    @State private var olderSummaries = 0
+    @State private var updatingOlder: (done: Int, total: Int)?
     @State private var settingUpVoice = false
     @State private var confirmDeleteVoice = false
     @Environment(\.dismiss) private var dismiss
@@ -164,15 +166,33 @@ struct SettingsView: View {
                             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                         }
                     }
+                    if let updatingOlder {
+                        HStack {
+                            Text("Updating \(updatingOlder.done) of \(updatingOlder.total)…")
+                            Spacer()
+                            ProgressView()
+                        }
+                        .foregroundStyle(.secondary)
+                    } else if olderSummaries > 0 {
+                        Button("Update \(olderSummaries) Older \(olderSummaries == 1 ? "Summary" : "Summaries")") {
+                            Task {
+                                await coordinator.updateOlderSummaries { done, total in updatingOlder = (done, total) }
+                                updatingOlder = nil
+                                olderSummaries = coordinator.olderSummaryCount()
+                            }
+                        }
+                    }
                 } header: {
                     Text("Summaries")
                 } footer: {
                     Text("""
                         Meetings get minutes (attendees, decisions, action items, open questions); other conversations get the gist, \
                         what's worth remembering and who promised what. With Calendar on, a conversation during an event is a meeting, \
-                        with its title and attendees. Your calendar is read on this iPhone only. Tap the type on a conversation to change it.
+                        with its title and attendees. Your calendar is read on this iPhone only. Tap the type on a conversation to change it. \
+                        Older conversations can be rewritten in the new formats; your pins, edits and checked-off to-dos are kept.
                         """)
                 }
+                .task { olderSummaries = coordinator.olderSummaryCount() }
 
                 Section {
                     Toggle("Sync my to-dos to Reminders", isOn: Binding(

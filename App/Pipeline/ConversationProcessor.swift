@@ -241,6 +241,29 @@ final class ConversationProcessor {
         save()
     }
 
+    /// Conversations summarized before meeting minutes / the Gist that still have a transcript.
+    func olderSummaryCount() -> Int {
+        (try? context.fetchCount(olderSummariesDescriptor())) ?? 0
+    }
+
+    /// Rewrites older summaries in the new formats, newest first. Pins, edits and to-dos are kept.
+    func updateOlderSummaries(progress: (Int, Int) -> Void) async {
+        let conversations = (try? context.fetch(olderSummariesDescriptor())) ?? []
+        for (index, conversation) in conversations.enumerated() {
+            guard !Task.isCancelled, deps.summarizer.isAvailable else { return }
+            progress(index + 1, conversations.count)
+            await summarize(conversation)
+            save()
+        }
+    }
+
+    private func olderSummariesDescriptor() -> FetchDescriptor<Conversation> {
+        let summarized = ConversationStatus.summarized.rawValue
+        return FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.statusRaw == summarized && $0.kindRaw == nil && !$0.isArchived },
+            sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
+    }
+
     /// The user picked a type from the badge: keep it and rewrite the summary in that format.
     func setKind(_ kind: ConversationKind, for conversation: Conversation) async {
         conversation.kind = kind
