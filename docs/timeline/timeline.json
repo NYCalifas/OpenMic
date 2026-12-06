@@ -204,6 +204,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Next build",
+      "title": "Transcript paragraphs",
+      "detail": [
+        "Same speaker joined into paragraphs",
+        "Paragraphs | Lines switch"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",

@@ -34,6 +34,8 @@ Reference for what the app does, how each part works, and why it was built that 
 ## 4. Transcription
 - Apple `SpeechAnalyzer` / `SpeechTranscriber`, on device, no cost, retried up to 3 times per clip.
 - **Learned words:** a word corrected twice becomes a transcription hint (contextual strings). Managed in Settings.
+- **Paragraphs view (default):** back-to-back segments from the same speaker are joined into one paragraph (core `TranscriptParagraphs.group`). A new paragraph starts when the speaker changes, after a pause over 10 s, once a paragraph spans 60 s, and at listening gaps. A Paragraphs | Lines switch above the transcript is saved in Settings (`transcriptStyle`).
+    - Each sentence is still its own segment: tap it for Edit Line / Revert / Said by… / Copy. A summary jump scrolls to the paragraph and highlights only the source sentences. Tapping the speaker name reassigns the whole paragraph or renames the speaker. Watch flag markers sit above the paragraph that holds the flagged line.
 - Live mode transcribes about 2 min after a conversation; Battery saver defers to charging (`BGProcessingTask`).
 
 ## 5. Speakers: who said what
