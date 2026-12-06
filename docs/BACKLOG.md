@@ -3,10 +3,6 @@
 Ideas and decisions parked for later. Move an item into a PR when it's picked up.
 
 ## Release
-- **Upload to TestFlight with an App Store Connect API key.** Xcode's Apple account sign-in expired three times on 2026-12-05 and blocked the uploads for builds 8, 10 and 11 (the last time after only about 30 minutes).
-  - Create an App Store Connect API key (.p8, App Manager role) and store it outside the repo.
-  - Put its IDs in the gitignored `Config/asc.env` (`ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_PATH`). The Makefile already passes them to xcodebuild.
-  - Harvey will create the key later.
 - **Privacy policy and legal review of voiceprint consent before public launch.** Remembering other people's voices uses an in-app checkbox ("I confirm [name] agreed to be recognized") for personal testing. Before launch, get counsel to review it against biometric laws (Illinois BIPA, Texas CUBI, Washington), write the retention and deletion policy, and update the privacy policy and App Store privacy labels.
 
 ## Design
