@@ -132,12 +132,14 @@ struct SettingsView: View {
                     NavigationLink {
                         WatchFlagStyleView()
                     } label: {
-                        LabeledContent("Flag this moment", value: watchFlagStyle.title)
+                        LabeledContent("Flag this moment",
+                                       value: watchFlagStyle.effective(supportsDoubleTap: coordinator.watchSupportsDoubleTap).title)
                     }
                 } header: {
                     Text("Apple Watch")
                 } footer: {
-                    Text("Flag a moment on your Watch when something important is said. Double Tap always flags; this picks which button the Watch shows.")
+                    Text("Flag a moment on your Watch when something important is said. "
+                         + "Double Tap always flags; this picks which button the Watch shows.")
                 }
 
                 Section {
@@ -305,10 +307,17 @@ struct WatchFlagStyleView: View {
     @Environment(RecordingCoordinator.self) private var coordinator
     @AppStorage(SettingsKey.watchFlagStyle) private var style: WatchFlagStyle = .default
 
+    private static let noDoubleTapNote = "Your Apple Watch doesn't have Double Tap (Series 9, Ultra 2, SE 3 or later), "
+        + "so it shows the top-right button instead."
+
+    /// What the Watch actually shows.
+    private var current: WatchFlagStyle { style.effective(supportsDoubleTap: coordinator.watchSupportsDoubleTap) }
+
     var body: some View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 16)], spacing: 20) {
                 ForEach(WatchFlagStyle.allCases) { option in
+                    let unavailable = option == .doubleTapOnly && coordinator.watchSupportsDoubleTap == false
                     Button {
                         withAnimation(.smooth) { style = option }
                     } label: {
@@ -319,23 +328,26 @@ struct WatchFlagStyleView: View {
                                 .clipShape(.rect(cornerRadius: 18))
                                 .overlay {
                                     RoundedRectangle(cornerRadius: 18)
-                                        .strokeBorder(style == option ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary),
-                                                      lineWidth: style == option ? 3 : 1)
+                                        .strokeBorder(current == option ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary),
+                                                      lineWidth: current == option ? 3 : 1)
                                 }
                                 .accessibilityHidden(true)
                             HStack(alignment: .firstTextBaseline) {
-                                Image(systemName: style == option ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(style == option ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                                Image(systemName: current == option ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(current == option ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(option == .default ? "\(option.title) (default)" : option.title).font(.headline)
-                                    Text(option.detail).font(.footnote).foregroundStyle(.secondary)
+                                    Text(unavailable ? Self.noDoubleTapNote : option.detail)
+                                        .font(.footnote).foregroundStyle(.secondary)
                                 }
                             }
                         }
                         .multilineTextAlignment(.leading)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityAddTraits(style == option ? .isSelected : [])
+                    .disabled(unavailable)
+                    .opacity(unavailable ? 0.5 : 1)
+                    .accessibilityAddTraits(current == option ? .isSelected : [])
                 }
             }
             .padding()

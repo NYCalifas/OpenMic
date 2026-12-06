@@ -9,7 +9,7 @@ struct WatchLinkTests {
     @Test func commandsRoundTrip() throws {
         let commands: [WatchCommand] = [.refresh, .setListening(false), .setMic("AirPods"),
                                         .completeTodo(id: UUID(), done: true), .ask("What did Maya say?"),
-                                        .flag(at: now)]
+                                        .flag(at: now), .hello(supportsDoubleTap: false)]
         for command in commands {
             let packed = try WatchWire.pack(command)
             #expect(try WatchWire.unpack(WatchCommand.self, from: packed) == command)
@@ -148,5 +148,16 @@ struct FlaggedMomentTests {
         #expect(FlagHint.passage(startingAt: tap.addingTimeInterval(-100), isNear: moments))
         #expect(!FlagHint.passage(startingAt: tap.addingTimeInterval(-200), isNear: moments))
         #expect(!FlagHint.passage(startingAt: tap.addingTimeInterval(30), isNear: moments))
+    }
+
+    @Test func olderWatchesGetTheFlagButton() {
+        #expect(DoubleTapSupport.isSupported(machine: "Watch7,1"))      // Series 9
+        #expect(DoubleTapSupport.isSupported(machine: "Watch7,5"))      // Ultra 2
+        #expect(DoubleTapSupport.isSupported(machine: "Watch8,2"))
+        #expect(!DoubleTapSupport.isSupported(machine: "Watch6,14"))    // Series 8
+        #expect(DoubleTapSupport.isSupported(machine: "arm64"))         // simulator
+        #expect(WatchFlagStyle.doubleTapOnly.effective(supportsDoubleTap: false) == .topButton)
+        #expect(WatchFlagStyle.doubleTapOnly.effective(supportsDoubleTap: nil) == .doubleTapOnly)
+        #expect(WatchFlagStyle.bigButton.effective(supportsDoubleTap: false) == .bigButton)
     }
 }

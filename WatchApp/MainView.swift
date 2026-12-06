@@ -25,7 +25,7 @@ struct MainView: View {
                         .monospacedDigit()
                 }
                 Text(snapshot.mic).foregroundStyle(.secondary)
-                if snapshot.flagStyle == .doubleTapOnly {
+                if link.flagStyle == .doubleTapOnly {
                     Button(action: flag) {
                         Label("Double Tap to flag", systemImage: "flag.fill")
                             .font(.footnote)
@@ -57,7 +57,7 @@ struct MainView: View {
         .overlay(alignment: .center) { flagConfirmation }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                switch snapshot.flagStyle {
+                switch link.flagStyle {
                 case .topButton: flagButton
                 case .bigButton: pauseButton
                 case .doubleTapOnly: EmptyView()
@@ -66,7 +66,7 @@ struct MainView: View {
             ToolbarItemGroup(placement: .bottomBar) {
                 NavigationLink { TodosView() } label: { Image(systemName: "list.bullet") }
                     .accessibilityLabel("To-dos")
-                if snapshot.flagStyle == .bigButton {
+                if link.flagStyle == .bigButton {
                     flagButton.controlSize(.large)
                 } else {
                     pauseButton.controlSize(.large)

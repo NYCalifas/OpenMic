@@ -25,6 +25,18 @@ final class WatchLink: NSObject {
 
     var hasHeardFromPhone: Bool { snapshot.updatedAt > .distantPast }
 
+    /// Series 9, Ultra 2, SE 3 and later have the Double Tap gesture.
+    let supportsDoubleTap: Bool = {
+        var info = utsname()
+        uname(&info)
+        let machine = withUnsafeBytes(of: &info.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        return DoubleTapSupport.isSupported(machine: machine)
+    }()
+
+    /// Where the flag goes on this Watch: the iPhone setting, with a visible
+    /// button instead of "Double Tap only" if this Watch can't Double Tap.
+    var flagStyle: WatchFlagStyle { snapshot.flagStyle.effective(supportsDoubleTap: supportsDoubleTap) }
+
     func refresh() { Task { await send(.refresh) } }
 
     func setListening(_ on: Bool) {
@@ -89,6 +101,7 @@ extension WatchLink: WCSessionDelegate {
         let reachable = session.isReachable
         Task { @MainActor in
             self.isReachable = reachable
+            await self.send(.hello(supportsDoubleTap: self.supportsDoubleTap))
             self.refresh()
         }
     }

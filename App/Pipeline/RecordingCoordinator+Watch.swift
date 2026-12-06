@@ -21,7 +21,13 @@ extension RecordingCoordinator {
     }
 
     private var watchFlagStyle: WatchFlagStyle {
-        settings.defaults.string(forKey: SettingsKey.watchFlagStyle).flatMap(WatchFlagStyle.init(rawValue:)) ?? .default
+        let chosen = settings.defaults.string(forKey: SettingsKey.watchFlagStyle).flatMap(WatchFlagStyle.init(rawValue:)) ?? .default
+        return chosen.effective(supportsDoubleTap: watchSupportsDoubleTap)
+    }
+
+    /// nil until the Watch app has reported in.
+    var watchSupportsDoubleTap: Bool? {
+        settings.defaults.object(forKey: SettingsKey.watchSupportsDoubleTap) as? Bool
     }
 
     private var watchStatus: WatchSnapshot.Status {
@@ -74,6 +80,8 @@ extension RecordingCoordinator {
             var ledger = settings.flagLedger
             ledger.add(FlaggedMoment(at: at))
             settings.flagLedger = ledger
+        case .hello(let supportsDoubleTap):
+            settings.defaults.set(supportsDoubleTap, forKey: SettingsKey.watchSupportsDoubleTap)
         case .ask(let question):
             return WatchReply(snapshot: watchSnapshot(), answer: await askFromWatch(question))
         }

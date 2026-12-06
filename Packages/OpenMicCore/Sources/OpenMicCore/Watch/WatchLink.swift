@@ -130,12 +130,14 @@ public enum WatchCommand: Codable, Equatable, Sendable {
     case ask(String)
     /// "Flag this moment": something important was said around `at`.
     case flag(at: Date)
+    /// The Watch says what it can do (sent when the app starts).
+    case hello(supportsDoubleTap: Bool)
 
     /// Commands that still make sense later, so they can wait in the
     /// WatchConnectivity queue when the iPhone is out of reach.
     public var canQueue: Bool {
         switch self {
-        case .completeTodo, .flag: true
+        case .completeTodo, .flag, .hello: true
         case .refresh, .setListening, .setMic, .ask: false
         }
     }

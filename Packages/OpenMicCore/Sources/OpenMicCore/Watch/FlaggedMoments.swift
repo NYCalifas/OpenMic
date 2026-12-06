@@ -86,6 +86,12 @@ public enum WatchFlagStyle: String, CaseIterable, Codable, Identifiable, Sendabl
         case .bigButton: "Flag takes the center spot. Pause moves to the small top-right button."
         }
     }
+    /// The style to show on a Watch. Watches without Double Tap get the
+    /// top-right button instead of "Double Tap only" (nil = not known yet).
+    public func effective(supportsDoubleTap: Bool?) -> WatchFlagStyle {
+        self == .doubleTapOnly && supportsDoubleTap == false ? .topButton : self
+    }
+
     /// Preview image in the iPhone app's asset catalog.
     public var previewImage: String {
         switch self {
@@ -165,5 +171,17 @@ public enum FlagHint {
     /// before the lines they contain, so this looks back further than a flag does.
     public static func passage(startingAt start: Date, isNear moments: [FlaggedMoment]) -> Bool {
         moments.contains { start >= $0.at.addingTimeInterval(-120) && start <= $0.at.addingTimeInterval(FlaggedMoment.secondsAfter) }
+    }
+}
+
+/// Which Watches have the Double Tap gesture: Series 9, Ultra 2, SE 3 and
+/// later, which all report a hardware model of "Watch7,x" or higher.
+public enum DoubleTapSupport {
+    /// `machine` is the hardware model, e.g. "Watch7,1" (from `uname`).
+    /// Unknown strings (like the simulator's "arm64") count as supported.
+    public static func isSupported(machine: String) -> Bool {
+        guard machine.hasPrefix("Watch"),
+              let major = Int(machine.dropFirst("Watch".count).prefix { $0.isNumber }) else { return true }
+        return major >= 7
     }
 }
