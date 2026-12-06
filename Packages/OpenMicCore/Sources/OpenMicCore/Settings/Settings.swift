@@ -28,6 +28,8 @@ public enum SettingsKey {
     public static let voiceLearning = "voiceLearning"
     /// AskSendDelay raw value; Fast (1 s) when unset.
     public static let askSendDelay = "askSendDelay"
+    /// AskSuggestionStyle raw value; Smarter list when unset.
+    public static let askSuggestionStyle = "askSuggestionStyle"
 }
 
 public enum ProcessingMode: String, CaseIterable, Identifiable, Sendable {

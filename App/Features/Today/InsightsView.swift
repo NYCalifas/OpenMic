@@ -8,7 +8,9 @@ import SwiftUI
 struct InsightsView: View {
     @Environment(RecordingCoordinator.self) private var coordinator
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \Conversation.startedAt, order: .reverse) private var conversations: [Conversation]
+    @Query(sort: \Conversation.startedAt, order: .reverse) private var storedConversations: [Conversation]
+    /// Skips conversations deleted while on screen (reading one crashes SwiftData).
+    private var conversations: [Conversation] { storedConversations.live }
     @State private var range = 7
     @State private var breakdown = Breakdown.people
 

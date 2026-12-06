@@ -202,6 +202,21 @@ struct ConversationProcessorTests {
         #expect(store.deleted == ["a.m4a"])
     }
 
+    /// Builds 8–12 crashed when Today redrew a card for a conversation the processor had
+    /// just deleted. Views now skip `isGone` conversations.
+    @Test func deletedConversationIsSkippedByViews() async throws {
+        transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 2, text: "Okay thanks")]   // too short to keep
+        let processor = makeProcessor()
+        processor.enqueue(segment("a.m4a", at: 0))
+        let shown = try #require(try conversations().first)          // on screen while it's processed
+        #expect(!shown.isGone)
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+        #expect(try conversations().isEmpty)
+        #expect(shown.isGone)
+        #expect([shown].live.isEmpty)
+    }
+
     @Test func keepAudioSetting() async throws {
         transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 5, text: "one two three four five six seven eight nine")]
         let processor = makeProcessor(settings: isolatedSettings([SettingsKey.keepAudio: true]))

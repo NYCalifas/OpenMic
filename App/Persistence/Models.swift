@@ -95,6 +95,10 @@ final class Conversation {
         speakerNames[key] ?? "Speaker \(key)"
     }
 
+    /// Deleted (or detached) while a view still holds it. Reading its stored properties
+    /// then traps inside SwiftData, so views skip it (crash seen in builds 8–12).
+    var isGone: Bool { isDeleted || modelContext == nil }
+
     /// For the screen only: an unconfirmed suggestion shows as "Maya?".
     func displayName(for key: String) -> String {
         speakerNames[key] ?? speakerSuggestions[key].map { "\($0)?" } ?? "Speaker \(key)"
@@ -256,4 +260,9 @@ final class ListeningGap {
     var record: ListeningGapRecord {
         ListeningGapRecord(start: startedAt, end: endedAt, cause: GapCause(rawValue: causeRaw) ?? .other)
     }
+}
+
+extension Array where Element == Conversation {
+    /// Only conversations that still exist (see `Conversation.isGone`).
+    var live: [Conversation] { filter { !$0.isGone } }
 }
