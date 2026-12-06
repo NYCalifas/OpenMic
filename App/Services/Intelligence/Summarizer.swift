@@ -44,13 +44,19 @@ struct ActionItemDigest {
     var tag: String
 }
 
+private let summaryGuide = """
+    A neutral, easy-to-skim summary of what was discussed and decided, naming who said what, split by topic. \
+    Start with one sentence on what the conversation was about. \
+    Use a labeled part when 2 or more decisions, next steps or facts belong together. \
+    Short conversations need only one or two parts.
+    """
+
 @Generable
 struct ConversationDigest {
     @Guide(description: "A short, specific title for the conversation, at most 6 words.")
     var title: String
 
-    @Guide(description: "A neutral, easy-to-skim summary of what was discussed and decided, naming who said what, split by topic. Start with one sentence on what the conversation was about. Use a labeled part when 2 or more decisions, next steps or facts belong together. Short conversations need only one or two parts.",
-           .maximumCount(4))
+    @Guide(description: summaryGuide, .maximumCount(4))
     var summary: [SummaryPart]
 
     @Guide(description: "Important facts, decisions, names, dates and numbers mentioned.", .maximumCount(6))
