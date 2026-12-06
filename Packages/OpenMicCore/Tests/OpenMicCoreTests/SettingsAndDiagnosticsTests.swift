@@ -127,3 +127,15 @@ struct BatteryReportTests {
         #expect(CSV.row(["a", "b,c", "say \"hi\"", "x\ny"]) == "a,\"b,c\",\"say \"\"hi\"\"\",\"x\ny\"")
     }
 }
+
+@Suite("Apple Intelligence errors")
+struct AppleIntelligenceErrorTests {
+    @Test func specificReasonsDontPromiseAutomaticRetry() {
+        for error in [OpenMicError.appleIntelligenceOff, .summaryLanguageUnsupported, .summaryBlocked, .appleIntelligenceUnsupportedDevice] {
+            #expect(error.errorDescription?.isEmpty == false)
+            #expect(error.recoverySuggestion?.contains("try again automatically") == false)
+        }
+        #expect(OpenMicError.appleIntelligenceDownloading.isTransient)
+        #expect(OpenMicError.appleIntelligenceOff.recoverySuggestion?.contains("Apple Intelligence & Siri") == true)
+    }
+}

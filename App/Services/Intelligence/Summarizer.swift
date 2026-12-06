@@ -102,6 +102,29 @@ enum ModelFactory {
     /// Words of transcript per request, leaving room for instructions and output.
     static var wordsPerPass: Int { effective == .privateCloud ? 14_000 : 3_500 }
 
+    /// Why summaries can't run on this iPhone, as a specific, fixable error.
+    static var unavailableError: OpenMicError? {
+        if isAvailable { return nil }
+        switch SystemLanguageModel.default.availability {
+        case .available: return nil
+        case .unavailable(.deviceNotEligible): return .appleIntelligenceUnsupportedDevice
+        case .unavailable(.appleIntelligenceNotEnabled): return .appleIntelligenceOff
+        case .unavailable(.modelNotReady): return .appleIntelligenceDownloading
+        case .unavailable: return .intelligenceUnavailable("unavailable")
+        }
+    }
+
+    /// Turns a Foundation Models failure into something the user can act on.
+    static func userFacing(_ error: LanguageModelSession.GenerationError) -> OpenMicError {
+        switch error {
+        case .exceededContextWindowSize: .intelligenceContextTooLong
+        case .assetsUnavailable: .appleIntelligenceDownloading
+        case .unsupportedLanguageOrLocale: .summaryLanguageUnsupported
+        case .guardrailViolation, .refusal: .summaryBlocked
+        default: .intelligenceUnavailable(error.localizedDescription)
+        }
+    }
+
     static var unavailableReason: String? {
         if isAvailable { return nil }
         switch SystemLanguageModel.default.availability {
@@ -121,6 +144,7 @@ enum ModelFactory {
 /// than the model's context window.
 struct FoundationModelsSummarizer: Summarizing {
     var isAvailable: Bool { ModelFactory.isAvailable }
+    var unavailableError: OpenMicError? { ModelFactory.unavailableError }
 
     private static let instructions = """
     You summarize transcripts of real conversations captured by the user's phone.
@@ -133,7 +157,7 @@ struct FoundationModelsSummarizer: Summarizing {
     """
 
     func digest(for numberedTranscript: String, date: Date) async throws -> SummaryDigest {
-        guard isAvailable else { throw OpenMicError.intelligenceUnavailable(ModelFactory.unavailableReason ?? "") }
+        guard isAvailable else { throw ModelFactory.unavailableError ?? OpenMicError.intelligenceUnavailable("") }
         do {
             let budget = ModelFactory.wordsPerPass
             let text: String
@@ -170,8 +194,7 @@ struct FoundationModelsSummarizer: Summarizing {
                                  },
                                  topics: digest.topics)
         } catch let error as LanguageModelSession.GenerationError {
-            if case .exceededContextWindowSize = error { throw OpenMicError.intelligenceContextTooLong }
-            throw OpenMicError.intelligenceUnavailable(error.localizedDescription)
+            throw ModelFactory.userFacing(error)
         }
     }
 }
@@ -217,6 +240,8 @@ struct FoundationModelsRecallAnswerer: RecallAnswering {
         do {
             let response = try await session.respond(to: prompt, generating: RecallResponse.self)
             return (response.content.answer, response.content.citedExcerpts)
+        } catch let error as LanguageModelSession.GenerationError {
+            throw ModelFactory.userFacing(error)
         } catch {
             throw OpenMicError.intelligenceUnavailable(error.localizedDescription)
         }

@@ -217,6 +217,41 @@ struct ConversationProcessorTests {
         #expect([shown].live.isEmpty)
     }
 
+    /// A second test iPhone showed "Summaries are unavailable right now" with no reason.
+    @Test func appleIntelligenceOffSaysWhyAndSummarizesLater() async throws {
+        summarizer.isAvailable = false
+        summarizer.unavailableError = .appleIntelligenceOff
+        transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 5, text: "one two three four five six seven eight nine")]
+        let processor = makeProcessor()
+        processor.enqueue(segment("a.m4a", at: 0))
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+        let conversation = try #require(try conversations().first)
+        #expect(processor.lastError == .appleIntelligenceOff)
+        #expect(processor.lastError?.recoverySuggestion?.contains("Apple Intelligence & Siri") == true)
+        #expect(conversation.summary.isEmpty && conversation.needsSummaryUpdate)
+
+        summarizer.isAvailable = true                                  // the user turned it on
+        await processor.processAll()
+        #expect(conversation.summary == "Discussed the launch.")
+        #expect(!conversation.needsSummaryUpdate)
+        #expect(processor.lastError == nil)
+    }
+
+    @Test func blockedContentIsNotRetried() async throws {
+        summarizer.shouldFail = true
+        summarizer.failure = .summaryBlocked
+        transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 5, text: "one two three four five six seven eight nine")]
+        let processor = makeProcessor()
+        processor.enqueue(segment("a.m4a", at: 0))
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+        let conversation = try #require(try conversations().first)
+        #expect(processor.lastError == .summaryBlocked)
+        #expect(!conversation.needsSummaryUpdate)
+        #expect(processor.lastError?.recovery == OpenMicError.Recovery.none)   // no misleading "will try again"
+    }
+
     @Test func keepAudioSetting() async throws {
         transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 5, text: "one two three four five six seven eight nine")]
         let processor = makeProcessor(settings: isolatedSettings([SettingsKey.keepAudio: true]))

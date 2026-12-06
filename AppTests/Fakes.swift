@@ -119,6 +119,8 @@ struct NilEmbedder: EmbeddingProviding {
 final class FakeSummarizer: Summarizing, @unchecked Sendable {
     var isAvailable = true
     var shouldFail = false
+    var failure: OpenMicError = .intelligenceUnavailable("fake")
+    var unavailableError: OpenMicError?
     private(set) var receivedTranscripts: [String] = []
     var digest = SummaryDigest(title: "Launch sync",
                                summary: [SourcedLine(text: "Discussed the launch.", lines: [1])],
@@ -127,7 +129,7 @@ final class FakeSummarizer: Summarizing, @unchecked Sendable {
                                topics: ["launch"])
     func digest(for numberedTranscript: String, date: Date) async throws -> SummaryDigest {
         receivedTranscripts.append(numberedTranscript)
-        if shouldFail { throw OpenMicError.intelligenceUnavailable("fake") }
+        if shouldFail { throw failure }
         return digest
     }
 }
