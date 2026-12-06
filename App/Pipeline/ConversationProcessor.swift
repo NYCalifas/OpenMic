@@ -309,6 +309,12 @@ final class ConversationProcessor {
         return book
     }
 
+    private var dismissedTasks: DismissedTasks {
+        guard let data = deps.settings.defaults.data(forKey: SettingsKey.dismissedTasks),
+              let list = try? JSONDecoder().decode(DismissedTasks.self, from: data) else { return DismissedTasks() }
+        return list
+    }
+
     private var ownerName: String? {
         let name = deps.settings.defaults.string(forKey: SettingsKey.ownerName)?.trimmingCharacters(in: .whitespaces) ?? ""
         return name.isEmpty ? nil : name
@@ -375,7 +381,10 @@ final class ConversationProcessor {
         let remember = SummaryCleanup.removeRepeats(freshNotes.filter { $0.section == .remember }, of: conversation.summaryItems)
         conversation.noteItems = SummaryMerge.mergeTexts(existing: conversation.noteItems,
                                                          fresh: freshNotes.filter { $0.section != .remember || remember.contains($0) })
-        conversation.taskItems = SummaryMerge.mergeTasks(existing: conversation.taskItems, fresh: digest.actionItems.map {
+        // Skip anything like a to-do the user already marked "Not a to-do".
+        let dismissed = dismissedTasks
+        let actionItems = digest.actionItems.filter { !dismissed.matches($0.task) }
+        conversation.taskItems = SummaryMerge.mergeTasks(existing: conversation.taskItems, fresh: actionItems.map {
             // The owner's own first name means "Me". Raw labels like "Speaker 2" are kept as written,
             // so naming that speaker later moves the to-do to them; until then it shows as Unassigned.
             let owner = TaskOwner.normalize($0.owner, ownerName: ownerName) == TaskOwner.me ? TaskOwner.me : $0.owner

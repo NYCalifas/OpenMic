@@ -40,7 +40,7 @@ struct TasksView: View {
                     .pickerStyle(.segmented)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
-                    if list != .done, !needingOwner.isEmpty { needsOwnerCard }
+                    if list != .done, !needingReview.isEmpty { needsOwnerCard }
                 }
                 ForEach(groups) { group in
                     Section {
@@ -73,9 +73,9 @@ struct TasksView: View {
                 }
             }
             .sheet(isPresented: $showingNeedsOwner) {
-                NeedsOwnerSheet(entries: needingOwner, owners: owners, namedIn: namedIn) { entry, owner in
-                    assign(entry, to: owner)
-                }
+                ReviewTodosSheet(entries: needingReview, owners: owners, namedIn: namedIn,
+                                 onAssign: { entry, owner in assign(entry, to: owner) },
+                                 onNotATodo: notATodo, onUndo: undoNotATodo)
             }
             .sheet(item: $addingPerson) { request in
                 AddPersonSheet(namedIn: namedIn) { person in
@@ -116,6 +116,11 @@ struct TasksView: View {
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button("Delete", systemImage: "trash", role: .destructive) { delete(entry) }
+            Button("Not a to-do", systemImage: "xmark") {
+                notATodo(entry)
+                completion.showUndo(message: "Removed “\(item.task)”", symbol: "xmark") { withAnimation { undoNotATodo(entry) } }
+            }
+            .tint(.gray)
             Button("Snooze", systemImage: "moon.zzz") { snooze(entry, .tomorrow) }
                 .tint(.indigo)
             Button("Reassign", systemImage: "person.crop.circle.badge.questionmark") { reassigning = entry }
@@ -152,6 +157,10 @@ struct TasksView: View {
                 }
             }
             Divider()
+            Button("Not a To-do", systemImage: "xmark") {
+                notATodo(entry)
+                completion.showUndo(message: "Removed “\(item.task)”", symbol: "xmark") { withAnimation { undoNotATodo(entry) } }
+            }
             Button("Delete", systemImage: "trash", role: .destructive) { delete(entry) }
         }
     }
@@ -206,23 +215,24 @@ struct TasksView: View {
     /// People for the owner picker (Me and Unassigned are added by the menus).
     private var owners: [String] { coordinator.people.ownerChoices(for: conversations) }
 
-    private var needingOwner: [TaskEntry] { TaskBoard.needingOwner(entries, tag: tag) }
+    /// No owner yet, or sounds like an idea rather than a task.
+    private var needingReview: [TaskEntry] { TaskBoard.needingReview(entries, tag: tag) }
 
     private var needsOwnerCard: some View {
-        let count = needingOwner.count
+        let count = needingReview.count
         return Button {
             showingNeedsOwner = true
         } label: {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(count == 1 ? "1 to-do needs an owner" : "\(count) to-dos need an owner")
+                    Text(count == 1 ? "1 to-do to review" : "\(count) to-dos to review")
                         .font(.subheadline.weight(.semibold))
-                    Text("Tap to assign them to you or someone")
+                    Text("Assign them, or remove ones that aren't to-dos")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("Assign").font(.subheadline.weight(.semibold))
+                Text("Review").font(.subheadline.weight(.semibold))
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
             }
             .foregroundStyle(.yellow)
@@ -233,7 +243,7 @@ struct TasksView: View {
         .buttonStyle(.plain)
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 0, trailing: 0))
-        .accessibilityHint("Shows to-dos with no owner")
+        .accessibilityHint("Shows to-dos with no owner or that sound like ideas")
     }
 
     private func shortTitle(_ list: TaskBoard.List) -> String {
@@ -258,6 +268,17 @@ struct TasksView: View {
         conversations.filter { conversation in
             conversation.speakerNames.values.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
         }.map(\.title)
+    }
+
+    /// Removes it and remembers it, so summaries skip similar ones.
+    private func notATodo(_ entry: TaskEntry) {
+        withAnimation { update(entry) { $0.isDeleted = true } }
+        coordinator.learnNotATodo(entry.item.task)
+    }
+
+    private func undoNotATodo(_ entry: TaskEntry) {
+        update(entry) { $0.isDeleted = false }
+        coordinator.forgetNotATodo(entry.item.task)
     }
 
     private func assign(_ entry: TaskEntry, to owner: String) {
@@ -289,40 +310,64 @@ struct TasksView: View {
     }
 }
 
-/// The "need an owner" list: each to-do with an owner menu (Me, People, Add Person…).
-struct NeedsOwnerSheet: View {
+/// Review To-dos: each to-do with no owner (or that sounds like an idea) gets three one-tap
+/// choices: It's mine, Assign…, or Not a to-do (removed, with Undo, and similar ones are skipped later).
+struct ReviewTodosSheet: View {
     let entries: [TaskEntry]
     let owners: [String]
     let namedIn: (String) -> [String]
     let onAssign: (TaskEntry, String) -> Void
+    let onNotATodo: (TaskEntry) -> Void
+    let onUndo: (TaskEntry) -> Void
     @Environment(RecordingCoordinator.self) private var coordinator
     @Environment(\.dismiss) private var dismiss
     @State private var addingFor: TaskEntry?
+    @State private var completion = CompletionController()
 
     var body: some View {
         NavigationStack {
             List {
                 if entries.isEmpty {
-                    ContentUnavailableView("All assigned", systemImage: "checkmark.circle",
+                    ContentUnavailableView("All reviewed", systemImage: "checkmark.circle",
                                            description: Text("Every open to-do has an owner."))
                 }
                 ForEach(entries) { entry in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(entry.item.task)
-                        HStack {
+                    VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.item.task)
                             Text(entry.conversationTitle).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-                            Spacer()
-                            Menu {
-                                OwnerMenuItems(choices: owners, selected: entry.item.owner,
-                                               onPick: { onAssign(entry, $0) },
-                                               onAddPerson: { addingFor = entry })
-                            } label: {
-                                Label("Assign", systemImage: "person.crop.circle.badge.questionmark")
-                                    .font(.subheadline.weight(.semibold))
-                            }
                         }
+                        if TaskQuality.isVague(entry.item.task) {
+                            Label("Sounds like an idea, not a task", systemImage: "exclamationmark.triangle.fill")
+                                .font(.footnote)
+                                .foregroundStyle(.yellow)
+                        }
+                        HStack(spacing: 8) {
+                            Button("It's mine") { withAnimation { onAssign(entry, TaskOwner.me) } }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(entry.item.isMine)
+                            Menu("Assign…") {
+                                OwnerMenuItems(choices: owners, selected: entry.item.owner,
+                                               onPick: { owner in withAnimation { onAssign(entry, owner) } },
+                                               onAddPerson: { addingFor = entry })
+                            }
+                            .buttonStyle(.bordered)
+                            Button("Not a to-do", role: .destructive) { notATodo(entry) }
+                                .buttonStyle(.bordered)
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .controlSize(.small)
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 4)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button("Not a to-do", systemImage: "xmark", role: .destructive) { notATodo(entry) }
+                    }
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if let undo = completion.undo {
+                    UndoToast(item: undo) { completion.performUndo() }
+                        .padding(.bottom, 8)
                 }
             }
             .sheet(item: $addingFor) { entry in
@@ -330,7 +375,7 @@ struct NeedsOwnerSheet: View {
                     if let saved = coordinator.people.save(person) { onAssign(entry, saved.name) }
                 }
             }
-            .navigationTitle("Needs an Owner")
+            .navigationTitle(entries.isEmpty ? "Review To-dos" : "Review To-dos · \(entries.count)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -339,5 +384,12 @@ struct NeedsOwnerSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private func notATodo(_ entry: TaskEntry) {
+        withAnimation { onNotATodo(entry) }
+        completion.showUndo(message: "Removed “\(entry.item.task)”", symbol: "xmark") {
+            withAnimation { onUndo(entry) }
+        }
     }
 }

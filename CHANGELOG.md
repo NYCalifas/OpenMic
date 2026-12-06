@@ -9,6 +9,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - **Smarter to-do tags.** "Work" now only comes from a work context: a meeting, a place named Work or an office, or a calendar event. Everyday conversations get Personal, Errand or Follow-up. Tags you set yourself are kept.
 
 ### Changed (next build)
+- **Review To-dos** (Harvey approved 2026-12-06). The yellow card now reads "N to-dos to review". It covers to-dos with no owner and ones that sound like an idea rather than a task, which get a "Sounds like an idea, not a task" warning.
+  - Each item gets three one-tap choices: **It's mine**, **Assign…** (People or Add Person) and **Not a to-do**. Swipe left also works.
+  - **Not a to-do** removes the item (with Undo) and remembers it. Future summaries skip to-dos with 60% or more word overlap. It's also in the To-dos list's swipe and long-press menus. "Delete everything" clears this memory.
+- **Stricter to-do rules.** Summaries only create to-dos for real commitments ("I'll…", "I need to…", "let's…"), accepted requests and concrete errands. Wishes, ideas, "maybe someday", descriptions of what's happening right now, and TV, music or video lines are left out.
 - **Transcript in paragraphs** (Harvey approved 2026-12-06). Back-to-back lines ("segments") from the same speaker now read as one paragraph, with the speaker's name and start time shown once. A new paragraph starts when the speaker changes, after a pause of more than 10 seconds, every minute in long monologues, and after a listening gap.
   - Tap a sentence to edit it, revert it, say who said it, or copy it. Each sentence is still its own segment, so source links, edits and Update Summary work as before.
   - Tapping a summary line scrolls to the paragraph and highlights only the source sentences.

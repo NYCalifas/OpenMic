@@ -61,6 +61,16 @@ public enum TaskBoard {
         public var entries: [TaskEntry]
     }
 
+    /// The Review To-dos list: open to-dos with no owner, or that sound like an idea (TaskQuality.isVague).
+    public static func needingReview(_ entries: [TaskEntry], tag: TaskTag? = nil) -> [TaskEntry] {
+        entries.filter { entry in
+            let item = entry.item
+            guard !item.isDeleted, !item.isDone, item.isUnassigned || TaskQuality.isVague(item.task) else { return false }
+            if let tag, !item.tags.contains(tag) { return false }
+            return true
+        }
+    }
+
     /// Entries in a smart list, optionally limited to one tag.
     public static func filter(_ entries: [TaskEntry], list: List, tag: TaskTag? = nil, now: Date = Date()) -> [TaskEntry] {
         entries.filter { entry in
