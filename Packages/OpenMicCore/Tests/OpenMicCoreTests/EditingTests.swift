@@ -451,3 +451,39 @@ struct PeopleTests {
         #expect(!person.wantsVoice)
     }
 }
+
+@Suite("Transcript paragraphs")
+struct TranscriptParagraphTests {
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func seg(_ speaker: String?, _ start: TimeInterval, _ length: TimeInterval = 2) -> TranscriptParagraphs.Segment {
+        .init(id: UUID(), speakerKey: speaker, startedAt: t0.addingTimeInterval(start), endedAt: t0.addingTimeInterval(start + length))
+    }
+
+    @Test func joinsSameSpeakerTurns() {
+        // The "3 bags" exchange: 7 segments, 4 turns.
+        let segments = [seg("1", 0), seg("2", 3, 1), seg("2", 4), seg("1", 6, 4), seg("1", 11), seg("2", 20), seg("2", 28)]
+        let paragraphs = TranscriptParagraphs.group(segments)
+        #expect(paragraphs.map(\.segmentIDs.count) == [1, 2, 2, 2])
+        #expect(paragraphs.map(\.speakerKey) == ["1", "2", "1", "2"])
+        #expect(paragraphs[1].startedAt == t0.addingTimeInterval(3))
+        #expect(paragraphs[1].id == segments[1].id)
+    }
+
+    @Test func breaksOnLongPauseSpanAndGaps() {
+        let pause = [seg("1", 0), seg("1", 20)]
+        #expect(TranscriptParagraphs.group(pause).count == 2)
+        let long = (0..<8).map { seg("1", Double($0) * 10, 9) }        // 80 s monologue
+        #expect(TranscriptParagraphs.group(long).map(\.segmentIDs.count) == [6, 2])
+        let gap = [seg("1", 0), seg("1", 3)]
+        #expect(TranscriptParagraphs.group(gap, breakBefore: [gap[1].id]).count == 2)
+        #expect(TranscriptParagraphs.group([]).isEmpty)
+    }
+
+    @Test func findsParagraphForASegment() {
+        let segments = [seg("1", 0), seg("1", 2), seg("2", 5)]
+        let paragraphs = TranscriptParagraphs.group(segments)
+        #expect(TranscriptParagraphs.paragraphID(containing: segments[1].id, in: paragraphs) == segments[0].id)
+        #expect(TranscriptParagraphs.paragraphID(containing: UUID(), in: paragraphs) == nil)
+    }
+}

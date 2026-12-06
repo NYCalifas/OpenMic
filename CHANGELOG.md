@@ -13,6 +13,11 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - **Smarter to-do tags.** "Work" now only comes from a work context: a meeting, a place named Work or an office, or a calendar event. Everyday conversations get Personal, Errand or Follow-up. Tags you set yourself are kept.
 
 ### Changed (next build)
+- **Transcript in paragraphs** (Harvey approved 2026-12-06). Back-to-back lines ("segments") from the same speaker now read as one paragraph, with the speaker's name and start time shown once. A new paragraph starts when the speaker changes, after a pause of more than 10 seconds, every minute in long monologues, and after a listening gap.
+  - Tap a sentence to edit it, revert it, say who said it, or copy it. Each sentence is still its own segment, so source links, edits and Update Summary work as before.
+  - Tapping a summary line scrolls to the paragraph and highlights only the source sentences.
+  - Tap a paragraph's speaker name to change who said the whole paragraph, or to rename the speaker.
+  - A Paragraphs | Lines switch above the transcript brings back the old one-line-per-segment view, and it's remembered.
 - **My To-dos has three tabs: Mine · Others · Done** (Harvey picked layout A). Each to-do is in exactly one tab, so the counts no longer overlap.
   - Upcoming is gone. Each tab is grouped by date (Overdue, Today, Tomorrow, Next 7 Days, Later, No Date). A snoozed to-do stays in its tab under its snooze date instead of disappearing.
   - Others shows to-dos owned by people you've named. Tab counts follow the tag filter.
