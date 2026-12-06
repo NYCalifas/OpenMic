@@ -147,7 +147,7 @@ struct TaskRowView: View {
 
     private var metadata: some View {
         HStack(spacing: 6) {
-            Text(detail ?? item.owner)
+            Text(detail ?? TaskOwner.normalize(item.owner))
                 .fontWeight(.semibold)
                 .foregroundStyle(item.isMine && detail == nil ? Color.accentColor : .secondary)
                 .lineLimit(1)

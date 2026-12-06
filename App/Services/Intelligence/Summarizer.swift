@@ -40,7 +40,8 @@ struct ActionItemDigest {
     @Guide(description: "Due date as YYYY-MM-DD if a day was said or clearly implied (resolve words like \"Friday\" from the conversation date). Empty if none.")
     var dueDate: String
 
-    @Guide(description: "The best category for this task.", .anyOf(TaskTag.allCases.map(\.rawValue)))
+    @Guide(description: "The best category: Work only for job tasks; Personal for home, family and self; Errand for shopping and pickups; Follow-up for checking back with someone.",
+           .anyOf(TaskTag.allCases.map(\.rawValue)))
     var tag: String
 }
 

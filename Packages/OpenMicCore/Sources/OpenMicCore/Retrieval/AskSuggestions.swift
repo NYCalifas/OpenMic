@@ -83,7 +83,7 @@ public enum AskSuggestions {
                 }
             }
             // Things other people said they'd do.
-            for task in source.tasks where !task.isMine && !task.isDone && !task.isDeleted && !task.owner.isEmpty
+            for task in source.tasks where !task.isMine && !task.isUnassigned && !task.isDone && !task.isDeleted
                 && !task.owner.hasPrefix("Speaker ") {
                 add(Suggestion(question: "What did \(task.owner) agree to do?",
                                context: "Open to-do from \(task.owner) · \(source.title)", kind: .waiting,
@@ -172,7 +172,7 @@ public enum AskSuggestions {
                 questions.append("What was decided about \(topic)?")
             }
             let open = source.tasks.filter { !$0.isDone && !$0.isDeleted }
-            if let other = open.first(where: { !$0.isMine && !$0.owner.hasPrefix("Speaker ") && !$0.owner.isEmpty }) {
+            if let other = open.first(where: { !$0.isMine && !$0.isUnassigned }) {
                 questions.append("What did \(other.owner) agree to do?")
             } else if open.contains(where: \.isMine) {
                 questions.append("What did I promise to do in \(source.title)?")

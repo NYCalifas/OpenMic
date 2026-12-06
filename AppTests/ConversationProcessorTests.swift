@@ -495,7 +495,7 @@ struct ConversationProcessorTests {
         let processor = makeProcessor(reminders: reminders)
         let conversation = try await summarizedConversation(processor)
         let task = try #require(conversation.taskItems.first)
-        #expect(task.tags == [.work])
+        #expect(task.tags == [.personal])                             // no meeting, work place or event: Work → Personal
         let reminderID = try #require(task.reminderID)                 // pushed after summarizing
         #expect(reminders.reminders[reminderID]?.done == false)
 

@@ -172,9 +172,13 @@ struct SummaryEditSheet: View {
 /// Edit a to-do: wording, who owns it, due date, or delete it.
 struct TaskEditSheet: View {
     let task: TaskItem
+    /// People for the owner menu (Me and Unassigned are always offered).
     let owners: [String]
+    var namedIn: (String) -> [String] = { _ in [] }
     let onSave: (TaskItem) -> Void
+    @Environment(RecordingCoordinator.self) private var coordinator
     @Environment(\.dismiss) private var dismiss
+    @State private var addingPerson = false
     @State private var draft = TaskItem(task: "", owner: "Me")
     @State private var hasDueDate = false
 
@@ -183,8 +187,17 @@ struct TaskEditSheet: View {
             Form {
                 Section("To-do") {
                     TextField("Task", text: $draft.task, axis: .vertical).lineLimit(1...4)
-                    Picker("Owner", selection: $draft.owner) {
-                        ForEach(allOwners, id: \.self) { Text($0).tag($0) }
+                    LabeledContent("Owner") {
+                        Menu {
+                            OwnerMenuItems(choices: owners, selected: draft.owner,
+                                           onPick: { draft.owner = $0 },
+                                           onAddPerson: { addingPerson = true })
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(ownerLabel)
+                                Image(systemName: "chevron.up.chevron.down").font(.caption)
+                            }
+                        }
                     }
                 }
                 Section("Tags") {
@@ -217,6 +230,11 @@ struct TaskEditSheet: View {
                     }
                 }
             }
+            .sheet(isPresented: $addingPerson) {
+                AddPersonSheet(namedIn: namedIn) { person in
+                    if let saved = coordinator.people.save(person) { draft.owner = saved.name }
+                }
+            }
             .navigationTitle("Edit To-do")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -228,6 +246,8 @@ struct TaskEditSheet: View {
                         var updated = draft
                         updated.task = updated.task.trimmingCharacters(in: .whitespacesAndNewlines)
                         if !hasDueDate { updated.dueDate = nil } else if updated.dueDate == nil { updated.dueDate = .now }
+                        // Picking the same owner keeps the raw label ("Speaker 2"), so naming that speaker still moves it.
+                        if TaskOwner.normalize(updated.owner) == TaskOwner.normalize(task.owner) { updated.owner = task.owner }
                         if updated.task != task.task || updated.owner != task.owner || updated.tags != task.tags
                             || updated.dueDate != task.dueDate { updated.isUserEdited = true }
                         onSave(updated)
@@ -243,7 +263,9 @@ struct TaskEditSheet: View {
         }
     }
 
-    private var allOwners: [String] { owners.contains(task.owner) ? owners : owners + [task.owner] }
+    private var ownerLabel: String {
+        TaskOwner.isMe(draft.owner) ? TaskOwner.me : coordinator.people.book.label(for: draft.owner)
+    }
 }
 
 // MARK: - Speaker name
@@ -260,6 +282,8 @@ struct SpeakerNameSheet: View {
     let hasAudio: Bool
     /// Names already remembered (consent on file).
     let remembered: [String]
+    /// People you added: quick picks, and "Offer to recognize their voice" turns Remember voice on.
+    var people: [Person] = []
     let onSave: (_ name: String, _ remember: Bool) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -296,6 +320,14 @@ struct SpeakerNameSheet: View {
                     Button("This is me", systemImage: "person.crop.circle") { finish("Me", remember: false) }
                 } footer: {
                     Text("Names stay in this conversation unless you remember the voice.")
+                }
+                let picks = people.filter { $0.name.caseInsensitiveCompare(trimmed) != .orderedSame }
+                if !picks.isEmpty {
+                    Section("Your People") {
+                        ForEach(picks) { person in
+                            Button(person.displayName, systemImage: "person.crop.circle") { name = person.name }
+                        }
+                    }
                 }
                 if canRemember, !trimmed.isEmpty, !isMe {
                     Section {
@@ -350,7 +382,13 @@ struct SpeakerNameSheet: View {
                 name = initialName
                 if suggestion == nil { nameFocused = true }
             }
-            .onChange(of: trimmed) { remember = false; confirmed = false }
+            .onChange(of: trimmed) {
+                // A person added with "Offer to recognize their voice" pre-turns on Remember voice.
+                // The consent checkbox is still required before anything is saved.
+                remember = canRemember && hasAudio && !isRemembered
+                    && people.contains { $0.wantsVoice && $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }
+                confirmed = false
+            }
         }
         .presentationDetents([.medium, .large])
     }

@@ -154,3 +154,24 @@ public enum ConversationKindDetector {
         return shared / conversation >= 0.5 || shared / meeting >= 0.5
     }
 }
+
+/// Fixes the model's to-do tag with what OpenMic knows about the conversation:
+/// "Work" only comes from a work context (a meeting, a Work place or a calendar event).
+public enum TaskTagRules {
+    public static func adjust(_ tags: [TaskTag], kind: ConversationKind?, isWorkContext: Bool) -> [TaskTag] {
+        let workContext = isWorkContext || kind == .meeting
+        var result = tags.map { tag -> TaskTag in
+            tag == .work && !workContext ? .personal : tag
+        }
+        if result.isEmpty { result = [workContext ? .work : .personal] }
+        var seen: Set<TaskTag> = []
+        return result.filter { seen.insert($0).inserted }
+    }
+
+    /// A place OpenMic named Work (or an office), or a calendar event during the conversation.
+    public static func isWorkContext(placeName: String?, hasCalendarEvent: Bool) -> Bool {
+        if hasCalendarEvent { return true }
+        guard let placeName else { return false }
+        return ["work", "office"].contains { placeName.localizedCaseInsensitiveContains($0) }
+    }
+}

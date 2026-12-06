@@ -105,6 +105,11 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    NavigationLink {
+                        PeopleListView()
+                    } label: {
+                        LabeledContent("People", value: "\(coordinator.people.people.count)")
+                    }
                     Toggle("Recognize people I name", isOn: $recognizeOthers)
                     if recognizeOthers || !coordinator.rememberedPeople.isEmpty {
                         NavigationLink {
@@ -117,7 +122,8 @@ struct SettingsView: View {
                     Text("Other People")
                 } footer: {
                     Text("""
-                        When on, naming a speaker offers "Remember voice", only after you confirm that person agreed. \
+                        People are who you can assign to-dos to (name and relationship only). \
+                        When Recognize is on, naming a speaker offers "Remember voice", only after you confirm that person agreed. \
                         OpenMic then labels them, or suggests "Maya?" when it isn't sure. Voices stay on this iPhone. \
                         Nobody else's voice is stored without that confirmation.
                         """)

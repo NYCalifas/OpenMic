@@ -172,7 +172,10 @@ public struct TaskItem: Codable, Hashable, Sendable, Identifiable {
     /// A due date alone doesn't count: the model sets those too. Due dates the user picks mark the to-do edited.
     public var hasUserState: Bool { isDone || isUserEdited || isDeleted || snoozedUntil != nil }
 
-    public var isMine: Bool { owner.caseInsensitiveCompare("Me") == .orderedSame }
+    /// "Me", or a raw "You" from the model.
+    public var isMine: Bool { TaskOwner.isMe(owner) }
+    /// No real owner yet ("Speaker 2", "Unknown"…).
+    public var isUnassigned: Bool { TaskOwner.isUnassigned(owner) }
 
     public mutating func setDone(_ done: Bool, at date: Date = Date()) {
         isDone = done

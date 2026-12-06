@@ -131,7 +131,8 @@ struct ConversationDetailView: View {
                                  suggestion: conversation.speakerNames[key] == nil ? conversation.speakerSuggestions[key] : nil,
                                  canRemember: recognizeOthers,
                                  hasAudio: !conversation.audioClips.isEmpty,
-                                 remembered: coordinator.rememberedPeople.map(\.name)) { name, remember in
+                                 remembered: coordinator.rememberedPeople.map(\.name),
+                                 people: coordinator.people.people) { name, remember in
                     saveName(name, remember: remember)
                 }
             }
@@ -433,14 +434,8 @@ struct ConversationDetailView: View {
         updateTask(updated.id) { $0 = updated }
     }
 
-    private var ownerChoices: [String] {
-        var names = ["Me"]
-        for key in conversation.speakerKeys {
-            let name = conversation.speakerName(for: key)
-            if !names.contains(name) { names.append(name) }
-        }
-        return names
-    }
+    /// People for the owner menu: your people plus names used in this conversation.
+    private var ownerChoices: [String] { coordinator.people.ownerChoices(for: [conversation]) }
 
     /// - Parameter remember: the user checked "I confirm … agreed to be recognized".
     private func saveName(_ name: String, remember: Bool = false) {
@@ -486,7 +481,7 @@ struct ConversationDetailView: View {
             text += "\nKey points:\n" + conversation.keyPoints.map { "• \($0)" }.joined(separator: "\n")
         }
         if !conversation.actionItems.isEmpty {
-            text += "\n\n\(tasksTitle):\n" + conversation.actionItems.map { "• \($0.owner): \($0.task)" }.joined(separator: "\n")
+            text += "\n\n\(tasksTitle):\n" + conversation.actionItems.map { "• \(TaskOwner.normalize($0.owner)): \($0.task)" }.joined(separator: "\n")
         }
         return text
     }
