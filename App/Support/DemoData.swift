@@ -104,6 +104,7 @@ enum DemoData {
                 memory.conversation = conversation
                 context.insert(memory)
             }
+            conversation.backfillSourcedItems()     // link sample sentences to their source lines
         }
         UserDefaults.standard.set(true, forKey: SettingsKey.locationTagging)   // show Places with sample data
         try? context.save()

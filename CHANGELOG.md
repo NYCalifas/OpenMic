@@ -3,6 +3,97 @@
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
+
+### Added (next build)
+- **Summaries by conversation type.** Meetings get standard minutes: when, where, attendees, purpose, discussion, decisions, action items, open questions and the next meeting. Everyday conversations get "the Gist": what it was about, what's worth remembering (people, places, recommendations, dates), promises and things to follow up on.
+  - OpenMic picks the type from your calendar (opt-in, Settings › Summaries › "Use Calendar to spot meetings"), the length (around 15, 30 or 60 min), how many people spoke, meeting phrases and the place.
+  - Tap the type badge on a conversation to change it; the summary is rewritten in that format and your pins and edits are kept.
+  - Edit summary now groups lines by section (Decisions, Worth remembering, …).
+
+### Changed (next build)
+- **Easier-to-skim summaries:** one idea per line, a blank line between topics, and a bold label such as "Decisions" with bullets when 2+ points belong together. Every line still taps through to where it was said, and edits and pins are kept. Share uses the same layout. Older conversations show one sentence per line; "Update summary" gives them the new layout.
+
+### Added (build 11)
+- **Your voice ("Me"):** Settings › Your Voice records a 30-second reading. New conversations then label you as "Me" automatically, so your to-dos are attributed to you.
+  - Tapping a speaker and choosing "This is me" teaches OpenMic more, while that conversation's audio still exists ("Keep audio recordings" on).
+  - Very close automatic matches also refine your voice over time (colds, rooms, AirPods).
+  - The profile is stored only on this iPhone, excluded from backups, and removed by "Delete My Voice" or "Delete everything".
+- **Recognize people you name (off by default):** Settings › Other People › "Recognize people I name".
+  - When you name a speaker, "Remember [name]'s voice" appears. It saves only after you check "I confirm [name] agreed to be recognized".
+  - Future conversations label remembered people automatically. When OpenMic is fairly but not fully sure, the speaker shows as "Maya?"; tap to confirm. Suggestions aren't used in summaries until confirmed.
+  - Settings › Remembered Voices lists each person with the date they agreed, and lets you forget them one by one.
+- **Use voice to learn who's speaking** (Settings › Learning Voices, off by default): holds each conversation's audio on the iPhone for 24 hours so "This is me" and "Remember voice" can learn from it, then deletes it. Without it (and without Keep audio recordings), audio is still deleted right after transcription.
+- Naming a speaker now opens a "Who Is This?" sheet instead of an alert.
+
+### Changed (build 14)
+- When summaries can't run, the Today banner now says why and what to do: Apple Intelligence is off (with the Settings path), still downloading, the iPhone's language isn't supported, the iPhone can't run it, or Apple's safety filter declined that conversation. It no longer says "will try again automatically" when it can't.
+- Conversations saved without a summary (Apple Intelligence off, downloading or busy) are summarized automatically once it's available, and the banner clears.
+
+### Fixed (build 13)
+- Crash on the Today screen (9 TestFlight crash reports, builds 8–12): a card could redraw a conversation that OpenMic had just deleted for being too short. Every screen that lists conversations now skips deleted ones, and an open conversation shows "Conversation Removed".
+- Each TestFlight upload keeps its crash symbols (build/dSYMs/<build>) so older crash reports stay readable.
+
+### Added (build 12)
+- **Ask suggestions from your own conversations:** suggested questions are built on this iPhone from the last 7 days (named people, open to-dos, places, topics). Generic questions remain as a fallback.
+  - Three layouts, picked in Settings › Ask › Suggestions with a preview of each: **Smarter list** (default, with a "why" line and Shuffle), **Grouped rows** and **By recent conversation**.
+
+### Changed (build 12)
+- **Send after pause** (Settings › Ask): choose how long a pause sends a spoken question: Fast (1 s, the new default), Normal (1.5 s, the old timing) or Relaxed (2.5 s). Nothing said for 8 s still cancels.
+
+### Changed (build 11)
+- Gap markers say why listening paused: "(Phone call)" for Phone, FaceTime and VoIP calls, "(AirPods disconnected)", "(Mic muted)" or "(Another app)".
+
+### Fixed (build 10)
+- Crash when another app (for example a voice assistant or dictation) took the mic while listening. Auto-resume restarted the mic while the old audio tap was still installed. The tap is now released when the interruption begins and cleared before every start.
+
+### Added (build 9)
+- **Auto-resume:** when a call, Siri or another app (e.g. a voice assistant) takes the mic, OpenMic checks every 5 s and resumes on its own as soon as the mic is free. It asks for a tap only after 30 minutes.
+- **Gap markers:** "Paused 2:14–2:31 PM (call)" on Today and inside a conversation's transcript, for any pause you didn't ask for (call, another app, audio device change, iOS closing the app).
+- **"Listening stopped" alert:** a safety-net notification that fires if listening has been off for 3 minutes without you stopping it, including when iOS closes OpenMic.
+
+- **Mic switch (iPhone or AirPods):**
+  - The listening bar shows the mic in use as plain grey text. Press and hold the bar to pause or switch mics.
+  - The Live Activity puts the same buttons on the Lock Screen and in the Dynamic Island.
+  - Control Center gets an "OpenMic Mic" control.
+  - AirPods use full-bandwidth recording where supported. Capture falls back to the iPhone mic when AirPods disconnect.
+
+### Changed (build 9)
+- Speaker labeling runs in 10-minute windows and matches voices across them, so memory stays about 40 MB however long a conversation runs (was about 230 MB per hour, capped at 1 hour).
+- Audio is written as crash-safe ADTS AAC and saved every 60 s. Clips cut off when iOS closes the app are recovered at the next launch.
+
+### Fixed (build 8)
+- Ask: passages are stored even when the on-device embedding model returns nothing, and ranked by keywords. Launch re-indexes conversations that had no passages, so key points like "A party for Alex is scheduled at 4:30" are searchable ("Searched 0 conversations" bug).
+- Summaries say "You" instead of "Me" ("You are reminded to do laundry"); existing summaries are rewritten once.
+### Added
+- **Transcript editing (the transcript is the source of truth):** tap a line to fix it, tap a name to change who said it. The original text is kept with Revert. An "Update summary" banner regenerates the summary while keeping pins, edits and to-do state.
+- **Source links:** summary sentences (subtle dotted underline), key points and to-dos jump to the lines they came from, highlight them with an inline Edit button, and offer "Back to summary".
+- **Direct edits:** pin or edit summary sentences and key points; edit, reassign, tag, date or delete to-dos.
+- **Learned words:** a word corrected twice becomes a transcription hint (SpeechAnalyzer contextual strings). Manage in Settings.
+- **To-dos tab:** smart lists (Mine, Waiting, Upcoming, Done), group by date, person, conversation or place, tag filter, swipe to complete, snooze, reassign or delete.
+- AI-extracted due dates and suggested tags (Work, Personal, Follow-up, Errand).
+- Reminders-style completion: the circle checks with a light haptic, the row slides into Done after about a second, with an Undo toast.
+- **Apple Reminders sync** (opt-in): your own to-dos go to an "OpenMic" list; completion syncs both ways.
+- Today's tiles are tappable: **Conversations today** opens Library filtered to today, **My open to-dos** opens To-dos › Mine, and **Talk time today** opens Insights. Insights shows today and all-time talk time, a 7- or 30-day chart, and time by person or place.
+- **Smarter Ask:**
+  - Searches summaries, key points and to-dos too.
+  - Built-in lookups for to-dos, counts, people and talk time cover every stored conversation.
+  - Understands "last Tuesday", "in March", "2 weeks ago", "last month" and "past 10 days".
+  - Filters by person ("What did Maya say…").
+  - Follow-up questions keep context.
+  - Shows what was searched ("Searched 12 conversations · last week").
+- **Retention keeps what matters:** old transcripts are removed on schedule, but summaries, key points and to-dos stay searchable.
+- **Compact search index:** int8 embeddings, about 4× smaller and faster. Existing indexes are converted once.
+- **Speak to ask** (Settings › Ask, off by default): tapping the Ask field starts on-device dictation with live text. The question sends itself about 1.5 s after you stop talking. Cancel or switch to the keyboard at any time. Background listening pauses while you ask. In typing mode, a mic button dictates once.
+- **Places redesign:** each pin is one Place, grouping conversations within about 100 m. Pins show a count badge and grow with activity.
+  - Names are picked automatically: Home or Work from when you talk there, Gym from the place name, otherwise the point of interest or address. Renaming a place applies to every conversation there.
+  - Zoomed out, nearby places cluster ("3 places · 87"). You can filter by time (Today, Week, Month, All) and by person, and switch between Map and List. List ranks places.
+  - A place's sheet groups its conversations by day and has search. From there you can rename the place, change its area size, merge it with a nearby place, or move a conversation to a new place. Everything stays on device.
+- All-time talk time is kept in a small ledger that survives the 30-day cleanup.
+### Fixed
+- "My to-dos" showed 0: it only counted today's conversations, and to-dos from earlier builds weren't converted. It now counts all your open to-dos. Older conversations are upgraded at launch (with dates read from the to-do text), and renaming a speaker moves their to-dos to the new name, so naming yourself "Me" makes them yours.
+### Changed
+- Settings moved from the tab bar to a gear button on Today, Library, Places and To-dos.
+- Ask is now a chat-style thread. The question field is pinned at the bottom in a Liquid Glass bar above the keyboard and tab bar (TestFlight feedback).
 ### Added
 - TestFlight pipeline: `make archive` / `make testflight`, automatic signing through Config/Signing.xcconfig plus a gitignored Local.xcconfig, ExportOptions, export compliance key, placeholder app icon, and docs/RELEASING.md.
 ### Fixed

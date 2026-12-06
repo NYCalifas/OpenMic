@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import OpenMicCore
 import SwiftData
+import WidgetKit
 
 /// What the UI shows about the microphone.
 enum ListeningStatus: Equatable {
@@ -23,16 +24,27 @@ final class RecordingCoordinator {
     let processor: ConversationProcessor
     let batteryLogger: BatteryTestLogger
     let location: LocationService
+    let places: PlaceStore
+    let route = AudioRouteMonitor()
+    private let liveActivity = LiveActivityManager()
+    private let voiceProfiles: VoiceProfileStoring = FileVoiceProfileStore()
+    /// The enrolled "Me" voice, or nil before setup.
+    private(set) var ownerVoice: VoiceProfile?
+    /// People the user chose to remember, with their consent.
+    private(set) var rememberedPeople: [KnownVoice] = []
     private let services: AppServices
     private var closeTimer: Timer?
 
     init(services: AppServices, context: ModelContext) {
         self.services = services
         self.location = services.locationService
+        self.places = PlaceStore(defaults: services.settings.defaults)
+        let calls = CallMonitor()
         self.listening = ListeningController(capture: services.capture,
                                              permissions: services.permissions,
                                              notifications: services.notifications,
-                                             settings: services.settings)
+                                             settings: services.settings,
+                                             isOnCall: { calls.isOnCall })
         self.processor = ConversationProcessor(context: context, dependencies: .init(
             transcriber: services.transcriber,
             diarizer: services.diarizer,
@@ -42,7 +54,12 @@ final class RecordingCoordinator {
             location: services.locationService,
             conditions: services.conditions,
             background: services.background,
-            settings: services.settings))
+            settings: services.settings,
+            reminders: services.reminders,
+            calendar: services.calendar,
+            voiceProfiles: voiceProfiles))
+        self.ownerVoice = voiceProfiles.load()
+        self.rememberedPeople = voiceProfiles.loadPeople()
         self.batteryLogger = BatteryTestLogger(container: context.container)
 
         let location = services.locationService
@@ -63,7 +80,61 @@ final class RecordingCoordinator {
                 Task { await self.processor.processIfAllowed() }
             }
         }
+        listening.onStatusChanged = { [weak self] in self?.syncMicSurfaces() }
+        route.onChange = { [weak self] in self?.listening.refreshActiveMic() }
+        IntentBridge.setMic = { [weak self] title in
+            guard let self, let choice = MicChoice.allCases.first(where: { $0.title == title }) else { return }
+            switchMic(to: choice)
+        }
+        IntentBridge.setListening = { [weak self] on in
+            guard let self else { return }
+            if on { await listening.start() } else { listening.stop() }
+        }
+        observeMicRequests()
+        listening.onGap = { [weak self] gap in
+            guard let self else { return }
+            processor.context.insert(ListeningGap(gap))
+            try? processor.context.save()
+        }
         services.notifications.registerCategories()
+    }
+
+    // MARK: Microphone (listening bar, Live Activity, Control Center)
+
+    var micChoice: MicChoice { listening.micChoice }
+    /// What the bar shows: the mic actually in use.
+    var activeMic: MicChoice { listening.activeMic }
+
+    func switchMic(to choice: MicChoice) {
+        listening.switchMic(to: choice)
+    }
+
+    private func syncMicSurfaces() {
+        if SharedStore.micChoiceRaw != listening.micChoice.title {
+            SharedStore.micChoiceRaw = listening.micChoice.title
+            ControlCenter.shared.reloadControls(ofKind: "app.openmic.mic-control")
+        }
+        SharedStore.isListening = listening.isListening
+        liveActivity.update(wantsListening: listening.wantsListening, isListening: listening.isListening,
+                            since: listening.listeningSince, mic: listening.activeMic.title,
+                            airPodsAvailable: route.headsetConnected)
+    }
+
+    /// The Control Center toggle can run outside the app; it writes the choice to
+    /// the app group and pings us.
+    private func observeMicRequests() {
+        let center = CFNotificationCenterGetDarwinNotifyCenter()
+        let observer = Unmanaged.passUnretained(self).toOpaque()
+        CFNotificationCenterAddObserver(center, observer, { _, observer, _, _, _ in
+            guard let observer else { return }
+            let coordinator = Unmanaged<RecordingCoordinator>.fromOpaque(observer).takeUnretainedValue()
+            Task { @MainActor in
+                if let choice = MicChoice.allCases.first(where: { $0.title == SharedStore.micChoiceRaw }),
+                   choice != coordinator.micChoice {
+                    coordinator.switchMic(to: choice)
+                }
+            }
+        }, SharedStore.micRequestNotification as CFString, nil, .deliverImmediately)
     }
 
     // MARK: UI state
@@ -99,11 +170,114 @@ final class RecordingCoordinator {
     func processAll() async { await processor.processAll() }
     func processIfAllowed() async { await processor.processIfAllowed() }
     func resummarize(_ conversation: Conversation) async { await processor.resummarize(conversation) }
+    func editSegment(_ segment: TranscriptSegment, text: String) { processor.editSegment(segment, text: text) }
+    func revertSegment(_ segment: TranscriptSegment) { processor.revertSegment(segment) }
+    func reassignSpeaker(of segment: TranscriptSegment, to key: String) { processor.reassignSpeaker(of: segment, to: key) }
+    func commitEdits(to conversation: Conversation) { processor.commitEdits(to: conversation) }
+    func updateTask(_ id: UUID, in conversation: Conversation, _ change: (inout TaskItem) -> Void) {
+        processor.updateTask(id, in: conversation, change)
+    }
+    func syncAllReminders() { processor.syncAllReminders() }
+    var talkTimeLedger: TalkTimeLedger { services.settings.talkTimeLedger }
+
+    /// Learned words plus people's names, to help dictation hear them.
+    var vocabularyHints: [String] {
+        let names = ((try? processor.context.fetch(FetchDescriptor<Conversation>())) ?? [])
+            .flatMap { $0.speakerNames.values }
+            .filter { $0 != "Me" }
+        return Array(Set(services.settings.personalVocabulary.terms + names)).sorted().prefix(100).map { $0 }
+    }
+
+    /// Groups located conversations into Places and syncs their names.
+    func refreshPlaces() {
+        let located = (try? processor.context.fetch(FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.latitude != nil }))) ?? []
+        places.refresh(located)
+        try? processor.context.save()
+    }
+
+    /// Turns Reminders sync on (asking for access the first time) or off.
+    /// Returns whether sync is on afterwards.
+    func setRemindersSync(_ on: Bool) async -> Bool {
+        let defaults = services.settings.defaults
+        guard on else {
+            defaults.set(false, forKey: SettingsKey.remindersSync)
+            return false
+        }
+        guard let service = services.reminders as? RemindersSyncService, await service.requestAccess() else {
+            defaults.set(false, forKey: SettingsKey.remindersSync)
+            return false
+        }
+        defaults.set(true, forKey: SettingsKey.remindersSync)
+        processor.syncAllReminders()
+        return true
+    }
+    /// Turns calendar meeting detection on (asks for calendar access) or off.
+    func setCalendarMeetings(_ on: Bool) async -> Bool {
+        let defaults = services.settings.defaults
+        guard on, let service = services.calendar as? CalendarService, await service.requestAccess() else {
+            defaults.set(false, forKey: SettingsKey.calendarMeetings)
+            return false
+        }
+        defaults.set(true, forKey: SettingsKey.calendarMeetings)
+        return true
+    }
+    func olderSummaryCount() -> Int { processor.olderSummaryCount() }
+    func updateOlderSummaries(progress: (Int, Int) -> Void) async { await processor.updateOlderSummaries(progress: progress) }
+    /// The user picked a type from the badge: rewrite the summary in that format.
+    func setKind(_ kind: ConversationKind, for conversation: Conversation) async {
+        await processor.setKind(kind, for: conversation)
+    }
     func purge(olderThanDays days: Int) { processor.purge(olderThanDays: days) }
+    /// Call after "Use voice to learn who's speaking" or "Keep audio" changes.
+    func expireLearningAudio() { processor.expireLearningAudio() }
 
     func deleteEverything() {
         listening.stop()
         processor.deleteEverything()
+        ownerVoice = nil
+        rememberedPeople = []
+    }
+
+    // MARK: Your voice ("Me")
+
+    /// Saves the owner's voice from the ~30 s setup recording.
+    func enrollVoice(samples: [Float]) async throws {
+        ownerVoice = try await processor.enrollOwnerVoice(samples: samples)
+    }
+
+    /// The user marked a speaker as "Me": learn from it while the audio still exists.
+    func learnVoice(from conversation: Conversation, speakerKey: String) {
+        Task {
+            if await processor.learnOwnerVoice(from: conversation, speakerKey: speakerKey) {
+                ownerVoice = voiceProfiles.load()
+            }
+        }
+    }
+
+    func refreshOwnerVoice() {
+        ownerVoice = voiceProfiles.load()
+        rememberedPeople = voiceProfiles.loadPeople()
+    }
+
+    /// Remembers a person's voice. Only call after the user confirmed they agreed.
+    func rememberVoice(of name: String, from conversation: Conversation, speakerKey: String) async
+        -> ConversationProcessor.RememberResult {
+        let result = await processor.rememberVoice(of: name, from: conversation, speakerKey: speakerKey)
+        rememberedPeople = voiceProfiles.loadPeople()
+        return result
+    }
+
+    func forgetPerson(_ id: UUID) {
+        var people = voiceProfiles.loadPeople()
+        people.removeAll { $0.id == id }
+        try? voiceProfiles.savePeople(people)
+        rememberedPeople = people
+    }
+
+    func deleteVoice() {
+        voiceProfiles.delete()
+        ownerVoice = nil
     }
 
     func makeRecallEngine() -> RecallEngine {
@@ -113,11 +287,19 @@ final class RecordingCoordinator {
     // MARK: Lifecycle
 
     /// Launch: resume listening if iOS closed the app while it was listening.
-    func appLaunched(isForeground: Bool) { listening.restore(isForeground: isForeground) }
+    func appLaunched(isForeground: Bool) {
+        processor.recoverInterruptedClips()      // before capture opens a new file
+        listening.restore(isForeground: isForeground)
+    }
 
     func sceneBecameActive() {
         listening.appBecameActive()
         processor.purge(olderThanDays: services.settings.retentionDays)
+        processor.expireLearningAudio()
+        processor.pullReminderChanges()
+        processor.upgradeLegacySummaries()
+        refreshPlaces()
+        processor.seedTalkTimeIfNeeded()
         if processor.closeConversationIfIdle() || processor.pendingCount > 0 {
             Task { await processor.processIfAllowed() }
         }

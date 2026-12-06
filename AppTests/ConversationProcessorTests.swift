@@ -17,12 +17,16 @@ struct ConversationProcessorTests {
 
     func makeProcessor(settings: SettingsStore = isolatedSettings(),
                        conditions: FakeConditions = FakeConditions(),
+                       reminders: FakeReminders? = nil,
+                       embedder: EmbeddingProviding = FakeEmbedder(),
+                       voices: FakeVoiceStore? = nil,
+                       calendar: FakeCalendar? = nil,
                        now: Date? = nil) -> ConversationProcessor {
         let clock = now ?? t0.addingTimeInterval(3_600)
         return ConversationProcessor(context: container.mainContext, dependencies: .init(
-            transcriber: transcriber, diarizer: diarizer, embedder: FakeEmbedder(), summarizer: summarizer,
+            transcriber: transcriber, diarizer: diarizer, embedder: embedder, summarizer: summarizer,
             audioStore: store, location: nil, conditions: conditions, background: background,
-            settings: settings, now: { clock }))
+            settings: settings, reminders: reminders, calendar: calendar, voiceProfiles: voices, now: { clock }))
     }
 
     func segment(_ name: String, at offset: TimeInterval, length: TimeInterval = 20) -> CapturedSegment {
@@ -61,11 +65,273 @@ struct ConversationProcessorTests {
         #expect(conversation.title == "Launch sync")
         #expect(conversation.actionItems == [ActionItem(owner: "Me", task: "Tell design")])
         #expect(conversation.orderedSegments.map(\.speakerKey) == ["1", "2"])
-        #expect(summarizer.receivedTranscripts.first?.hasPrefix("Speaker 1: We moved") == true)
+        #expect(summarizer.receivedTranscripts.first?.hasPrefix("[1] Speaker 1: We moved") == true)
+        let segments = conversation.orderedSegments
+        #expect(conversation.keyPointItems.first?.sourceIDs == [segments[0].id])
+        #expect(conversation.taskItems.first?.sourceIDs == [segments[1].id])
+        #expect(conversation.summary == "Discussed the launch.")
         #expect(!conversation.chunks.isEmpty)
         #expect(store.deleted == ["a.m4a"])                  // audio deleted by default
         #expect(processor.pendingCount == 0)
         #expect(processor.lastError == nil)
+    }
+
+    @Test func summaryKeepsTopicGroupsAndListLabels() async throws {
+        summarizer.digest.summary = [
+            SourcedLine(text: "Maya and you reviewed the launch.", lines: [1]),
+            SourcedLine(text: "Launch moves to Friday.", lines: [1], group: 1, label: "Decisions"),
+            SourcedLine(text: "You tell design today.", lines: [2], group: 1, label: "Decisions"),
+        ]
+        let conversation = try await twoSpeakerConversation(makeProcessor())
+        let blocks = SummaryLayout.blocks(conversation.summaryItems)
+        #expect(blocks.count == 2)
+        #expect(blocks[1].isList && blocks[1].label == "Decisions")
+        #expect(conversation.summaryItems[2].sourceIDs == [conversation.orderedSegments[1].id])
+    }
+
+    // MARK: Conversation types
+
+    @Test func calendarEventMakesMeetingMinutes() async throws {
+        let calendar = FakeCalendar()
+        let next = t0.addingTimeInterval(7 * 86_400)
+        calendar.events = [CalendarMatch(title: "Launch sync", start: t0.addingTimeInterval(-60), end: t0.addingTimeInterval(1_800),
+                                         attendees: ["Maya"], location: "Room 4B", nextOccurrence: next)]
+        summarizer.digest.notes = [
+            SourcedLine(text: "Agree the launch date.", lines: [1], section: .purpose),
+            SourcedLine(text: "Launch moves to Friday.", lines: [1], section: .decision),
+        ]
+        let conversation = try await twoSpeakerConversation(makeProcessor(calendar: calendar))
+        #expect(conversation.kind == .meeting)
+        #expect(conversation.kindReason == "from your calendar")
+        #expect(conversation.calendarTitle == "Launch sync" && conversation.calendarAttendees == ["Maya"])
+        #expect(summarizer.receivedContexts.last == SummaryContext(kind: .meeting, calendarTitle: "Launch sync",
+                                                                   attendees: ["Maya"], nextMeeting: next))
+        #expect(conversation.notes(.decision).first?.sourceIDs == [conversation.orderedSegments[0].id])
+        #expect(conversation.notes(.nextMeeting).first?.date == next)     // from the repeating event
+    }
+
+    @Test func noCalendarShortChatIsEveryday() async throws {
+        let conversation = try await twoSpeakerConversation(makeProcessor())
+        #expect(conversation.kind == .everyday)
+        #expect(summarizer.receivedContexts.last?.kind == .everyday)
+    }
+
+    @Test func choosingATypeRewritesAndSticks() async throws {
+        let processor = makeProcessor()
+        let conversation = try await twoSpeakerConversation(processor)
+        summarizer.digest.notes = [SourcedLine(text: "Ship Friday.", lines: [1], section: .decision)]
+        await processor.setKind(.meeting, for: conversation)
+        #expect(conversation.kind == .meeting && conversation.kindIsUserSet)
+        #expect(summarizer.receivedContexts.last?.kind == .meeting)
+        await processor.resummarize(conversation)                  // detection doesn't undo the user's pick
+        #expect(conversation.kind == .meeting)
+        #expect(conversation.notes(.decision).map(\.text) == ["Ship Friday."])
+    }
+
+    @Test func olderSummariesCanBeRewrittenInTheNewFormat() async throws {
+        let processor = makeProcessor()
+        let conversation = try await twoSpeakerConversation(processor)
+        conversation.kindRaw = nil                                  // summarized before types existed
+        #expect(processor.olderSummaryCount() == 1)
+        var progress: [Int] = []
+        await processor.updateOlderSummaries { done, _ in progress.append(done) }
+        #expect(progress == [1])
+        #expect(conversation.kind == .everyday)
+        #expect(processor.olderSummaryCount() == 0)
+    }
+
+    @Test func listsBecomeBulletsAndOwnerNameBecomesYou() async throws {
+        let settings = isolatedSettings()
+        settings.defaults.set("Harvey", forKey: SettingsKey.ownerName)
+        summarizer.digest.summary = [SourcedLine(text: "You agreed to get strawberries, blueberries, bananas and limes.", lines: [1])]
+        summarizer.digest.notes = [
+            SourcedLine(text: "Strawberries, blueberries, bananas", lines: [1], section: .remember, category: .other),
+            SourcedLine(text: "Check if Harvey needs to go to the store", lines: [2], section: .followUp),
+        ]
+        let conversation = try await twoSpeakerConversation(makeProcessor(settings: settings))
+        let blocks = SummaryLayout.blocks(conversation.summaryItems)
+        #expect(blocks.count == 1 && blocks[0].isList && blocks[0].label == "You agreed to get")
+        #expect(blocks[0].items.map(\.text) == ["Strawberries", "Blueberries", "Bananas", "Limes"])
+        #expect(conversation.notes(.remember).isEmpty)                          // repeated the gist
+        #expect(conversation.notes(.followUp).first?.text == "Check if you need to go to the store")
+        #expect(summarizer.receivedContexts.last?.ownerName == "Harvey")
+    }
+
+    // MARK: Your voice ("Me")
+
+    func twoSpeakerConversation(_ processor: ConversationProcessor) async throws -> Conversation {
+        transcriber.linesByFile["a.m4a"] = [
+            TranscribedLine(start: 0, end: 4, text: "We moved the launch to Friday."),
+            TranscribedLine(start: 5, end: 9, text: "Okay, I will tell design about the new launch date today."),
+        ]
+        diarizer.turns = [SpeakerTurn(speakerKey: "A", start: 0, end: 4.5), SpeakerTurn(speakerKey: "B", start: 4.5, end: 10)]
+        processor.enqueue(segment("a.m4a", at: 0))
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+        return try #require(try conversations().first)
+    }
+
+    @Test func recognizesOwnerVoiceAsMe() async throws {
+        let voices = FakeVoiceStore(VoiceProfile(voice: [0, 1, 0.1]))
+        diarizer.voices = ["A": [1, 0, 0], "B": [0, 0.95, 0.1]]
+        let conversation = try await twoSpeakerConversation(makeProcessor(voices: voices))
+        #expect(conversation.speakerName(for: "1") == "Speaker 1")
+        #expect(conversation.speakerName(for: "2") == "Me")
+        #expect(summarizer.receivedTranscripts.first?.contains("Me: Okay, I will") == true)
+        #expect(voices.profile?.samples == 2)                    // a near-exact match refines the profile
+    }
+
+    @Test func noOwnerMatchLeavesSpeakersUnnamed() async throws {
+        let voices = FakeVoiceStore(VoiceProfile(voice: [0, 0, 1]))
+        diarizer.voices = ["A": [1, 0, 0], "B": [0, 1, 0]]
+        let conversation = try await twoSpeakerConversation(makeProcessor(voices: voices))
+        #expect(conversation.speakerNames.isEmpty)
+        #expect(voices.profile?.samples == 1)
+    }
+
+    @Test func enrollmentUsesTheLongestTalker() async throws {
+        let voices = FakeVoiceStore()
+        diarizer.turns = [SpeakerTurn(speakerKey: "A", start: 0, end: 25), SpeakerTurn(speakerKey: "B", start: 25, end: 27)]
+        diarizer.voices = ["A": [1, 0], "B": [0, 1]]
+        let profile = try await makeProcessor(voices: voices).enrollOwnerVoice(samples: [Float](repeating: 0, count: 16_000 * 30))
+        #expect(profile.similarity([1, 0]) > 0.99)
+        #expect(voices.profile == profile)
+
+        diarizer.voices = [:]                                     // nobody clearly heard
+        var failure: OpenMicError?
+        do { _ = try await makeProcessor(voices: voices).enrollOwnerVoice(samples: [0]) } catch { failure = error as? OpenMicError }
+        #expect(failure == .voiceNotHeard)
+    }
+
+    @Test func markingMeLearnsWhileAudioExists() async throws {
+        let voices = FakeVoiceStore()
+        let processor = makeProcessor(settings: isolatedSettings([SettingsKey.keepAudio: true]), voices: voices)
+        let conversation = try await twoSpeakerConversation(processor)
+        diarizer.voices = ["A": [1, 0], "B": [0.2, 1]]
+        #expect(await processor.learnOwnerVoice(from: conversation, speakerKey: "2"))
+        #expect(voices.profile?.isUsable == true)
+
+        conversation.audioClips = []                              // audio deleted after transcription
+        #expect(await processor.learnOwnerVoice(from: conversation, speakerKey: "2") == false)
+        #expect(voices.profile?.samples == 1)
+    }
+
+    @Test func recognizesRememberedPeopleOnlyWhenOn() async throws {
+        let voices = FakeVoiceStore()
+        voices.people = [KnownVoice(name: "Maya", profile: VoiceProfile(voice: [1, 0, 0]), consentedAt: t0)]
+        diarizer.voices = ["A": [1, 0.05, 0], "B": [0, 1, 0]]
+        let off = try await twoSpeakerConversation(makeProcessor(voices: voices))
+        #expect(off.speakerNames.isEmpty)                         // "Recognize people I name" is off by default
+
+        container.mainContext.delete(off)
+        try container.mainContext.save()
+        let on = try await twoSpeakerConversation(makeProcessor(settings: isolatedSettings([SettingsKey.recognizeOthers: true]),
+                                                                voices: voices))
+        #expect(on.speakerName(for: "1") == "Maya")
+        #expect(on.speakerNames["2"] == nil)
+    }
+
+    @Test func unsureMatchIsOnlySuggested() async throws {
+        let voices = FakeVoiceStore()
+        voices.people = [KnownVoice(name: "Maya", profile: VoiceProfile(voice: [1, 0, 0]), consentedAt: t0)]
+        diarizer.voices = ["A": [1, 1, 0], "B": [0, 0, 1]]           // cosine 0.71 with Maya
+        let conversation = try await twoSpeakerConversation(
+            makeProcessor(settings: isolatedSettings([SettingsKey.recognizeOthers: true]), voices: voices))
+        #expect(conversation.speakerNames.isEmpty)
+        #expect(conversation.speakerSuggestions["1"] == "Maya")
+        #expect(conversation.displayName(for: "1") == "Maya?")
+        #expect(summarizer.receivedTranscripts.first?.contains("Maya") == false)   // not used until confirmed
+    }
+
+    @Test func rememberingNeedsAudio() async throws {
+        let voices = FakeVoiceStore()
+        let processor = makeProcessor(settings: isolatedSettings([SettingsKey.keepAudio: true]), voices: voices)
+        let conversation = try await twoSpeakerConversation(processor)
+        diarizer.voices = ["A": [1, 0], "B": [0.2, 1]]
+        #expect(await processor.rememberVoice(of: "Maya", from: conversation, speakerKey: "1") == .remembered)
+        #expect(await processor.rememberVoice(of: "maya", from: conversation, speakerKey: "1") == .updated)
+        #expect(voices.people.map(\.name) == ["Maya"])
+        #expect(voices.people.first?.profile.samples == 2)
+        conversation.audioClips = []
+        #expect(await processor.rememberVoice(of: "Sam", from: conversation, speakerKey: "2") == .noAudio)
+        #expect(voices.people.count == 1)
+    }
+
+    @Test func voiceLearningHoldsAudioFor24Hours() async throws {
+        let settings = isolatedSettings([SettingsKey.voiceLearning: true])
+        let clock = Box(t0.addingTimeInterval(3_600))
+        let processor = ConversationProcessor(context: container.mainContext, dependencies: .init(
+            transcriber: transcriber, diarizer: diarizer, embedder: FakeEmbedder(), summarizer: summarizer,
+            audioStore: store, location: nil, conditions: FakeConditions(), background: background,
+            settings: settings, reminders: nil, now: { clock.value }))
+        let conversation = try await twoSpeakerConversation(processor)
+        #expect(store.deleted.isEmpty)                            // held for learning
+        processor.expireLearningAudio()
+        #expect(!conversation.audioClips.isEmpty)                 // still within 24 h
+        clock.value = t0.addingTimeInterval(26 * 3_600)
+        processor.expireLearningAudio()
+        #expect(store.deleted == ["a.m4a"])
+        #expect(conversation.audioClips.isEmpty)
+    }
+
+    @Test func turningVoiceLearningOffDeletesHeldAudio() async throws {
+        let settings = isolatedSettings([SettingsKey.voiceLearning: true])
+        let processor = makeProcessor(settings: settings)
+        _ = try await twoSpeakerConversation(processor)
+        #expect(store.deleted.isEmpty)
+        settings.defaults.set(false, forKey: SettingsKey.voiceLearning)
+        processor.expireLearningAudio()
+        #expect(store.deleted == ["a.m4a"])
+    }
+
+    /// Builds 8–12 crashed when Today redrew a card for a conversation the processor had
+    /// just deleted. Views now skip `isGone` conversations.
+    @Test func deletedConversationIsSkippedByViews() async throws {
+        transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 2, text: "Okay thanks")]   // too short to keep
+        let processor = makeProcessor()
+        processor.enqueue(segment("a.m4a", at: 0))
+        let shown = try #require(try conversations().first)          // on screen while it's processed
+        #expect(!shown.isGone)
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+        #expect(try conversations().isEmpty)
+        #expect(shown.isGone)
+        #expect([shown].live.isEmpty)
+    }
+
+    /// A second test iPhone showed "Summaries are unavailable right now" with no reason.
+    @Test func appleIntelligenceOffSaysWhyAndSummarizesLater() async throws {
+        summarizer.isAvailable = false
+        summarizer.unavailableError = .appleIntelligenceOff
+        transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 5, text: "one two three four five six seven eight nine")]
+        let processor = makeProcessor()
+        processor.enqueue(segment("a.m4a", at: 0))
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+        let conversation = try #require(try conversations().first)
+        #expect(processor.lastError == .appleIntelligenceOff)
+        #expect(processor.lastError?.recoverySuggestion?.contains("Apple Intelligence & Siri") == true)
+        #expect(conversation.summary.isEmpty && conversation.needsSummaryUpdate)
+
+        summarizer.isAvailable = true                                  // the user turned it on
+        await processor.processAll()
+        #expect(conversation.summary == "Discussed the launch.")
+        #expect(!conversation.needsSummaryUpdate)
+        #expect(processor.lastError == nil)
+    }
+
+    @Test func blockedContentIsNotRetried() async throws {
+        summarizer.shouldFail = true
+        summarizer.failure = .summaryBlocked
+        transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 5, text: "one two three four five six seven eight nine")]
+        let processor = makeProcessor()
+        processor.enqueue(segment("a.m4a", at: 0))
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+        let conversation = try #require(try conversations().first)
+        #expect(processor.lastError == .summaryBlocked)
+        #expect(!conversation.needsSummaryUpdate)
+        #expect(processor.lastError?.recovery == OpenMicError.Recovery.none)   // no misleading "will try again"
     }
 
     @Test func keepAudioSetting() async throws {
@@ -151,5 +417,187 @@ struct ConversationProcessorTests {
         #expect(try conversations().isEmpty)
         #expect(store.deletedAll)
         #expect(processor.pendingCount == 0)
+    }
+
+    // MARK: Editing
+
+    func summarizedConversation(_ processor: ConversationProcessor) async throws -> Conversation {
+        transcriber.linesByFile["a.m4a"] = [
+            TranscribedLine(start: 0, end: 4, text: "Jon moved the launch to Friday."),
+            TranscribedLine(start: 5, end: 9, text: "Okay, I will tell design about the new launch date today."),
+        ]
+        processor.enqueue(segment("a.m4a", at: 0))
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+        return try #require(try conversations().first)
+    }
+
+    @Test func editingTranscriptKeepsOriginalAndFlagsSummary() async throws {
+        let settings = isolatedSettings()
+        let processor = makeProcessor(settings: settings)
+        let conversation = try await summarizedConversation(processor)
+        let line = conversation.orderedSegments[0]
+
+        processor.editSegment(line, text: "John moved the launch to Friday.")
+        #expect(line.text == "John moved the launch to Friday.")
+        #expect(line.originalText == "Jon moved the launch to Friday.")
+        #expect(conversation.needsSummaryUpdate)
+        #expect(conversation.chunks.contains { $0.text.contains("John moved") })
+
+        processor.revertSegment(line)
+        #expect(line.text == "Jon moved the launch to Friday.")
+        #expect(!line.isEdited)
+    }
+
+    @Test func updateSummaryKeepsUserEdits() async throws {
+        let processor = makeProcessor()
+        let conversation = try await summarizedConversation(processor)
+        conversation.taskItems[0].isDone = true
+        conversation.keyPointItems[0].text = "Launch moved to Friday the 14th"
+        conversation.keyPointItems[0].isUserEdited = true
+        processor.editSegment(conversation.orderedSegments[0], text: "John moved the launch to Friday.")
+
+        await processor.resummarize(conversation)
+        #expect(!conversation.needsSummaryUpdate)
+        #expect(conversation.taskItems.count == 1 && conversation.taskItems[0].isDone)
+        #expect(conversation.keyPointItems.map(\.text) == ["Launch moved to Friday the 14th"])
+        #expect(conversation.keyPoints == ["Launch moved to Friday the 14th"])
+    }
+
+    @Test func repeatedCorrectionsBecomeTranscriptionHints() async throws {
+        let settings = isolatedSettings()
+        let processor = makeProcessor(settings: settings)
+        let conversation = try await summarizedConversation(processor)
+        processor.editSegment(conversation.orderedSegments[0], text: "John moved the launch to Friday.")
+        processor.revertSegment(conversation.orderedSegments[0])
+        processor.editSegment(conversation.orderedSegments[0], text: "John moved the launch to Friday.")
+        #expect(settings.personalVocabulary.terms == ["John"])
+
+        transcriber.linesByFile["b.m4a"] = [TranscribedLine(start: 0, end: 4, text: "hello")]
+        processor.enqueue(segment("b.m4a", at: 7_200))
+        await processor.processAll()
+        #expect(transcriber.receivedVocabulary.last == ["John"])
+    }
+
+    @Test func reassigningSpeakerFlagsSummary() async throws {
+        diarizer.turns = [SpeakerTurn(speakerKey: "1", start: 0, end: 4.5), SpeakerTurn(speakerKey: "2", start: 4.5, end: 10)]
+        let processor = makeProcessor()
+        let conversation = try await summarizedConversation(processor)
+        processor.reassignSpeaker(of: conversation.orderedSegments[1], to: "1")
+        #expect(conversation.orderedSegments.map(\.speakerKey) == ["1", "1"])
+        #expect(conversation.needsSummaryUpdate)
+    }
+
+    // MARK: To-dos and Reminders
+
+    @Test func completingATaskSyncsEverywhere() async throws {
+        let reminders = FakeReminders()
+        let processor = makeProcessor(reminders: reminders)
+        let conversation = try await summarizedConversation(processor)
+        let task = try #require(conversation.taskItems.first)
+        #expect(task.tags == [.work])
+        let reminderID = try #require(task.reminderID)                 // pushed after summarizing
+        #expect(reminders.reminders[reminderID]?.done == false)
+
+        processor.updateTask(task.id, in: conversation) { $0.isDone = true }
+        #expect(conversation.taskItems[0].isDone && conversation.taskItems[0].completedAt != nil)
+        #expect(reminders.reminders[reminderID]?.done == true)
+
+        reminders.reminders[reminderID]?.done = false                  // reopened in the Reminders app
+        processor.pullReminderChanges()
+        #expect(!conversation.taskItems[0].isDone)
+
+        processor.updateTask(task.id, in: conversation) { $0.owner = "Maya" }   // not mine anymore
+        #expect(reminders.reminders.isEmpty)
+        #expect(conversation.taskItems[0].reminderID == nil)
+    }
+
+    /// Device bug (build 7): "What time is the party?" searched 0 conversations although a
+    /// key point said "A party for Alex is scheduled at 4:30." Older builds skipped every
+    /// passage when the embedding model returned nothing, so the store had no chunks.
+    @Test func migratedConversationWithoutPassagesBecomesSearchable() async throws {
+        let embedder = NilEmbedder()
+        let processor = makeProcessor(embedder: embedder)
+        let conversation = Conversation(startedAt: t0)
+        conversation.endedAt = t0.addingTimeInterval(300)
+        conversation.title = "Weekend plans"
+        conversation.summary = "Talked about the weekend."
+        conversation.keyPoints = ["A party for Alex is scheduled at 4:30.", "Me is reminded to do laundry tomorrow."]
+        conversation.actionItems = [ActionItem(owner: "Me", task: "Do laundry tomorrow")]
+        conversation.status = .summarized
+        container.mainContext.insert(conversation)
+        for (i, text) in ["Alex's party starts at four thirty.", "Don't forget the laundry tomorrow."].enumerated() {
+            let segment = TranscriptSegment(startedAt: t0.addingTimeInterval(Double(i) * 10),
+                                            endedAt: t0.addingTimeInterval(Double(i) * 10 + 10), text: text, speakerKey: "1")
+            segment.conversation = conversation
+            container.mainContext.insert(segment)
+        }
+        try container.mainContext.save()
+        #expect(conversation.chunks.isEmpty)                    // what build 7 had on the phone
+
+        processor.upgradeLegacySummaries()
+
+        #expect(conversation.chunks.contains { $0.kind == .summary })
+        #expect(conversation.chunks.contains { $0.kind == .transcript })
+        #expect(conversation.keyPointItems.map(\.text).contains("You are reminded to do laundry tomorrow."))
+
+        let engine = RecallEngine(context: container.mainContext, embedder: embedder, answerer: FakeAnswerer(),
+                                  now: { self.t0.addingTimeInterval(3_600) })
+        let result = try engine.retrieve("What time is the party?")
+        #expect(result.scope == "Searched 1 conversation")
+        #expect(result.sources.contains { $0.text.contains("A party for Alex is scheduled at 4:30") })
+    }
+
+    @Test func clipsCutOffByAppTerminationAreRecovered() throws {
+        store.onDisk = [(fileName: "known.aac", createdAt: t0, duration: 30),
+                        (fileName: "orphan.aac", createdAt: t0.addingTimeInterval(120), duration: 42)]
+        let processor = makeProcessor()
+        processor.enqueue(CapturedSegment(fileName: "known.aac", startedAt: t0, endedAt: t0.addingTimeInterval(30)))
+        processor.recoverInterruptedClips()
+        let clips = try conversations().flatMap { $0.audioClips.map(\.fileName) }
+        #expect(clips.sorted() == ["known.aac", "orphan.aac"])
+        processor.recoverInterruptedClips()                    // idempotent
+        #expect(try conversations().flatMap(\.audioClips).count == 2)
+    }
+
+    @Test func legacyConversationsGetTodosAndTalkTimeIsCounted() async throws {
+        let settings = isolatedSettings()
+        let processor = makeProcessor(settings: settings)
+        let legacy = Conversation(startedAt: t0)
+        legacy.endedAt = t0.addingTimeInterval(600)
+        legacy.summary = "We talked."
+        legacy.actionItems = [ActionItem(owner: "Me", task: "Send the deck")]
+        legacy.status = .summarized
+        container.mainContext.insert(legacy)
+
+        processor.upgradeLegacySummaries()
+        #expect(legacy.taskItems.map(\.task) == ["Send the deck"])
+
+        processor.seedTalkTimeIfNeeded()
+        #expect(settings.talkTimeLedger.total == 600)
+        processor.seedTalkTimeIfNeeded()                    // only once
+        #expect(settings.talkTimeLedger.total == 600)
+    }
+
+    @Test func mentionedDateUsesTheEndOfARange() throws {
+        let calendar = Calendar.current
+        let due = try #require(Conversation.mentionedDate(in: "Review the vendor contract before April 1", relativeTo: t0))
+        #expect(calendar.component(.month, from: due) == 4)
+        #expect(calendar.component(.day, from: due) == 1)
+        let onDay = try #require(Conversation.mentionedDate(in: "Bring the new insurance card on Dec 15", relativeTo: t0))
+        #expect(calendar.component(.month, from: onDay) == 12)
+        #expect(calendar.component(.day, from: onDay) == 15)
+    }
+
+    @Test func retentionKeepsSummariesSearchable() async throws {
+        let processor = makeProcessor(now: t0.addingTimeInterval(40 * 86_400))
+        let conversation = try await summarizedConversation(processor)
+        #expect(conversation.chunks.contains { $0.kind == .summary })
+        processor.purge(olderThanDays: 30)
+        #expect(conversation.isArchived)
+        #expect(conversation.segments.isEmpty)
+        #expect(conversation.chunks.allSatisfy { $0.kind == .summary })
+        #expect(conversation.chunks.first?.text.contains("Tell design") == true)
+        #expect(conversation.taskItems.count == 1)
     }
 }

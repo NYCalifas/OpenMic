@@ -10,6 +10,30 @@ public enum SettingsKey {
     public static let consentVersion = "consentVersion"
     public static let consentDate = "consentDate"
     public static let wantsListening = "wantsListening"
+    public static let personalVocabulary = "personalVocabulary"
+    public static let remindersSync = "remindersSync"
+    public static let remindersListID = "remindersListID"
+    public static let tasksList = "tasksList"
+    public static let tasksGrouping = "tasksGrouping"
+    public static let talkTimeLedger = "talkTimeLedger"
+    public static let placeBook = "placeBook"
+    public static let speakToAsk = "speakToAsk"
+    /// Last time capture was confirmed alive (gap marker after iOS closes the app).
+    public static let listeningHeartbeat = "listeningHeartbeat"
+    public static let micChoice = "micChoice"
+    /// Recognize people the user chose to remember (with their consent). Off by default.
+    public static let recognizeOthers = "recognizeOthers"
+    /// "Use voice to learn who's speaking": hold audio for 24 h so naming a speaker can teach
+    /// OpenMic that voice, even when "Keep audio recordings" is off. Off by default.
+    public static let voiceLearning = "voiceLearning"
+    /// AskSendDelay raw value; Fast (1 s) when unset.
+    public static let askSendDelay = "askSendDelay"
+    /// AskSuggestionStyle raw value; Smarter list when unset.
+    public static let askSuggestionStyle = "askSuggestionStyle"
+    /// Read the user's calendar (on device) to spot meetings and write minutes. Off by default.
+    public static let calendarMeetings = "calendarMeetings"
+    /// The user's first name: summaries say "you" instead of it. Optional.
+    public static let ownerName = "ownerName"
 }
 
 public enum ProcessingMode: String, CaseIterable, Identifiable, Sendable {

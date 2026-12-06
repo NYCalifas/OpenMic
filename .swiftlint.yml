@@ -1,6 +1,8 @@
 included:
   - App
   - AppTests
+  - Shared
+  - Widgets
   - Packages/OpenMicCore/Sources
   - Packages/OpenMicCore/Tests
 excluded:

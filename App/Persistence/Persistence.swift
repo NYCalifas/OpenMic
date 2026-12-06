@@ -5,7 +5,7 @@ import os
 enum Persistence {
     static let models: [any PersistentModel.Type] = [
         Conversation.self, TranscriptSegment.self, MemoryChunk.self, PendingAudio.self,
-        BatteryTest.self, BatterySample.self, InterruptionEvent.self
+        BatteryTest.self, BatterySample.self, InterruptionEvent.self, ListeningGap.self
     ]
 
     /// On-disk store. If it can't be opened (corruption, failed migration), the broken

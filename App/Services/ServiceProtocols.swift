@@ -21,6 +21,9 @@ enum CaptureEvent: Sendable, Equatable {
     case level(Float)
     case segment(CapturedSegment)
     case interruptionBegan
+    /// Sent just before `interruptionBegan` / `routeChanged` to say why (gap labels).
+    case micMuted
+    case headsetDisconnected
     case interruptionEnded(shouldResume: Bool)
     case routeChanged
     case mediaServicesReset
@@ -35,6 +38,10 @@ protocol AudioCapturing: AnyObject {
     /// Tear down and recreate the engine (after a media-services reset).
     func rebuild()
     func setSensitivity(_ value: Double)
+    /// Applies the mic choice; switches live (without deactivating the session) if running.
+    func setMicChoice(_ choice: MicChoice)
+    /// The mic actually in use (AirPods fall back to iPhone when disconnected).
+    var activeMic: MicChoice { get }
 }
 
 // MARK: Speech
@@ -48,13 +55,24 @@ struct TranscribedLine: Sendable, Equatable {
 
 protocol TranscriptionProviding: Sendable {
     func prepare() async throws
-    func transcribe(fileURL: URL) async throws -> [TranscribedLine]
+    /// - Parameter vocabulary: names and words the user keeps correcting; used as
+    ///   recognition hints (SpeechAnalyzer contextual strings). May be empty.
+    func transcribe(fileURL: URL, vocabulary: [String]) async throws -> [TranscribedLine]
 }
 
 protocol SpeakerDiarizing: Sendable {
     func prepare() async throws
     /// - Parameter samples: 16 kHz mono Float32.
     func diarize(samples: [Float]) async throws -> [SpeakerTurn]
+    /// Turns plus one average voice embedding per speaker, used to match speakers
+    /// across 10-minute windows. Embeddings are never stored.
+    func diarizeWithVoices(samples: [Float]) async throws -> (turns: [SpeakerTurn], voices: [String: [Float]])
+}
+
+extension SpeakerDiarizing {
+    func diarizeWithVoices(samples: [Float]) async throws -> (turns: [SpeakerTurn], voices: [String: [Float]]) {
+        (try await diarize(samples: samples), [:])
+    }
 }
 
 // MARK: Intelligence
@@ -64,19 +82,64 @@ protocol EmbeddingProviding: Sendable {
     func embed(_ text: String) -> [Float]?
 }
 
+/// A generated sentence plus the numbered transcript lines it came from.
+struct SourcedLine: Sendable, Equatable {
+    var text: String
+    var lines: [Int] = []
+    /// Summary only: topic group (a blank line separates groups) and an optional list label.
+    var group: Int = 0
+    var label: String?
+    /// Notes only: which minutes / Gist section, what it's about, and a date if one was said.
+    var section: SummarySection?
+    var category: NoteCategory?
+    var date: Date?
+}
+
+/// A generated to-do plus the numbered transcript lines it came from.
+struct DigestTask: Sendable, Equatable {
+    var owner: String
+    var task: String
+    var lines: [Int] = []
+    var dueDate: Date?
+    var tags: [TaskTag] = []
+}
+
 /// Provider-neutral summary (no FoundationModels types), so fakes and future
 /// providers (BYO API key, Sign in with ChatGPT) produce the same shape.
+/// Line numbers refer to `NumberedTranscript` ("[3] Maya: …").
 struct SummaryDigest: Sendable, Equatable {
     var title: String
-    var summary: String
-    var keyPoints: [String]
-    var actionItems: [ActionItem]
+    var summary: [SourcedLine]
+    var keyPoints: [SourcedLine]
+    var actionItems: [DigestTask]
     var topics: [String]
+    /// Meeting minutes / Gist sections (decisions, open questions, worth remembering…).
+    var notes: [SourcedLine] = []
+}
+
+/// What the summarizer knows about the conversation besides the transcript.
+struct SummaryContext: Sendable, Equatable {
+    var kind: ConversationKind = .everyday
+    var calendarTitle: String?
+    var attendees: [String] = []
+    /// Next occurrence of a repeating calendar meeting (filled in after generation; not sent to the model).
+    var nextMeeting: Date?
+    /// The owner's first name, so the model knows "Harvey" is the user ("you").
+    var ownerName: String?
 }
 
 protocol Summarizing: Sendable {
     var isAvailable: Bool { get }
-    func digest(for labeledTranscript: String) async throws -> SummaryDigest
+    /// Why summaries can't run right now (e.g. Apple Intelligence is off), when known.
+    var unavailableError: OpenMicError? { get }
+    /// - Parameter numberedTranscript: `NumberedTranscript.text` ("[n] Speaker: text" per line).
+    /// - Parameter date: when the conversation happened (to resolve "Friday" into a due date).
+    /// - Parameter context: meeting minutes vs. the Gist, plus the calendar event if any.
+    func digest(for numberedTranscript: String, date: Date, context: SummaryContext) async throws -> SummaryDigest
+}
+
+extension Summarizing {
+    var unavailableError: OpenMicError? { nil }
 }
 
 struct RecallExcerpt: Sendable, Equatable {
@@ -87,10 +150,41 @@ struct RecallExcerpt: Sendable, Equatable {
     let text: String
 }
 
+/// A previous question and answer in the same Ask thread (for follow-ups).
+struct RecallTurn: Sendable, Equatable {
+    let question: String
+    let answer: String
+}
+
 protocol RecallAnswering: Sendable {
     var isAvailable: Bool { get }
     /// Returns the answer and the 1-based numbers of the excerpts it relied on.
-    func answer(question: String, excerpts: [RecallExcerpt]) async throws -> (answer: String, cited: [Int])
+    /// `facts` back the lookup tools (to-dos, counts, people); `history` holds earlier turns.
+    func answer(question: String, excerpts: [RecallExcerpt], facts: [ConversationFact],
+                history: [RecallTurn]) async throws -> (answer: String, cited: [Int])
+}
+
+// MARK: Reminders
+
+/// Mirrors the user's own to-dos into Apple Reminders (opt-in, an "OpenMic" list).
+@MainActor
+protocol RemindersSyncing: AnyObject {
+    var isEnabled: Bool { get }
+    /// Creates, updates or removes the reminder for a to-do.
+    /// Returns the reminder id to store, or nil when there is (now) no reminder.
+    func push(_ item: TaskItem, notes: String) -> String?
+    /// Whether the reminder is completed in Reminders; nil if it no longer exists.
+    func isCompleted(reminderID: String) -> Bool?
+}
+
+// MARK: Calendar
+
+/// Reads the user's calendar on device to spot meetings (opt-in). Nothing is written.
+@MainActor
+protocol CalendarProviding: AnyObject {
+    var isEnabled: Bool { get }
+    /// The timed event that overlaps this span the most, if any.
+    func event(overlapping start: Date, _ end: Date) -> CalendarMatch?
 }
 
 // MARK: Storage, location, system
@@ -102,6 +196,8 @@ protocol AudioStoring: Sendable {
     func loadSamples(of clips: [AudioClipRef]) throws -> (samples: [Float], offsets: [String: TimeInterval])
     func delete(_ fileName: String)
     func deleteAll()
+    /// Audio files on disk with their length, for recovering clips cut off when iOS closed the app.
+    func storedClips() -> [(fileName: String, createdAt: Date, duration: TimeInterval)]
 }
 
 struct LocationFix: Sendable, Equatable {
@@ -127,6 +223,11 @@ protocol NotificationScheduling {
     func registerCategories()
     func notifyPaused(_ reason: ListeningSupervisor.PauseReason)
     func clearPaused()
+    /// Dead man's switch: a "Listening stopped" alert that fires unless re-armed
+    /// before `seconds` pass. Re-armed while capture is alive, so it only shows if
+    /// iOS closes OpenMic (the app can't send anything at the moment it's killed).
+    func armStoppedAlert(after seconds: TimeInterval)
+    func disarmStoppedAlert()
 }
 
 enum PermissionStatus: Sendable, Equatable { case notDetermined, granted, denied }

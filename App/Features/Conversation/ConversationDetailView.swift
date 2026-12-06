@@ -1,119 +1,81 @@
+import OpenMicCore
 import SwiftData
 import SwiftUI
 
+/// One conversation: summary, key points, to-dos, then the transcript.
+///
+/// The transcript is the single source of truth. Every summary sentence, key point
+/// and to-do links to the lines it came from: tap it to jump there, see the lines
+/// highlighted, fix them inline, then "Back to summary".
 struct ConversationDetailView: View {
+    @Query(sort: \ListeningGap.startedAt) private var allGaps: [ListeningGap]
     @Bindable var conversation: Conversation
+    /// Opened from the To-dos tab: jump to this to-do's source lines.
+    var focusTaskID: UUID?
     @Environment(RecordingCoordinator.self) private var coordinator
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var confirmDelete = false
     @State private var renamingKey: String?
-    @State private var nameDraft = ""
-    @State private var namesChanged = false
+    @State private var voiceNotice: String?
+    @AppStorage(SettingsKey.recognizeOthers) private var recognizeOthers = false
     @State private var isUpdating = false
 
+    // Source links
+    @State private var highlighted: Set<UUID> = []
+    @State private var returnAnchor: UUID?
+
+    // Edit sheets
+    @State private var editingSegment: TranscriptSegment?
+    @State private var editingTask: TaskItem?
+    @State private var editingKeyPoint: SourcedText?
+    @State private var editingSummary = false
+
+    // To-dos
+    @State private var completion = CompletionController()
+    @State private var showCompleted = false
+
+    private static let summaryAnchor = UUID()
+
     var body: some View {
-        List {
-            Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(conversation.startedAt.formatted(date: .abbreviated, time: .shortened)
-                         + " · " + conversation.duration.compactDuration)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    if let place = conversation.placeName {
-                        Label(place, systemImage: "mappin.and.ellipse")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    if !conversation.summary.isEmpty {
-                        Text(conversation.summary).font(.body)
-                    }
-                    if !conversation.topics.isEmpty {
-                        HStack { ForEach(conversation.topics, id: \.self) { TopicChip(text: $0) } }
-                    }
-                }
-                .padding(.vertical, 4)
-            }
+        if conversation.isGone {
+            ContentUnavailableView("Conversation Removed", systemImage: "bubble.left.and.exclamationmark.bubble.right",
+                                   description: Text("It was too short to keep, or it was deleted."))
+        } else {
+            detail
+        }
+    }
 
-            if !conversation.speakerKeys.isEmpty {
-                Section {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(conversation.speakerKeys, id: \.self) { key in
-                                Button {
-                                    nameDraft = conversation.speakerNames[key] ?? ""
-                                    renamingKey = key
-                                } label: {
-                                    Label(conversation.speakerName(for: key), systemImage: SpeakerStyle.symbol(for: conversation.speakerName(for: key)))
-                                }
-                                .buttonStyle(.glass)
-                                .tint(SpeakerStyle.color(for: key))
-                            }
-                        }
-                    }
-                    if namesChanged {
-                        Button {
-                            isUpdating = true
-                            Task {
-                                await coordinator.resummarize(conversation)
-                                isUpdating = false
-                                namesChanged = false
-                            }
-                        } label: {
-                            Label(isUpdating ? "Updating…" : "Update summary with these names", systemImage: "arrow.clockwise")
-                        }
-                        .disabled(isUpdating)
-                    }
-                } header: {
-                    Text("People")
-                } footer: {
-                    Text("Tap a speaker to name them. Names stay in this conversation only; OpenMic doesn't store other people's voiceprints.")
-                }
+    private var detail: some View {
+        ScrollViewReader { proxy in
+            List {
+                headerSection
+                if conversation.needsSummaryUpdate { updateBanner }
+                peopleSection
+                keyPointsSection(proxy)
+                tasksSection(proxy)
+                transcriptSection
             }
-
-            if !conversation.keyPoints.isEmpty {
-                Section("Key points") {
-                    ForEach(conversation.keyPoints, id: \.self) { point in
-                        Label(point, systemImage: "sparkle")
-                    }
-                }
+            .environment(\.openURL, OpenURLAction { url in
+                guard url.scheme == SourceLink.scheme, let id = SourceLink.id(from: url),
+                      let item = (conversation.summaryItems + conversation.noteItems).first(where: { $0.id == id })
+                else { return .systemAction }
+                jump(to: item.sourceIDs, from: Self.summaryAnchor, proxy: proxy)
+                return .handled
+            })
+            .task {
+                guard let focusTaskID, let item = conversation.taskItems.first(where: { $0.id == focusTaskID }) else { return }
+                try? await Task.sleep(for: .milliseconds(350))      // let the list lay out first
+                jump(to: item.sourceIDs, from: item.id, proxy: proxy)
             }
-
-            if !conversation.actionItems.isEmpty {
-                Section("To-dos") {
-                    ForEach(conversation.actionItems, id: \.self) { item in
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Image(systemName: "circle").foregroundStyle(.secondary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.task)
-                                Text(item.owner)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(item.owner == "Me" ? Color.accentColor : .secondary)
-                            }
-                        }
-                    }
-                }
-            }
-
-            Section("Transcript") {
-                if conversation.orderedSegments.isEmpty {
-                    Text("Transcript is being prepared on device.")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(conversation.orderedSegments) { segment in
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            if let key = segment.speakerKey {
-                                Text(conversation.speakerName(for: key))
-                                    .fontWeight(.semibold)
-                                    .foregroundStyle(SpeakerStyle.color(for: key))
-                            }
-                            Text(segment.startedAt, format: .dateTime.hour().minute().second())
-                                .foregroundStyle(.secondary)
-                        }
-                        .font(.caption.monospacedDigit())
-                        Text(segment.text)
-                            .textSelection(.enabled)
+            .overlay(alignment: .bottom) {
+                VStack(spacing: 8) {
+                    // One floating control at a time so they don't cover the transcript.
+                    if let undo = completion.undo {
+                        UndoToast(item: undo) { completion.performUndo() }
+                            .padding(.bottom, 12)
+                    } else {
+                        backButton(proxy)
                     }
                 }
             }
@@ -125,16 +87,57 @@ struct ConversationDetailView: View {
                 ShareLink(item: shareText) { Image(systemName: "square.and.arrow.up") }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                Menu("More", systemImage: "ellipsis") {
+                    Button("Update Summary", systemImage: "arrow.triangle.2.circlepath") { updateSummary() }
+                        .disabled(isUpdating || !canUpdateSummary)
+                    Divider()
+                    Button("Delete Conversation", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                }
             }
         }
-        .alert("Who is this?", isPresented: Binding(get: { renamingKey != nil }, set: { if !$0 { renamingKey = nil } })) {
-            TextField("Name", text: $nameDraft)
-            Button("This is me") { saveName("Me") }
-            Button("Save") { saveName(nameDraft) }
-            Button("Cancel", role: .cancel) { renamingKey = nil }
-        } message: {
-            Text("Name this speaker for this conversation.")
+        .onAppear {
+            if conversation.status == .summarized { conversation.backfillSourcedItems() }
+        }
+        .sheet(item: $editingSegment) { segment in
+            SegmentEditSheet(segment: segment, speaker: segment.speakerKey.map(conversation.speakerName(for:))) { text in
+                coordinator.editSegment(segment, text: text)
+            } onRevert: {
+                coordinator.revertSegment(segment)
+            }
+        }
+        .sheet(item: $editingTask) { task in
+            TaskEditSheet(task: task, owners: ownerChoices) { updated in
+                replaceTask(updated)
+            }
+        }
+        .sheet(item: $editingKeyPoint) { point in
+            TextEditSheet(title: "Key point", text: point.text) { text in
+                guard let index = conversation.keyPointItems.firstIndex(where: { $0.id == point.id }) else { return }
+                conversation.keyPointItems[index].text = text
+                conversation.keyPointItems[index].isUserEdited = true
+                coordinator.commitEdits(to: conversation)
+            }
+        }
+        .sheet(isPresented: $editingSummary) {
+            SummaryEditSheet(items: conversation.summaryItems + conversation.noteItems) { items in
+                conversation.summaryItems = items.filter { $0.section == nil }
+                conversation.noteItems = items.filter { $0.section != nil }
+                coordinator.commitEdits(to: conversation)
+            }
+        }
+        .sheet(isPresented: Binding(get: { renamingKey != nil }, set: { if !$0 { renamingKey = nil } })) {
+            if let key = renamingKey {
+                SpeakerNameSheet(initialName: conversation.speakerNames[key] ?? "",
+                                 suggestion: conversation.speakerNames[key] == nil ? conversation.speakerSuggestions[key] : nil,
+                                 canRemember: recognizeOthers,
+                                 hasAudio: !conversation.audioClips.isEmpty,
+                                 remembered: coordinator.rememberedPeople.map(\.name)) { name, remember in
+                    saveName(name, remember: remember)
+                }
+            }
+        }
+        .alert(voiceNotice ?? "", isPresented: Binding(get: { voiceNotice != nil }, set: { if !$0 { voiceNotice = nil } })) {
+            Button("OK", role: .cancel) { voiceNotice = nil }
         }
         .confirmationDialog("Delete this conversation?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
@@ -146,19 +149,482 @@ struct ConversationDetailView: View {
         }
     }
 
-    private func saveName(_ name: String) {
+    // MARK: Sections
+
+    private var headerSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                if let kind = conversation.kind {
+                    ConversationKindBadge(kind: kind, reason: conversation.kindReason, isUpdating: isUpdating) { newKind in
+                        isUpdating = true
+                        Task {
+                            await coordinator.setKind(newKind, for: conversation)
+                            isUpdating = false
+                        }
+                    }
+                    .padding(.bottom, 4)
+                }
+                if conversation.kind != .meeting {
+                    Text(conversation.startedAt.formatted(date: .abbreviated, time: .shortened)
+                         + " · " + conversation.duration.compactDuration)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    if let place = conversation.placeName {
+                        Label(place, systemImage: "mappin.and.ellipse")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                switch conversation.kind {
+                case .meeting:
+                    MeetingMinutesView(conversation: conversation)
+                case .everyday:
+                    GistView(conversation: conversation)
+                case nil:
+                    if !conversation.summaryItems.isEmpty {
+                        SummaryBlocksView(items: conversation.summaryItems)
+                    } else if !conversation.summary.isEmpty {
+                        Text(conversation.summary).font(.body)
+                    }
+                }
+                if !conversation.topics.isEmpty {
+                    HStack { ForEach(conversation.topics, id: \.self) { TopicChip(text: $0) } }
+                }
+            }
+            .padding(.vertical, 4)
+            .id(Self.summaryAnchor)
+            .contextMenu {
+                if !conversation.summaryItems.isEmpty {
+                    Button("Edit summary", systemImage: "pencil") { editingSummary = true }
+                }
+                if canUpdateSummary {
+                    Button("Update summary", systemImage: "arrow.triangle.2.circlepath") { updateSummary() }
+                }
+            }
+        } footer: {
+            if conversation.summaryItems.contains(where: { !$0.sourceIDs.isEmpty }) {
+                Text("Tap a sentence to see where it was said. Touch and hold to edit or pin.")
+            }
+        }
+    }
+
+    private var updateBanner: some View {
+        Section {
+            HStack(spacing: 12) {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.title3)
+                    .foregroundStyle(.tint)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Transcript changed").font(.subheadline.weight(.semibold))
+                    Text("Your pins, edits and checked-off to-dos are kept.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Button(isUpdating ? "Updating…" : "Update summary") {
+                    isUpdating = true
+                    Task {
+                        await coordinator.resummarize(conversation)
+                        isUpdating = false
+                    }
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.small)
+                .disabled(isUpdating)
+            }
+        }
+    }
+
+    @ViewBuilder private var peopleSection: some View {
+        if !conversation.speakerKeys.isEmpty {
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(conversation.speakerKeys, id: \.self) { key in
+                            Button {
+                                renamingKey = key
+                            } label: {
+                                Label(conversation.displayName(for: key), systemImage: SpeakerStyle.symbol(for: conversation.speakerName(for: key)))
+                            }
+                            .buttonStyle(.glass)
+                            .tint(SpeakerStyle.color(for: key))
+                        }
+                    }
+                }
+            } header: {
+                Text("People")
+            } footer: {
+                Text("Tap a speaker to name them. OpenMic only remembers someone's voice when you confirm they agreed.")
+            }
+        }
+    }
+
+    @ViewBuilder private func keyPointsSection(_ proxy: ScrollViewProxy) -> some View {
+        // Minutes and the Gist already show decisions / things worth remembering.
+        if !conversation.keyPointItems.isEmpty, conversation.kind == nil {
+            Section("Key points") {
+                ForEach(conversation.keyPointItems) { point in
+                    Button {
+                        jump(to: point.sourceIDs, from: point.id, proxy: proxy)
+                    } label: {
+                        HStack(alignment: .firstTextBaseline) {
+                            Label(point.text, systemImage: point.isPinned ? "pin.fill" : "sparkle")
+                                .foregroundStyle(.primary)
+                            Spacer(minLength: 4)
+                            if !point.sourceIDs.isEmpty { SourceChevron() }
+                        }
+                    }
+                    .id(point.id)
+                    .contextMenu {
+                        Button("Edit", systemImage: "pencil") { editingKeyPoint = point }
+                        Button(point.isPinned ? "Unpin" : "Pin", systemImage: point.isPinned ? "pin.slash" : "pin") {
+                            togglePin(point.id)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func tasksSection(_ proxy: ScrollViewProxy) -> some View {
+        let open = conversation.visibleTasks.filter { !$0.isDone || completion.pending.contains($0.id) }
+        let done = conversation.visibleTasks.filter { $0.isDone }
+        if !open.isEmpty || !done.isEmpty {
+            Section(tasksTitle) {
+                ForEach(open) { item in
+                    taskRow(item, proxy: proxy)
+                }
+                if !done.isEmpty {
+                    DisclosureGroup("Completed (\(done.count))", isExpanded: $showCompleted) {
+                        ForEach(done) { item in
+                            taskRow(item, proxy: proxy)
+                        }
+                    }
+                    .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    /// Rewriting needs the transcript (archived conversations only keep the summary).
+    private var canUpdateSummary: Bool { !conversation.isArchived && conversation.status == .summarized }
+
+    /// Regenerates the summary in the current format. Pins, edits and to-do state are kept.
+    private func updateSummary() {
+        isUpdating = true
+        Task {
+            await coordinator.resummarize(conversation)
+            isUpdating = false
+        }
+    }
+
+    private var tasksTitle: String {
+        switch conversation.kind {
+        case .meeting: "Action items"
+        case .everyday: "Promises"
+        case nil: "To-dos"
+        }
+    }
+
+    private func taskRow(_ item: TaskItem, proxy: ScrollViewProxy) -> some View {
+        TaskRowView(item: item, isChecked: completion.isChecked(item)) {
+            completion.toggle(item) { done in updateTask(item.id) { $0.isDone = done } }
+        } onOpen: {
+            jump(to: item.sourceIDs, from: item.id, proxy: proxy)
+        }
+        .id(item.id)
+        .swipeActions(edge: .trailing) {
+            Button("Delete", systemImage: "trash", role: .destructive) { deleteTask(item) }
+            Button("Edit", systemImage: "pencil") { editingTask = item }
+        }
+        .contextMenu {
+            Button("Edit", systemImage: "pencil") { editingTask = item }
+            Button("Delete", systemImage: "trash", role: .destructive) { deleteTask(item) }
+        }
+    }
+
+    @ViewBuilder private func backButton(_ proxy: ScrollViewProxy) -> some View {
+        if let anchor = returnAnchor {
+            Button {
+                withAnimation { proxy.scrollTo(anchor, anchor: .center) }
+                withAnimation(.easeOut.delay(0.4)) { highlighted = []; returnAnchor = nil }
+            } label: {
+                Label("Back to summary", systemImage: "arrow.up")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 6)
+            }
+            .buttonStyle(.glass)
+            .controlSize(.large)
+            .padding(.bottom, 12)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
+    /// A listening pause that ended right before this line (within the conversation).
+    private func gapBefore(_ segment: TranscriptSegment) -> ListeningGap? {
+        let segments = conversation.orderedSegments
+        guard let index = segments.firstIndex(where: { $0.id == segment.id }), index > 0 else { return nil }
+        let previousEnd = segments[index - 1].endedAt
+        return gapsDuringConversation.first { $0.startedAt >= previousEnd.addingTimeInterval(-1) && $0.endedAt <= segment.startedAt.addingTimeInterval(1) }
+    }
+
+    private var gapsDuringConversation: [ListeningGap] {
+        let start = conversation.startedAt, end = conversation.endedAt
+        return allGaps.filter { $0.startedAt >= start && $0.endedAt <= end }
+    }
+
+    private var transcriptSection: some View {
+        Section {
+            if conversation.orderedSegments.isEmpty {
+                Text(conversation.isArchived
+                     ? "The transcript was removed on your retention schedule. The summary, key points and to-dos are kept."
+                     : "Transcript is being prepared on device.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(conversation.orderedSegments) { segment in
+                if let gap = gapBefore(segment) {
+                    GapMarker(gap: gap.record)
+                        .listRowBackground(Color.clear)
+                }
+                TranscriptRow(segment: segment,
+                              conversation: conversation,
+                              isHighlighted: highlighted.contains(segment.id),
+                              onEdit: { editingSegment = segment },
+                              onReassign: { coordinator.reassignSpeaker(of: segment, to: $0) })
+                    .id(segment.id)
+                    .listRowBackground(highlighted.contains(segment.id) ? Color.yellow.opacity(0.18) : nil)
+            }
+        } header: {
+            Text("Transcript")
+        } footer: {
+            if !conversation.orderedSegments.isEmpty {
+                Text("Tap a line to fix what was heard. Tap a name to change who said it.")
+            }
+        }
+    }
+
+    // MARK: Actions
+
+    private func jump(to sources: [UUID], from anchor: UUID, proxy: ScrollViewProxy) {
+        guard let first = sources.first else { return }
+        withAnimation(.snappy) {
+            highlighted = Set(sources)
+            returnAnchor = anchor
+        }
+        withAnimation(.smooth) { proxy.scrollTo(first, anchor: .center) }
+    }
+
+    private func togglePin(_ id: UUID) {
+        guard let index = conversation.keyPointItems.firstIndex(where: { $0.id == id }) else { return }
+        conversation.keyPointItems[index].isPinned.toggle()
+        coordinator.commitEdits(to: conversation)
+    }
+
+    private func updateTask(_ id: UUID, _ change: (inout TaskItem) -> Void) {
+        coordinator.updateTask(id, in: conversation, change)
+    }
+
+    private func deleteTask(_ item: TaskItem) {
+        withAnimation { updateTask(item.id) { $0.isDeleted = true } }
+        completion.showUndo(message: "Deleted “\(item.task)”", symbol: "trash") { withAnimation { updateTask(item.id) { $0.isDeleted = false } } }
+    }
+
+    private func replaceTask(_ updated: TaskItem) {
+        updateTask(updated.id) { $0 = updated }
+    }
+
+    private var ownerChoices: [String] {
+        var names = ["Me"]
+        for key in conversation.speakerKeys {
+            let name = conversation.speakerName(for: key)
+            if !names.contains(name) { names.append(name) }
+        }
+        return names
+    }
+
+    /// - Parameter remember: the user checked "I confirm … agreed to be recognized".
+    private func saveName(_ name: String, remember: Bool = false) {
         guard let key = renamingKey else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let oldName = conversation.speakerName(for: key)
         conversation.speakerNames[key] = trimmed.isEmpty ? nil : trimmed
+        conversation.speakerSuggestions[key] = nil
         renamingKey = nil
-        namesChanged = true
+        let isMe = trimmed.caseInsensitiveCompare("Me") == .orderedSame
+        // Someone already remembered (consent on file) keeps improving when confirmed.
+        let alreadyRemembered = coordinator.rememberedPeople.contains { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }
+        if !trimmed.isEmpty, !isMe, remember || (recognizeOthers && alreadyRemembered) {
+            Task {
+                let result = await coordinator.rememberVoice(of: trimmed, from: conversation, speakerKey: key)
+                switch result {
+                case .remembered: voiceNotice = "OpenMic will recognize \(trimmed) from now on."
+                case .updated: break
+                case .noAudio where remember:
+                    voiceNotice = "This conversation's audio is already deleted, so \(trimmed)'s voice wasn't saved. Try again in a newer conversation."
+                case .noAudio: break
+                }
+            }
+        }
+        // To-dos attributed to "Speaker 1" follow the new name (so naming yourself "Me" makes them yours).
+        let newName = conversation.speakerName(for: key)
+        if newName != oldName {
+            conversation.taskItems = conversation.taskItems.map { item in
+                var item = item
+                if item.owner.caseInsensitiveCompare(oldName) == .orderedSame { item.owner = newName }
+                return item
+            }
+            coordinator.commitEdits(to: conversation)
+            // Marking yourself teaches OpenMic your voice (while this conversation's audio exists).
+            if isMe { coordinator.learnVoice(from: conversation, speakerKey: key) }
+        }
+        if !conversation.summary.isEmpty { conversation.needsSummaryUpdate = true }
     }
 
     private var shareText: String {
-        var text = "\(conversation.title)\n\(conversation.summary)\n"
-        if !conversation.keyPoints.isEmpty { text += "\nKey points:\n" + conversation.keyPoints.map { "• \($0)" }.joined(separator: "\n") }
-        if !conversation.actionItems.isEmpty { text += "\n\nTo-dos:\n" + conversation.actionItems.map { "• \($0.owner): \($0.task)" }.joined(separator: "\n") }
+        var text = "\(conversation.title)\n\n\(SummaryLayout.shareText(for: conversation))\n"
+        if conversation.kind == nil, !conversation.keyPoints.isEmpty {
+            text += "\nKey points:\n" + conversation.keyPoints.map { "• \($0)" }.joined(separator: "\n")
+        }
+        if !conversation.actionItems.isEmpty {
+            text += "\n\n\(tasksTitle):\n" + conversation.actionItems.map { "• \($0.owner): \($0.task)" }.joined(separator: "\n")
+        }
         return text
+    }
+}
+
+// MARK: - Rows
+
+private struct SourceChevron: View {
+    var body: some View {
+        Image(systemName: "text.line.first.and.arrowtriangle.forward")
+            .font(.caption)
+            .foregroundStyle(.tertiary)
+            .accessibilityLabel("Show in transcript")
+    }
+}
+
+private struct TranscriptRow: View {
+    let segment: TranscriptSegment
+    let conversation: Conversation
+    let isHighlighted: Bool
+    let onEdit: () -> Void
+    let onReassign: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                speakerMenu
+                Text(segment.startedAt, format: .dateTime.hour().minute().second())
+                    .foregroundStyle(.secondary)
+                if segment.isEdited {
+                    Text("Edited").foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                if isHighlighted {
+                    Button("Edit", systemImage: "pencil", action: onEdit)
+                        .buttonStyle(.glass)
+                        .controlSize(.mini)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .font(.caption.monospacedDigit())
+            Text(segment.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onEdit)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint("Edit this line")
+        }
+    }
+
+    @ViewBuilder private var speakerMenu: some View {
+        let keys = conversation.speakerKeys
+        if keys.isEmpty {
+            EmptyView()
+        } else {
+            Menu {
+                Section("Who said this?") {
+                    ForEach(keys, id: \.self) { key in
+                        Button {
+                            onReassign(key)
+                        } label: {
+                            if key == segment.speakerKey {
+                                Label(conversation.speakerName(for: key), systemImage: "checkmark")
+                            } else {
+                                Text(conversation.speakerName(for: key))
+                            }
+                        }
+                    }
+                    Button("Someone else", systemImage: "person.badge.plus") {
+                        let next = (keys.compactMap(Int.init).max() ?? 0) + 1
+                        onReassign(String(next))
+                    }
+                }
+            } label: {
+                if let key = segment.speakerKey {
+                    Text(conversation.displayName(for: key))
+                        .fontWeight(.semibold)
+                        .foregroundStyle(SpeakerStyle.color(for: key))
+                } else {
+                    Text("Unknown").fontWeight(.semibold).foregroundStyle(.secondary)
+                }
+            }
+            .buttonStyle(.borderless)
+        }
+    }
+}
+
+// MARK: - Summary sentence links
+
+/// Each summary sentence is a link to its source lines, drawn with a subtle
+/// dotted underline (not a blue link) so the summary still reads as prose.
+enum SourceLink {
+    static let scheme = "openmic-source"
+
+    static func url(for id: UUID) -> URL? { URL(string: "\(scheme)://\(id.uuidString)") }
+
+    static func id(from url: URL) -> UUID? { url.host().flatMap(UUID.init(uuidString:)) }
+
+    static func sentence(_ item: SourcedText) -> AttributedString {
+        var sentence = AttributedString(item.text)
+        if !item.sourceIDs.isEmpty, let url = url(for: item.id) {
+            sentence.link = url
+            sentence.underlineStyle = Text.LineStyle(pattern: .dot, color: .secondary)
+        }
+        return sentence
+    }
+}
+
+/// Summary format A: one idea per line, a blank line between topics, and a bold
+/// label with bullets when 2+ points belong together. Every line keeps its source link.
+struct SummaryBlocksView: View {
+    let items: [SourcedText]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(SummaryLayout.blocks(items)) { block in
+                if block.isList, let label = block.label {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(label)
+                            .font(.headline)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(block.items) { item in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(verbatim: "•").accessibilityHidden(true)
+                                Text(SourceLink.sentence(item))
+                            }
+                        }
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(block.items) { item in Text(SourceLink.sentence(item)) }
+                    }
+                }
+            }
+        }
+        .font(.body)
+        .tint(.primary)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

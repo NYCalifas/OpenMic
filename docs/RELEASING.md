@@ -41,10 +41,14 @@ make testflight          # archive (Release) + upload; build number = UTC timest
 - **App icon:** 1024 px, no alpha. This is a placeholder until a final design.
 - **Signing:** automatic, with your team, through `-allowProvisioningUpdates`.
 
-## Optional: upload with an API key instead of the Xcode sign-in
-1. Go to App Store Connect › Users and Access › Integrations › App Store Connect API › **+**.
-2. Create a key with the *App Manager* role and download `AuthKey_XXXX.p8` (you can only download it once).
-3. Move the key to `~/.appstoreconnect/` and copy `Config/asc.env.example` to `Config/asc.env` with the key ID and issuer ID. Both files are gitignored.
+## Uploads use an App Store Connect API key (set up 2026-12-06)
+Uploads no longer depend on the Xcode › Settings › Accounts sign-in, which kept expiring.
+- **Key:** "OpenMic Uploads", *App Manager* role, created in App Store Connect › Users and Access › Integrations › App Store Connect API › Team Keys.
+- **On the Mac:** the key file is `~/.appstoreconnect/private_keys/AuthKey_<KEY_ID>.p8` (folder 700, file 600). It is never committed.
+- **Per checkout:** `Config/asc.env` (gitignored; copy `Config/asc.env.example`) holds `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_PATH`. Every checkout or worktree that runs `make testflight` needs its own copy, for example `~/Developer/OpenMic` and `~/Developer/OpenMic-watch`.
+- The Makefile passes `-authenticationKeyPath/-authenticationKeyID/-authenticationKeyIssuerID` to both `archive` and `-exportArchive` when `Config/asc.env` exists. Without it, Xcode's account sign-in is used.
+- **Check without uploading:** `xcrun altool --list-apps --apiKey <KEY_ID> --apiIssuer <ISSUER_ID>` (read-only; lists the team's apps).
+- **If the key leaks or is lost:** revoke it in App Store Connect, create a new one and update `Config/asc.env`.
 
 ## Phone builds vs TestFlight
 - A TestFlight build has the same bundle ID as the build Xcode installs on your iPhone. Installing from TestFlight replaces that build and keeps its data.

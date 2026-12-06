@@ -12,6 +12,7 @@ struct SettingsStore: @unchecked Sendable {
         ProcessingMode(rawValue: defaults.string(forKey: SettingsKey.processingMode) ?? "") ?? .live
     }
     var keepAudio: Bool { defaults.bool(forKey: SettingsKey.keepAudio) }
+    var voiceLearning: Bool { defaults.bool(forKey: SettingsKey.voiceLearning) }
     var retentionDays: Int {
         let value = defaults.integer(forKey: SettingsKey.retentionDays)
         return value > 0 ? value : 30
@@ -20,11 +21,43 @@ struct SettingsStore: @unchecked Sendable {
         let value = defaults.double(forKey: SettingsKey.conversationGapSeconds)
         return value > 0 ? value : 120
     }
+    /// Words the user keeps correcting, used as transcription hints. Stored on device only.
+    var personalVocabulary: PersonalVocabulary {
+        get {
+            guard let data = defaults.data(forKey: SettingsKey.personalVocabulary),
+                  let value = try? JSONDecoder().decode(PersonalVocabulary.self, from: data) else { return PersonalVocabulary() }
+            return value
+        }
+        nonmutating set { defaults.set(try? JSONEncoder().encode(newValue), forKey: SettingsKey.personalVocabulary) }
+    }
+
+    /// All-time talk time (survives retention cleanup).
+    var talkTimeLedger: TalkTimeLedger {
+        get {
+            guard let data = defaults.data(forKey: SettingsKey.talkTimeLedger),
+                  let value = try? JSONDecoder().decode(TalkTimeLedger.self, from: data) else { return TalkTimeLedger() }
+            return value
+        }
+        nonmutating set { defaults.set(try? JSONEncoder().encode(newValue), forKey: SettingsKey.talkTimeLedger) }
+    }
+
     var vadSensitivity: Double { defaults.object(forKey: SettingsKey.vadSensitivity) as? Double ?? 0.5 }
 
     var wantsListening: Bool {
         get { defaults.bool(forKey: SettingsKey.wantsListening) }
         nonmutating set { defaults.set(newValue, forKey: SettingsKey.wantsListening) }
+    }
+
+    var micChoice: MicChoice {
+        get { defaults.string(forKey: SettingsKey.micChoice).flatMap(MicChoice.init(rawValue:)) ?? .iPhone }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: SettingsKey.micChoice) }
+    }
+
+    var recognizeOthers: Bool { defaults.bool(forKey: SettingsKey.recognizeOthers) }
+
+    var listeningHeartbeat: Date? {
+        get { defaults.object(forKey: SettingsKey.listeningHeartbeat) as? Date }
+        nonmutating set { defaults.set(newValue, forKey: SettingsKey.listeningHeartbeat) }
     }
 
     // MARK: Consent record (auditable: which terms, when)

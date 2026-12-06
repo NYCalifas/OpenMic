@@ -1,0 +1,350 @@
+import Foundation
+import Testing
+@testable import OpenMicCore
+
+@Suite("Source links")
+struct SourceLinkTests {
+    let t0 = Date(timeIntervalSince1970: 1_000)
+
+    @Test func numbersLinesAndMapsBackToSegments() {
+        let a = UUID(), b = UUID(), c = UUID()
+        let lines = [
+            TranscriptLine(id: a, start: t0, text: "We moved the launch to Friday.", speakerKey: "1"),
+            TranscriptLine(id: b, start: t0, text: "   ", speakerKey: "2"),
+            TranscriptLine(id: c, start: t0, text: "I'll tell design.", speakerKey: "2"),
+        ]
+        let numbered = NumberedTranscript(lines: lines) { $0 == "1" ? "Me" : "Maya" }
+        #expect(numbered.text == "[1] Me: We moved the launch to Friday.\n[2] Maya: I'll tell design.")
+        #expect(numbered.sourceIDs(for: [2, 1, 2, 9]) == [a, c])
+    }
+
+    @Test func matcherFindsBestLines() {
+        let a = UUID(), b = UUID()
+        let lines = [(id: a, text: "Budget review is Tuesday"), (id: b, text: "Launch moves to Friday")]
+        #expect(SourceMatcher.match("The launch is now Friday", in: lines) == [b])
+        #expect(SourceMatcher.match("", in: lines).isEmpty)
+    }
+}
+
+@Suite("Summary merge")
+struct SummaryMergeTests {
+    @Test func lockedTextsSurviveRegeneration() {
+        let pinned = SourcedText(text: "Launch moved to Friday.", isPinned: true)
+        let edited = SourcedText(text: "John owns the deck.", isUserEdited: true)
+        let existing = [pinned, SourcedText(text: "Old sentence."), edited]
+        let fresh = [SourcedText(text: "Launch moved to Friday"), SourcedText(text: "Design gets a heads-up.")]
+        let merged = SummaryMerge.mergeTexts(existing: existing, fresh: fresh)
+        #expect(merged.map(\.text) == ["Launch moved to Friday.", "Design gets a heads-up.", "John owns the deck."])
+    }
+
+    @Test func editedTextReplacesItsRegeneratedVersion() {
+        let src = UUID()
+        let edited = SourcedText(text: "Launch moved to Friday the 14th", sourceIDs: [src], isUserEdited: true)
+        let fresh = [SourcedText(text: "Launch moved to Friday", sourceIDs: [src])]
+        #expect(SummaryMerge.mergeTexts(existing: [edited], fresh: fresh) == [edited])
+    }
+
+    @Test func tasksKeepUserState() {
+        let src = UUID()
+        let due = Date(timeIntervalSince1970: 5_000)
+        let done = TaskItem(task: "Send the deck to design", owner: "Me", sourceIDs: [src], isDone: true, dueDate: due)
+        let deleted = TaskItem(task: "Book a room", owner: "Maya", isDeleted: true)
+        let edited = TaskItem(task: "Call John about pricing", owner: "John", isUserEdited: true)
+        let fresh = [
+            TaskItem(task: "Send deck to design team", owner: "Me", sourceIDs: [src]),
+            TaskItem(task: "Book a room", owner: "Maya"),
+            TaskItem(task: "Call Jon about pricing", owner: "Me"),
+            TaskItem(task: "Draft release notes", owner: "Me"),
+        ]
+        let merged = SummaryMerge.mergeTasks(existing: [done, deleted, edited], fresh: fresh)
+        #expect(merged.count == 4)
+        #expect(merged[0].id == done.id && merged[0].isDone && merged[0].dueDate == due)
+        #expect(merged[1].isDeleted)
+        #expect(merged[2].task == "Call John about pricing" && merged[2].owner == "John")
+        #expect(merged[3].task == "Draft release notes" && !merged[3].hasUserState)
+    }
+
+    @Test func untouchedStaleTasksDrop() {
+        let stale = TaskItem(task: "Something nobody said", owner: "Me")
+        let merged = SummaryMerge.mergeTasks(existing: [stale], fresh: [])
+        #expect(merged.isEmpty)
+    }
+}
+
+@Suite("Personal vocabulary")
+struct VocabularyTests {
+    @Test func findsWordSubstitutions() {
+        let subs = TextDiff.substitutions(from: "Jon said the cubernetes rollout slipped.",
+                                          to: "John said the Kubernetes rollout slipped.")
+        #expect(subs.map(\.from) == ["Jon", "cubernetes"])
+        #expect(subs.map(\.to) == ["John", "Kubernetes"])
+    }
+
+    @Test func ignoresLongRewrites() {
+        #expect(TextDiff.substitutions(from: "a b c d e", to: "v w x y z").isEmpty)
+    }
+
+    @Test func learnsAfterTwoCorrections() {
+        var vocab = PersonalVocabulary()
+        vocab.learn(from: "Ask Jon", to: "Ask John")
+        #expect(vocab.terms.isEmpty)
+        vocab.learn(from: "Jon agreed", to: "John agreed")
+        #expect(vocab.terms == ["John"])
+        vocab.remove("John")
+        #expect(vocab.terms.isEmpty)
+    }
+
+    @Test func skipsCaseOnlyAndStopWordEdits() {
+        var vocab = PersonalVocabulary()
+        for _ in 0..<3 {
+            vocab.learn(from: "ask maya", to: "ask Maya")
+            vocab.learn(from: "an apple", to: "the apple")
+        }
+        #expect(vocab.terms.isEmpty)
+    }
+}
+
+@Suite("To-do board")
+struct TaskBoardTests {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let conversation = UUID()
+
+    func entry(_ task: String, owner: String = "Me", due: TimeInterval? = nil, done: Bool = false,
+               tags: [TaskTag] = [], snoozed: TimeInterval? = nil, place: String? = nil) -> TaskEntry {
+        var item = TaskItem(task: task, owner: owner, dueDate: due.map { now.addingTimeInterval($0) }, tags: tags,
+                            snoozedUntil: snoozed.map { now.addingTimeInterval($0) })
+        if done { item.setDone(true, at: now) }
+        return TaskEntry(item: item, conversationID: conversation, conversationTitle: "Sync", conversationDate: now, placeName: place)
+    }
+
+    @Test func smartLists() {
+        let entries = [
+            entry("a"), entry("b", owner: "Maya"), entry("c", due: 86_400), entry("d", done: true),
+            entry("e", snoozed: 3_600), entry("f", tags: [.errand]),
+        ]
+        #expect(TaskBoard.filter(entries, list: .mine, now: now).map(\.item.task) == ["a", "c", "f"])
+        #expect(TaskBoard.filter(entries, list: .waiting, now: now).map(\.item.task) == ["b"])
+        #expect(TaskBoard.filter(entries, list: .upcoming, now: now).map(\.item.task) == ["c", "e"])
+        #expect(TaskBoard.filter(entries, list: .done, now: now).map(\.item.task) == ["d"])
+        #expect(TaskBoard.filter(entries, list: .mine, tag: .errand, now: now).map(\.item.task) == ["f"])
+    }
+
+    @Test func groupsByPersonWithMeFirst() {
+        let entries = [entry("a", owner: "Zoe"), entry("b"), entry("c", owner: "Adam")]
+        let groups = TaskBoard.groups(entries, by: .person, list: .waiting, now: now)
+        #expect(groups.map(\.title) == ["Me", "Adam", "Zoe"])
+    }
+
+    @Test func groupsByDate() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let entries = [entry("late", due: -86_400 * 2), entry("soon", due: 86_400), entry("none")]
+        let groups = TaskBoard.groups(entries, by: .date, list: .mine, now: now, calendar: calendar)
+        #expect(groups.map(\.title) == ["Overdue", "Tomorrow", "No Date"])
+    }
+
+    @Test func groupsByPlaceWithUnknownLast() {
+        let entries = [entry("a"), entry("b", place: "Office")]
+        #expect(TaskBoard.groups(entries, by: .place, list: .mine, now: now).map(\.title) == ["Office", "No place"])
+    }
+
+    @Test func parsesDueDatesAndTags() {
+        #expect(DueDateParser.parse("2026-12-15") != nil)
+        #expect(DueDateParser.parse("") == nil)
+        #expect(DueDateParser.parse("next week") == nil)
+        #expect(TaskTag(loose: "follow up") == .followUp)
+        #expect(TaskTag(loose: "WORK") == .work)
+        #expect(TaskTag(loose: "misc") == nil)
+    }
+
+    @Test func decodesOlderTaskData() throws {
+        let json = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","task":"Call","owner":"Me"}"#
+        let item = try JSONDecoder().decode(TaskItem.self, from: Data(json.utf8))
+        #expect(item.tags.isEmpty && !item.isDone && item.sourceIDs.isEmpty)
+    }
+
+    @Test func mergeKeepsSnoozeAndReminderLink() {
+        var old = TaskItem(task: "Send the deck", owner: "Me", snoozedUntil: now, reminderID: "R1")
+        old.setDone(true, at: now)
+        let fresh = TaskItem(task: "Send the deck", owner: "Me", dueDate: now)
+        let merged = SummaryMerge.mergeTasks(existing: [old], fresh: [fresh])
+        #expect(merged.first?.reminderID == "R1" && merged.first?.snoozedUntil == now)
+        #expect(merged.first?.dueDate == now && merged.first?.completedAt == now)
+    }
+}
+
+@Suite("Talk time")
+struct TalkTimeTests {
+    var calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }()
+    let day = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func countsEachConversationOnce() {
+        var ledger = TalkTimeLedger()
+        let id = UUID()
+        let first = ledger.record(id, start: day, duration: 600, calendar: calendar)
+        let again = ledger.record(id, start: day, duration: 600, calendar: calendar)
+        #expect(first && !again)
+        ledger.record(UUID(), start: day.addingTimeInterval(-86_400), duration: 300, calendar: calendar)
+        #expect(ledger.total == 900)
+        #expect(ledger.seconds(on: day, calendar: calendar) == 600)
+        let week = ledger.lastDays(7, endingOn: day, calendar: calendar)
+        #expect(week.count == 7)
+        #expect(week.suffix(2).map(\.seconds) == [300, 600])
+    }
+
+    @Test func survivesEncoding() throws {
+        var ledger = TalkTimeLedger()
+        ledger.record(UUID(), start: day, duration: 42, calendar: calendar)
+        let copy = try JSONDecoder().decode(TalkTimeLedger.self, from: JSONEncoder().encode(ledger))
+        #expect(copy == ledger)
+    }
+}
+
+@Suite("Owner voice")
+struct OwnerVoiceTests {
+    @Test func speaksToTheOwnerAsYou() {
+        #expect(OwnerVoice.rewrite("Me is reminded to do laundry tomorrow.") == "You are reminded to do laundry tomorrow.")
+        #expect(OwnerVoice.rewrite("Me needs to call Alex. Me agreed to bring cake.")
+                == "You need to call Alex. You agreed to bring cake.")
+        #expect(OwnerVoice.rewrite("Alex asked Me to pick up Me's keys.") == "Alex asked you to pick up your keys.")
+        #expect(OwnerVoice.rewrite("Me goes to the gym.") == "You go to the gym.")
+        #expect(OwnerVoice.rewrite("A party for Alex is scheduled at 4:30.") == "A party for Alex is scheduled at 4:30.")
+        #expect(OwnerVoice.rewrite("Meet at the Memorial.") == "Meet at the Memorial.")
+    }
+}
+
+@Suite("Summary layout")
+struct SummaryLayoutTests {
+    let items = [
+        SourcedText(text: "Maya and Daniel reviewed the Q1 budget.", group: 0),
+        SourcedText(text: "Marketing is capped at $40K.", group: 1, label: "Decisions"),
+        SourcedText(text: "Launch moves to Friday.", group: 1, label: "Decisions"),
+        SourcedText(text: "Vendor pricing is pending.", group: 2),
+        SourcedText(text: "Maya is worried about the event budget.", group: 2),
+        SourcedText(text: "Only one point here.", group: 3, label: "Risks"),
+    ]
+
+    @Test func groupsNeighborsIntoBlocks() {
+        let blocks = SummaryLayout.blocks(items)
+        #expect(blocks.count == 4)
+        #expect(blocks[1].isList && blocks[1].label == "Decisions" && blocks[1].items.count == 2)
+        #expect(!blocks[0].isList && !blocks[2].isList)
+        #expect(!blocks[3].isList)              // a label with one point stays a plain line
+    }
+
+    @Test func plainTextUsesLineBreaksAndBullets() {
+        #expect(SummaryLayout.plainText(Array(items.prefix(4))) == """
+        Maya and Daniel reviewed the Q1 budget.
+
+        Decisions:
+        • Marketing is capped at $40K.
+        • Launch moves to Friday.
+
+        Vendor pricing is pending.
+        """)
+    }
+
+    @Test func decodesItemsSavedBeforeGroups() throws {
+        let json = #"{"id":"7F1C2E7A-1111-4C2B-9E55-0D0E9A9B1C01","text":"Old.","sourceIDs":[],"isPinned":true,"isUserEdited":false}"#
+        let item = try JSONDecoder().decode(SourcedText.self, from: Data(json.utf8))
+        #expect(item.group == 0 && item.label == nil && item.isPinned)
+    }
+}
+
+@Suite("Conversation kind")
+struct ConversationKindTests {
+    var cal: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "America/New_York")!; return c }
+    // Tuesday, Dec 1 2026, 11:00 AM New York
+    var tuesday11: Date { cal.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 11))! }
+
+    @Test func calendarEventMeansMeeting() {
+        let start = tuesday11
+        let event = CalendarMatch(title: "Q1 budget", start: start, end: start + 1800)
+        let result = ConversationKindDetector.detect(start: start + 120, end: start + 1500, speakerCount: 2,
+                                                     transcript: "hi", placeName: nil, event: event, calendar: cal)
+        #expect(result == .init(kind: .meeting, reason: "from your calendar"))
+    }
+
+    @Test func eventThatDoesNotOverlapIsIgnored() {
+        let event = CalendarMatch(title: "Later", start: tuesday11 + 7200, end: tuesday11 + 9000)
+        let result = ConversationKindDetector.detect(start: tuesday11, end: tuesday11 + 600, speakerCount: 2,
+                                                     transcript: "how was the trip", placeName: nil, event: event, calendar: cal)
+        #expect(result.kind == .everyday)
+    }
+
+    @Test func meetingSignalsWithoutCalendar() {
+        let transcript = "Let's get started. First on the agenda is the roadmap. Action items and next steps at the end."
+        let result = ConversationKindDetector.detect(start: tuesday11, end: tuesday11 + 29 * 60, speakerCount: 3,
+                                                     transcript: transcript, placeName: "Work", event: nil, calendar: cal)
+        #expect(result.kind == .meeting)
+    }
+
+    @Test func casualChatIsEveryday() {
+        let saturday = cal.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 16))!
+        let result = ConversationKindDetector.detect(start: saturday, end: saturday + 18 * 60, speakerCount: 2,
+                                                     transcript: "Ellie starts at Lincoln High. Try the tacos on 5th.",
+                                                     placeName: "Blue Bottle", event: nil, calendar: cal)
+        #expect(result.kind == .everyday)
+    }
+
+    @Test func notesDecodeWithoutSections() throws {
+        let item = SourcedText(text: "Decided.", section: .decision, category: .other)
+        let data = try JSONEncoder().encode(item)
+        #expect(try JSONDecoder().decode(SourcedText.self, from: data).section == .decision)
+        #expect(NoteCategory(loose: "Recommendations") == .recommendation)
+        #expect(NoteCategory(loose: "thing") == .other)
+    }
+}
+
+@Suite("Summary cleanup")
+struct SummaryCleanupTests {
+    @Test func findsInlineLists() {
+        let list = SummaryCleanup.inlineList(in: "You agreed to get strawberries, blueberries, bananas, tomatoes, blueberry muffins, oranges, lime, apples, Coke, Gatorade, Muffins.")
+        #expect(list?.lead == "You agreed to get")
+        #expect(list?.items.first == "Strawberries")
+        #expect(list?.items.count == 11)
+        #expect(list?.items.contains("Blueberry muffins") == true)
+        let oxford = SummaryCleanup.inlineList(in: "Maya needs eggs, milk, and bread.")
+        #expect(oxford == .init(lead: "Maya needs", items: ["Eggs", "Milk", "Bread"]))
+        #expect(SummaryCleanup.inlineList(in: "Maya and Daniel reviewed the budget, and agreed to wait.") == nil)
+        #expect(SummaryCleanup.inlineList(in: "Apples, pears, plums.") == nil)          // no lead
+    }
+
+    @Test func expandsListsIntoLabeledBullets() {
+        let items = [
+            SourcedText(text: "You head out at 9 AM.", group: 0),
+            SourcedText(text: "You agreed to get eggs, milk and bread.", group: 0),
+            SourcedText(text: "Maya is coming over.", group: 1),
+        ]
+        let expanded = SummaryCleanup.expandLists(items)
+        let blocks = SummaryLayout.blocks(expanded)
+        #expect(blocks.count == 3)
+        #expect(blocks[1].isList && blocks[1].label == "You agreed to get")
+        #expect(blocks[1].items.map(\.text) == ["Eggs", "Milk", "Bread"])
+        #expect(blocks[2].items.map(\.text) == ["Maya is coming over."])
+    }
+
+    @Test func leavesLabeledAndPinnedAlone() {
+        let labeled = SourcedText(text: "Go to Acme, the bank and the gym.", group: 0, label: "Plan")
+        let pinned = SourcedText(text: "Get eggs, milk and bread.", isPinned: true, group: 1)
+        #expect(SummaryCleanup.expandLists([labeled, pinned]).map(\.text) == [labeled.text, pinned.text])
+    }
+
+    @Test func dropsNotesThatRepeatTheSummary() {
+        let summary = [SourcedText(text: "You agreed to go to Acme grocery store."), SourcedText(text: "Strawberries")]
+        let notes = [SourcedText(text: "Acme grocery store"), SourcedText(text: "Strawberries, blueberries"),
+                     SourcedText(text: "Ellie starts at Lincoln High.")]
+        #expect(SummaryCleanup.removeRepeats(notes, of: summary).map(\.text) == ["Strawberries, blueberries", "Ellie starts at Lincoln High."])
+    }
+
+    @Test func ownerNameBecomesYou() {
+        #expect(OwnerVoice.rewrite("Check if Harvey needs to go to the store", ownerName: "Harvey")
+                == "Check if you need to go to the store")
+        #expect(OwnerVoice.rewrite("Harvey's list is long.", ownerName: "Harvey") == "Your list is long.")
+        #expect(OwnerVoice.rewrite("Harveyson called.", ownerName: "Harvey") == "Harveyson called.")
+    }
+}

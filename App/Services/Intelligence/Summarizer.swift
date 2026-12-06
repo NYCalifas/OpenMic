@@ -4,6 +4,28 @@ import OpenMicCore
 
 // MARK: - Guided-generation output
 
+private let linesGuide = "Numbers of the transcript lines this comes from, for example [3, 4]. Use the [n] at the start of each line."
+
+@Generable
+struct SourcedSentence {
+    @Guide(description: "One sentence.")
+    var text: String
+
+    @Guide(description: linesGuide)
+    var lines: [Int]
+}
+
+/// One topic of the summary (format A): short sentences, or a labeled list of related points.
+@Generable
+struct SummaryPart {
+    @Guide(description: "A one or two word label such as \"Decisions\", \"Next steps\" or \"Concerns\", only when this part lists 2 or more related points. Empty otherwise.")
+    var label: String
+
+    @Guide(description: "Short sentences about this one topic, one idea each, under 20 words. When there is a label, each entry is one list point.",
+           .maximumCount(4))
+    var points: [SourcedSentence]
+}
+
 @Generable
 struct ActionItemDigest {
     @Guide(description: "Who committed to doing it, exactly as labeled in the transcript (for example \"Me\", \"Maya\" or \"Speaker 2\").")
@@ -11,23 +33,108 @@ struct ActionItemDigest {
 
     @Guide(description: "The task, starting with a verb. Include any deadline that was said.")
     var task: String
+
+    @Guide(description: linesGuide)
+    var lines: [Int]
+
+    @Guide(description: "Due date as YYYY-MM-DD if a day was said or clearly implied (resolve words like \"Friday\" from the conversation date). Empty if none.")
+    var dueDate: String
+
+    @Guide(description: "The best category for this task.", .anyOf(TaskTag.allCases.map(\.rawValue)))
+    var tag: String
 }
 
+private let discussionGuide = """
+    What was discussed, naming who said what, split by topic. One short sentence per idea. \
+    Use a labeled part only when 2 or more related points belong together. Do not repeat the decisions here.
+    """
+
+private let gistGuide = """
+    What the conversation was about, in one or two short sentences. Add a part for each other topic that mattered. \
+    Put any list of 3 or more things in a labeled part, one item per point.
+    """
+
+private let titleGuide = "A short, specific title for the conversation, at most 6 words."
+private let tasksGuide = "Commitments a speaker made for themselves or accepted when asked. Empty if none."
+private let topicsGuide = "One to three short lowercase topic tags."
+
+/// Meeting minutes (industry-standard sections).
 @Generable
-struct ConversationDigest {
-    @Guide(description: "A short, specific title for the conversation, at most 6 words.")
+struct MeetingDigest {
+    @Guide(description: titleGuide)
     var title: String
 
-    @Guide(description: "A neutral 2 to 3 sentence summary of what was discussed and decided, naming who said what.")
-    var summary: String
+    @Guide(description: "The meeting's purpose in one short sentence. Empty list if it isn't clear.", .maximumCount(1))
+    var purpose: [SourcedSentence]
 
-    @Guide(description: "Important facts, decisions, names, dates and numbers mentioned.", .maximumCount(6))
-    var keyPoints: [String]
+    @Guide(description: discussionGuide, .maximumCount(3))
+    var discussion: [SummaryPart]
 
-    @Guide(description: "Commitments a speaker made for themselves or accepted when asked. Empty if none.", .maximumCount(8))
+    @Guide(description: "Decisions the group agreed on, one short sentence each. Empty if none.", .maximumCount(6))
+    var decisions: [SourcedSentence]
+
+    @Guide(description: tasksGuide, .maximumCount(8))
     var actionItems: [ActionItemDigest]
 
-    @Guide(description: "One to three short lowercase topic tags.", .maximumCount(3))
+    @Guide(description: "Questions raised but not answered, one each. Empty if none.", .maximumCount(4))
+    var openQuestions: [SourcedSentence]
+
+    @Guide(description: "When the next meeting is, if one was mentioned, as a short phrase like \"Thursday 11 AM\". Empty if none.")
+    var nextMeeting: String
+
+    @Guide(description: "Next meeting date as YYYY-MM-DD if a day was said. Empty if none.")
+    var nextMeetingDate: String
+
+    @Guide(description: topicsGuide, .maximumCount(3))
+    var topics: [String]
+}
+
+/// Something worth remembering from an everyday conversation.
+@Generable
+struct RememberNote {
+    @Guide(description: "One short sentence: a name, family detail, place, recommendation, date or number worth remembering.")
+    var text: String
+
+    @Guide(description: "What it is about.", .anyOf(NoteCategory.allCases.map(\.rawValue)))
+    var kind: String
+
+    @Guide(description: linesGuide)
+    var lines: [Int]
+}
+
+/// Something to check back on later.
+@Generable
+struct FollowUpNote {
+    @Guide(description: "Something the owner may want to ask or check on later, starting with a verb, written to them as \"you\".")
+    var text: String
+
+    @Guide(description: "When to follow up as YYYY-MM-DD if a day was said or clearly implied. Empty if none.")
+    var date: String
+
+    @Guide(description: linesGuide)
+    var lines: [Int]
+}
+
+/// "The Gist" for everyday conversations.
+@Generable
+struct GistDigest {
+    @Guide(description: titleGuide)
+    var title: String
+
+    @Guide(description: gistGuide, .maximumCount(3))
+    var gist: [SummaryPart]
+
+    @Guide(description: "Personal details, places, recommendations, dates and numbers worth remembering that the gist doesn't already say. Empty if none.",
+           .maximumCount(6))
+    var worthRemembering: [RememberNote]
+
+    @Guide(description: "Promises: things anyone said they would do. Empty if none.", .maximumCount(8))
+    var promises: [ActionItemDigest]
+
+    @Guide(description: "Things the user may want to follow up on later. Empty if none.", .maximumCount(4))
+    var followUps: [FollowUpNote]
+
+    @Guide(description: topicsGuide, .maximumCount(3))
     var topics: [String]
 }
 
@@ -69,17 +176,40 @@ enum ModelFactory {
         SystemLanguageModel.default.isAvailable || PrivateCloudComputeLanguageModel().isAvailable
     }
 
-    static func session(instructions: String) -> LanguageModelSession {
+    static func session(instructions: String, tools: [any Tool] = []) -> LanguageModelSession {
         switch effective {
         case .privateCloud:
-            LanguageModelSession(model: PrivateCloudComputeLanguageModel(), instructions: instructions)
+            LanguageModelSession(model: PrivateCloudComputeLanguageModel(), tools: tools, instructions: instructions)
         case .onDevice:
-            LanguageModelSession(model: SystemLanguageModel.default, instructions: instructions)
+            LanguageModelSession(model: SystemLanguageModel.default, tools: tools, instructions: instructions)
         }
     }
 
     /// Words of transcript per request, leaving room for instructions and output.
     static var wordsPerPass: Int { effective == .privateCloud ? 14_000 : 3_500 }
+
+    /// Why summaries can't run on this iPhone, as a specific, fixable error.
+    static var unavailableError: OpenMicError? {
+        if isAvailable { return nil }
+        switch SystemLanguageModel.default.availability {
+        case .available: return nil
+        case .unavailable(.deviceNotEligible): return .appleIntelligenceUnsupportedDevice
+        case .unavailable(.appleIntelligenceNotEnabled): return .appleIntelligenceOff
+        case .unavailable(.modelNotReady): return .appleIntelligenceDownloading
+        case .unavailable: return .intelligenceUnavailable("unavailable")
+        }
+    }
+
+    /// Turns a Foundation Models failure into something the user can act on.
+    static func userFacing(_ error: LanguageModelSession.GenerationError) -> OpenMicError {
+        switch error {
+        case .exceededContextWindowSize: .intelligenceContextTooLong
+        case .assetsUnavailable: .appleIntelligenceDownloading
+        case .unsupportedLanguageOrLocale: .summaryLanguageUnsupported
+        case .guardrailViolation, .refusal: .summaryBlocked
+        default: .intelligenceUnavailable(error.localizedDescription)
+        }
+    }
 
     static var unavailableReason: String? {
         if isAvailable { return nil }
@@ -100,44 +230,111 @@ enum ModelFactory {
 /// than the model's context window.
 struct FoundationModelsSummarizer: Summarizing {
     var isAvailable: Bool { ModelFactory.isAvailable }
+    var unavailableError: OpenMicError? { ModelFactory.unavailableError }
 
     private static let instructions = """
     You summarize transcripts of real conversations captured by the user's phone.
-    Each line starts with the speaker's label; "Me" is the phone's owner.
+    Each line starts with its number in brackets, like [12], then the speaker's label; "Me" is the phone's owner.
+    For every sentence, key point and to-do, cite the numbers of the lines it is based on.
     Transcripts may contain recognition errors and missing words; never invent details.
     Attribute decisions and commitments to the speaker who made them.
-    Be factual, concise and neutral.
+    Be factual, concise and neutral. Write short sentences with one idea each so the summary is easy to skim.
+    When there are 3 or more items (a shopping list, errands, options), use a labeled part with one item per point; never pack a list into one sentence.
+    Never repeat the same fact in two sections.
+    Keep the speakers' own words for what people will do and for names of places and things (for example "pick up the kids", \
+    not "collect the children"); don't swap in a different verb. If a word looks misheard, keep it as said rather than guessing.
+    Write about the owner in the second person ("You agreed to…", "You're reminded to…"); never use "Me" as a name in sentences.
     """
 
-    func digest(for labeledTranscript: String) async throws -> SummaryDigest {
-        guard isAvailable else { throw OpenMicError.intelligenceUnavailable(ModelFactory.unavailableReason ?? "") }
+    /// Flattens topic parts into sentences tagged with their group and label.
+    static func summaryLines(_ parts: [SummaryPart]) -> [SourcedLine] {
+        parts.enumerated().flatMap { group, part in
+            let label = part.label.trimmingCharacters(in: .whitespacesAndNewlines)
+            return part.points.map {
+                SourcedLine(text: $0.text, lines: $0.lines, group: group,
+                            label: label.isEmpty || part.points.count < 2 ? nil : label)
+            }
+        }
+    }
+
+    func digest(for numberedTranscript: String, date: Date, context: SummaryContext) async throws -> SummaryDigest {
+        guard isAvailable else { throw ModelFactory.unavailableError ?? OpenMicError.intelligenceUnavailable("") }
         do {
             let budget = ModelFactory.wordsPerPass
             let text: String
-            if Chunker.wordCount(labeledTranscript) <= budget {
-                text = labeledTranscript
+            if Chunker.wordCount(numberedTranscript) <= budget {
+                text = numberedTranscript
             } else {
                 // Map: condense slices into speaker-attributed notes. Reduce: summarise the notes.
                 var notes: [String] = []
-                for slice in Chunker.slices(of: labeledTranscript, maxWords: budget) {
+                for slice in Chunker.slices(of: numberedTranscript, maxWords: budget) {
                     try Task.checkCancellation()
                     let response = try await ModelFactory.session(instructions: Self.instructions).respond(
-                        to: "Write terse bullet notes of facts, decisions and who committed to what in this part of a conversation:\n\n\(slice)")
+                        to: "Write terse bullet notes of facts, decisions and who committed to what in this part of a conversation. End each note with the [n] line numbers it comes from:\n\n\(slice)")
                     notes.append(response.content)
                 }
                 text = "Notes from a long conversation:\n" + notes.joined(separator: "\n")
             }
-            let digest = try await ModelFactory.session(instructions: Self.instructions).respond(
-                to: "Summarize this conversation transcript:\n\n\(text)",
-                generating: ConversationDigest.self
-            ).content
-            return SummaryDigest(title: digest.title, summary: digest.summary, keyPoints: digest.keyPoints,
-                                 actionItems: digest.actionItems.map { ActionItem(owner: $0.owner, task: $0.task) },
-                                 topics: digest.topics)
+            var header = "Conversation date: \(date.formatted(.dateTime.weekday(.wide).year().month().day()))"
+            if let title = context.calendarTitle { header += "\nCalendar event: \(title)" }
+            if !context.attendees.isEmpty { header += "\nInvited: \(context.attendees.joined(separator: ", "))" }
+            if let name = context.ownerName {
+                header += "\nThe owner (\"Me\") is \(name). Write about \(name) as \"you\", never by name."
+            }
+            let session = ModelFactory.session(instructions: Self.instructions)
+            switch context.kind {
+            case .meeting:
+                let digest = try await session.respond(
+                    to: "\(header)\n\nWrite meeting minutes for this work meeting transcript:\n\n\(text)",
+                    generating: MeetingDigest.self).content
+                return Self.makeDigest(digest)
+            case .everyday:
+                let digest = try await session.respond(
+                    to: "\(header)\n\nSummarize this everyday conversation (not a meeting) as a short gist:\n\n\(text)",
+                    generating: GistDigest.self).content
+                return Self.makeDigest(digest)
+            }
         } catch let error as LanguageModelSession.GenerationError {
-            if case .exceededContextWindowSize = error { throw OpenMicError.intelligenceContextTooLong }
-            throw OpenMicError.intelligenceUnavailable(error.localizedDescription)
+            throw ModelFactory.userFacing(error)
         }
+    }
+
+    private static func tasks(_ items: [ActionItemDigest]) -> [DigestTask] {
+        items.map {
+            DigestTask(owner: $0.owner, task: $0.task, lines: $0.lines, dueDate: DueDateParser.parse($0.dueDate),
+                       tags: TaskTag(loose: $0.tag).map { [$0] } ?? [])
+        }
+    }
+
+    private static func lines(_ items: [SourcedSentence], _ section: SummarySection) -> [SourcedLine] {
+        items.map { SourcedLine(text: $0.text, lines: $0.lines, section: section) }
+    }
+
+    static func makeDigest(_ digest: MeetingDigest) -> SummaryDigest {
+        var notes = lines(digest.purpose, .purpose) + lines(digest.decisions, .decision) + lines(digest.openQuestions, .openQuestion)
+        let next = digest.nextMeeting.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !next.isEmpty { notes.append(SourcedLine(text: next, section: .nextMeeting, date: DueDateParser.parse(digest.nextMeetingDate))) }
+        return SummaryDigest(title: digest.title,
+                             summary: summaryLines(digest.discussion),
+                             keyPoints: digest.decisions.map { SourcedLine(text: $0.text, lines: $0.lines) },
+                             actionItems: tasks(digest.actionItems),
+                             topics: digest.topics,
+                             notes: notes)
+    }
+
+    static func makeDigest(_ digest: GistDigest) -> SummaryDigest {
+        let remember = digest.worthRemembering.map {
+            SourcedLine(text: $0.text, lines: $0.lines, section: .remember, category: NoteCategory(loose: $0.kind))
+        }
+        let followUps = digest.followUps.map {
+            SourcedLine(text: $0.text, lines: $0.lines, section: .followUp, date: DueDateParser.parse($0.date))
+        }
+        return SummaryDigest(title: digest.title,
+                             summary: summaryLines(digest.gist),
+                             keyPoints: remember.map { SourcedLine(text: $0.text, lines: $0.lines) },
+                             actionItems: tasks(digest.promises),
+                             topics: digest.topics,
+                             notes: remember + followUps)
     }
 }
 
@@ -155,25 +352,101 @@ struct RecallResponse {
 struct FoundationModelsRecallAnswerer: RecallAnswering {
     var isAvailable: Bool { ModelFactory.isAvailable }
 
-    func answer(question: String, excerpts: [RecallExcerpt]) async throws -> (answer: String, cited: [Int]) {
+    func answer(question: String, excerpts: [RecallExcerpt], facts: [ConversationFact],
+                history: [RecallTurn]) async throws -> (answer: String, cited: [Int]) {
         let context = excerpts.map { excerpt in
             let place = excerpt.placeName.map { " at \($0)" } ?? ""
             return "[\(excerpt.number)] \(excerpt.date.formatted(date: .abbreviated, time: .shortened))\(place) — \(excerpt.conversationTitle):\n\(excerpt.text)"
         }.joined(separator: "\n\n")
+        let earlier = history.map { "Q: \($0.question)\nA: \($0.answer)" }.joined(separator: "\n")
 
         let session = ModelFactory.session(instructions: """
         You help the user remember things from their own past conversations.
-        Excerpts are labeled by speaker; "Me" is the user. Say who said what.
-        Answer using only the numbered excerpts provided. Excerpts are speech transcripts
+        Excerpts are labeled by speaker; "Me" is the user. Talk to the user as "you" ("you had 3 conversations").
+        Say who said what. Use plain text without Markdown.
+        Answer using only the numbered excerpts and the lookup tools. Excerpts are speech transcripts
         and may contain recognition errors. Never invent facts. Mention when it was said.
+        For to-dos, counts ("how many", "how often"), lists ("all my…") or who the user talks with,
+        call the lookup tools: they cover every stored conversation, not just these excerpts.
         Today is \(Date.now.formatted(date: .complete, time: .omitted)).
-        """)
+        """, tools: [FindTodosTool(facts: facts), FindConversationsTool(facts: facts), PeopleTool(facts: facts)])
+        // Counts and lists are answered from complete data up front (the model may skip tools).
+        let lookup = StructuredLookup.run(for: question, facts: facts)
+            .map { "Complete lookup from all stored conversations (trust this for counts and lists):\n\($0)\n\n" } ?? ""
+        let prompt = (earlier.isEmpty ? "" : "Earlier in this chat:\n\(earlier)\n\n")
+            + lookup
+            + "Excerpts:\n\(context.isEmpty ? "(none matched)" : context)\n\nQuestion: \(question)"
         do {
-            let response = try await session.respond(to: "Excerpts:\n\(context)\n\nQuestion: \(question)",
-                                                     generating: RecallResponse.self)
+            let response = try await session.respond(to: prompt, generating: RecallResponse.self)
             return (response.content.answer, response.content.citedExcerpts)
+        } catch let error as LanguageModelSession.GenerationError {
+            throw ModelFactory.userFacing(error)
         } catch {
             throw OpenMicError.intelligenceUnavailable(error.localizedDescription)
         }
+    }
+}
+
+// MARK: - Lookup tools (structured questions over all stored conversations)
+
+private let periodGuide = "Time period in plain words, like \"today\", \"last week\", \"in March\", \"past 30 days\", or \"all\"."
+
+private func period(_ text: String) -> Range<Date>? { DateHint.range(in: text) }
+
+struct FindTodosTool: Tool {
+    let name = "findTodos"
+    let description = "Lists to-dos from the user's conversations, filtered by owner, status and time period."
+    let facts: [ConversationFact]
+
+    @Generable
+    struct Arguments {
+        @Guide(description: "Whose to-dos: \"Me\" for the user, a person's name, or \"anyone\".")
+        var owner: String
+        @Guide(description: "Which to-dos.", .anyOf(["open", "done", "all"]))
+        var status: String
+        @Guide(description: periodGuide)
+        var period: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        RecallFacts.todos(facts, owner: arguments.owner,
+                          status: RecallFacts.TodoStatus(rawValue: arguments.status) ?? .open,
+                          range: period(arguments.period))
+    }
+}
+
+struct FindConversationsTool: Tool {
+    let name = "findConversations"
+    let description = "Counts and lists the user's conversations, with total talk time, filtered by person, place and time period."
+    let facts: [ConversationFact]
+
+    @Generable
+    struct Arguments {
+        @Guide(description: "A person's name, or \"anyone\".")
+        var person: String
+        @Guide(description: "A place name, or \"any\".")
+        var place: String
+        @Guide(description: periodGuide)
+        var period: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        RecallFacts.conversations(facts, person: arguments.person, place: arguments.place, range: period(arguments.period))
+    }
+}
+
+struct PeopleTool: Tool {
+    let name = "listPeople"
+    let description = "Lists the people the user talks with most, with how many conversations."
+    let facts: [ConversationFact]
+
+    @Generable
+    struct Arguments {
+        @Guide(description: periodGuide)
+        var period: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        RecallFacts.people(facts, range: period(arguments.period))
     }
 }

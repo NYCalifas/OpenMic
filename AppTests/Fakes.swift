@@ -22,6 +22,10 @@ final class FakeCapture: AudioCapturing {
     func stop() { isRunning = false }
     func rebuild() { rebuildCalls += 1; isRunning = false }
     func setSensitivity(_ value: Double) {}
+    private(set) var micChoice: MicChoice = .iPhone
+    var airPodsConnected = true
+    func setMicChoice(_ choice: MicChoice) { micChoice = choice }
+    var activeMic: MicChoice { micChoice == .airPods && airPodsConnected ? .airPods : .iPhone }
 
     func emit(_ event: CaptureEvent) { onEvent?(event) }
 }
@@ -43,6 +47,9 @@ final class FakeNotifications: NotificationScheduling {
     func registerCategories() {}
     func notifyPaused(_ reason: ListeningSupervisor.PauseReason) { paused.append(reason) }
     func clearPaused() { clears += 1 }
+    private(set) var stoppedAlertArmed = false
+    func armStoppedAlert(after seconds: TimeInterval) { stoppedAlertArmed = true }
+    func disarmStoppedAlert() { stoppedAlertArmed = false }
 }
 
 struct FakeConditions: DeviceConditionsProviding {
@@ -61,7 +68,9 @@ final class FakeTranscriber: TranscriptionProviding, @unchecked Sendable {
     var linesByFile: [String: [TranscribedLine]] = [:]
     var failingFiles: Set<String> = []
     func prepare() async throws {}
-    func transcribe(fileURL: URL) async throws -> [TranscribedLine] {
+    private(set) var receivedVocabulary: [[String]] = []
+    func transcribe(fileURL: URL, vocabulary: [String]) async throws -> [TranscribedLine] {
+        receivedVocabulary.append(vocabulary)
         if failingFiles.contains(fileURL.lastPathComponent) { throw OpenMicError.transcriptionFailed("fake") }
         return linesByFile[fileURL.lastPathComponent] ?? []
     }
@@ -69,8 +78,25 @@ final class FakeTranscriber: TranscriptionProviding, @unchecked Sendable {
 
 final class FakeDiarizer: SpeakerDiarizing, @unchecked Sendable {
     var turns: [SpeakerTurn] = []
+    /// Average voice per speaker key; empty = no embeddings (like NoOpDiarizer).
+    var voices: [String: [Float]] = [:]
     func prepare() async throws {}
     func diarize(samples: [Float]) async throws -> [SpeakerTurn] { turns }
+    func diarizeWithVoices(samples: [Float]) async throws -> (turns: [SpeakerTurn], voices: [String: [Float]]) {
+        (turns, voices)
+    }
+}
+
+final class FakeVoiceStore: VoiceProfileStoring, @unchecked Sendable {
+    var profile: VoiceProfile?
+    init(_ profile: VoiceProfile? = nil) { self.profile = profile }
+    func load() -> VoiceProfile? { profile }
+    func save(_ profile: VoiceProfile) throws { self.profile = profile }
+    func delete() { profile = nil }
+    var people: [KnownVoice] = []
+    func loadPeople() -> [KnownVoice] { people }
+    func savePeople(_ people: [KnownVoice]) throws { self.people = people }
+    func deletePeople() { people = [] }
 }
 
 /// Bag-of-words embedding over a tiny vocabulary: deterministic and good enough
@@ -84,23 +110,36 @@ struct FakeEmbedder: EmbeddingProviding {
     }
 }
 
+/// Like a device where the sentence-embedding model is unavailable.
+struct NilEmbedder: EmbeddingProviding {
+    let modelID = "none"
+    func embed(_ text: String) -> [Float]? { nil }
+}
+
 final class FakeSummarizer: Summarizing, @unchecked Sendable {
     var isAvailable = true
     var shouldFail = false
+    var failure: OpenMicError = .intelligenceUnavailable("fake")
+    var unavailableError: OpenMicError?
     private(set) var receivedTranscripts: [String] = []
-    func digest(for labeledTranscript: String) async throws -> SummaryDigest {
-        receivedTranscripts.append(labeledTranscript)
-        if shouldFail { throw OpenMicError.intelligenceUnavailable("fake") }
-        return SummaryDigest(title: "Launch sync", summary: "Discussed the launch.",
-                             keyPoints: ["Launch moved to Friday"],
-                             actionItems: [ActionItem(owner: "Me", task: "Tell design")],
-                             topics: ["launch"])
+    var digest = SummaryDigest(title: "Launch sync",
+                               summary: [SourcedLine(text: "Discussed the launch.", lines: [1])],
+                               keyPoints: [SourcedLine(text: "Launch moved to Friday", lines: [1])],
+                               actionItems: [DigestTask(owner: "Me", task: "Tell design", lines: [2], tags: [.work])],
+                               topics: ["launch"])
+    private(set) var receivedContexts: [SummaryContext] = []
+    func digest(for numberedTranscript: String, date: Date, context: SummaryContext) async throws -> SummaryDigest {
+        receivedTranscripts.append(numberedTranscript)
+        receivedContexts.append(context)
+        if shouldFail { throw failure }
+        return digest
     }
 }
 
 struct FakeAnswerer: RecallAnswering {
     var isAvailable = true
-    func answer(question: String, excerpts: [RecallExcerpt]) async throws -> (answer: String, cited: [Int]) {
+    func answer(question: String, excerpts: [RecallExcerpt], facts: [ConversationFact],
+                history: [RecallTurn]) async throws -> (answer: String, cited: [Int]) {
         ("Found \(excerpts.count)", excerpts.isEmpty ? [] : [1])
     }
 }
@@ -115,10 +154,12 @@ final class FakeAudioStore: AudioStoring, @unchecked Sendable {
         for (index, clip) in clips.sorted(by: { $0.startedAt < $1.startedAt }).enumerated() {
             offsets[clip.fileName] = Double(index) * 10
         }
-        return ([Float](repeating: 0, count: 16_000 * max(1, clips.count)), offsets)
+        return ([Float](repeating: 0, count: 16_000 * 10 * max(1, clips.count)), offsets)   // 10 s per clip
     }
     func delete(_ fileName: String) { deleted.append(fileName) }
     func deleteAll() { deletedAll = true }
+    var onDisk: [(fileName: String, createdAt: Date, duration: TimeInterval)] = []
+    func storedClips() -> [(fileName: String, createdAt: Date, duration: TimeInterval)] { onDisk }
 }
 
 func isolatedSettings(_ values: [String: Any] = [:]) -> SettingsStore {
@@ -133,4 +174,36 @@ func isolatedSettings(_ values: [String: Any] = [:]) -> SettingsStore {
 @MainActor
 final class Recorder<Value> {
     var values: [Value] = []
+}
+
+@MainActor
+final class FakeCalendar: CalendarProviding {
+    var isEnabled = true
+    var events: [CalendarMatch] = []
+    func event(overlapping start: Date, _ end: Date) -> CalendarMatch? {
+        events.first { $0.start < end && $0.end > start }
+    }
+}
+
+final class FakeReminders: RemindersSyncing {
+    var isEnabled = true
+    /// reminder id → (title, completed)
+    var reminders: [String: (title: String, done: Bool)] = [:]
+    private var next = 0
+    func push(_ item: TaskItem, notes: String) -> String? {
+        guard item.isMine, !item.isDeleted else {
+            if let id = item.reminderID { reminders[id] = nil }
+            return nil
+        }
+        let id = item.reminderID ?? { next += 1; return "R\(next)" }()
+        reminders[id] = (item.task, item.isDone)
+        return id
+    }
+    func isCompleted(reminderID: String) -> Bool? { reminders[reminderID]?.done }
+}
+
+/// Mutable value shared with closures in tests.
+final class Box<Value>: @unchecked Sendable {
+    var value: Value
+    init(_ value: Value) { self.value = value }
 }
