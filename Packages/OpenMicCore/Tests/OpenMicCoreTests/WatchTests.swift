@@ -99,7 +99,8 @@ struct FlaggedMomentTests {
             (4, tap.addingTimeInterval(40), tap.addingTimeInterval(50)),
         ]
         #expect(ledger.flaggedLineIDs(lines) == [2, 3])
-        #expect(ledger.moments(from: tap.addingTimeInterval(-600), to: tap.addingTimeInterval(-50)).count == 1)
+        #expect(ledger.moments(from: tap.addingTimeInterval(-600), to: tap.addingTimeInterval(-40)).count == 1)
+        #expect(ledger.moments(from: tap.addingTimeInterval(-600), to: tap.addingTimeInterval(-50)).isEmpty)
         #expect(ledger.moments(from: tap.addingTimeInterval(100), to: tap.addingTimeInterval(200)).isEmpty)
     }
 
