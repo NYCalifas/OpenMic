@@ -30,6 +30,8 @@ public enum SettingsKey {
     public static let askSendDelay = "askSendDelay"
     /// AskSuggestionStyle raw value; Smarter list when unset.
     public static let askSuggestionStyle = "askSuggestionStyle"
+    /// Read the user's calendar (on device) to spot meetings and write minutes. Off by default.
+    public static let calendarMeetings = "calendarMeetings"
 }
 
 public enum ProcessingMode: String, CaseIterable, Identifiable, Sendable {

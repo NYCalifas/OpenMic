@@ -44,28 +44,95 @@ struct ActionItemDigest {
     var tag: String
 }
 
-private let summaryGuide = """
-    A neutral, easy-to-skim summary of what was discussed and decided, naming who said what, split by topic. \
-    Start with one sentence on what the conversation was about. \
-    Use a labeled part when 2 or more decisions, next steps or facts belong together. \
-    Short conversations need only one or two parts.
+private let discussionGuide = """
+    What was discussed, naming who said what, split by topic. One short sentence per idea. \
+    Use a labeled part only when 2 or more related points belong together. Do not repeat the decisions here.
     """
 
+private let gistGuide = """
+    What the conversation was about, in one or two short sentences. Add a second part only if a second topic mattered.
+    """
+
+private let titleGuide = "A short, specific title for the conversation, at most 6 words."
+private let tasksGuide = "Commitments a speaker made for themselves or accepted when asked. Empty if none."
+private let topicsGuide = "One to three short lowercase topic tags."
+
+/// Meeting minutes (industry-standard sections).
 @Generable
-struct ConversationDigest {
-    @Guide(description: "A short, specific title for the conversation, at most 6 words.")
+struct MeetingDigest {
+    @Guide(description: titleGuide)
     var title: String
 
-    @Guide(description: summaryGuide, .maximumCount(4))
-    var summary: [SummaryPart]
+    @Guide(description: "The meeting's purpose in one short sentence. Empty list if it isn't clear.", .maximumCount(1))
+    var purpose: [SourcedSentence]
 
-    @Guide(description: "Important facts, decisions, names, dates and numbers mentioned.", .maximumCount(6))
-    var keyPoints: [SourcedSentence]
+    @Guide(description: discussionGuide, .maximumCount(3))
+    var discussion: [SummaryPart]
 
-    @Guide(description: "Commitments a speaker made for themselves or accepted when asked. Empty if none.", .maximumCount(8))
+    @Guide(description: "Decisions the group agreed on, one short sentence each. Empty if none.", .maximumCount(6))
+    var decisions: [SourcedSentence]
+
+    @Guide(description: tasksGuide, .maximumCount(8))
     var actionItems: [ActionItemDigest]
 
-    @Guide(description: "One to three short lowercase topic tags.", .maximumCount(3))
+    @Guide(description: "Questions raised but not answered, one each. Empty if none.", .maximumCount(4))
+    var openQuestions: [SourcedSentence]
+
+    @Guide(description: "When the next meeting is, if one was mentioned, as a short phrase like \"Thursday 11 AM\". Empty if none.")
+    var nextMeeting: String
+
+    @Guide(description: "Next meeting date as YYYY-MM-DD if a day was said. Empty if none.")
+    var nextMeetingDate: String
+
+    @Guide(description: topicsGuide, .maximumCount(3))
+    var topics: [String]
+}
+
+/// Something worth remembering from an everyday conversation.
+@Generable
+struct RememberNote {
+    @Guide(description: "One short sentence: a name, family detail, place, recommendation, date or number worth remembering.")
+    var text: String
+
+    @Guide(description: "What it is about.", .anyOf(NoteCategory.allCases.map(\.rawValue)))
+    var kind: String
+
+    @Guide(description: linesGuide)
+    var lines: [Int]
+}
+
+/// Something to check back on later.
+@Generable
+struct FollowUpNote {
+    @Guide(description: "Something to ask or check on later, starting with a verb.")
+    var text: String
+
+    @Guide(description: "When to follow up as YYYY-MM-DD if a day was said or clearly implied. Empty if none.")
+    var date: String
+
+    @Guide(description: linesGuide)
+    var lines: [Int]
+}
+
+/// "The Gist" for everyday conversations.
+@Generable
+struct GistDigest {
+    @Guide(description: titleGuide)
+    var title: String
+
+    @Guide(description: gistGuide, .maximumCount(2))
+    var gist: [SummaryPart]
+
+    @Guide(description: "Personal details, places, recommendations, dates and numbers worth remembering. Empty if none.", .maximumCount(6))
+    var worthRemembering: [RememberNote]
+
+    @Guide(description: "Promises: things anyone said they would do. Empty if none.", .maximumCount(8))
+    var promises: [ActionItemDigest]
+
+    @Guide(description: "Things the user may want to follow up on later. Empty if none.", .maximumCount(4))
+    var followUps: [FollowUpNote]
+
+    @Guide(description: topicsGuide, .maximumCount(3))
     var topics: [String]
 }
 
@@ -184,7 +251,7 @@ struct FoundationModelsSummarizer: Summarizing {
         }
     }
 
-    func digest(for numberedTranscript: String, date: Date) async throws -> SummaryDigest {
+    func digest(for numberedTranscript: String, date: Date, context: SummaryContext) async throws -> SummaryDigest {
         guard isAvailable else { throw ModelFactory.unavailableError ?? OpenMicError.intelligenceUnavailable("") }
         do {
             let budget = ModelFactory.wordsPerPass
@@ -202,28 +269,63 @@ struct FoundationModelsSummarizer: Summarizing {
                 }
                 text = "Notes from a long conversation:\n" + notes.joined(separator: "\n")
             }
-            let digest = try await ModelFactory.session(instructions: Self.instructions).respond(
-                to: """
-                Conversation date: \(date.formatted(.dateTime.weekday(.wide).year().month().day()))
-
-                Summarize this conversation transcript:
-
-                \(text)
-                """,
-                generating: ConversationDigest.self
-            ).content
-            return SummaryDigest(title: digest.title,
-                                 summary: Self.summaryLines(digest.summary),
-                                 keyPoints: digest.keyPoints.map { SourcedLine(text: $0.text, lines: $0.lines) },
-                                 actionItems: digest.actionItems.map {
-                                     DigestTask(owner: $0.owner, task: $0.task, lines: $0.lines,
-                                                dueDate: DueDateParser.parse($0.dueDate),
-                                                tags: TaskTag(loose: $0.tag).map { [$0] } ?? [])
-                                 },
-                                 topics: digest.topics)
+            var header = "Conversation date: \(date.formatted(.dateTime.weekday(.wide).year().month().day()))"
+            if let title = context.calendarTitle { header += "\nCalendar event: \(title)" }
+            if !context.attendees.isEmpty { header += "\nInvited: \(context.attendees.joined(separator: ", "))" }
+            let session = ModelFactory.session(instructions: Self.instructions)
+            switch context.kind {
+            case .meeting:
+                let digest = try await session.respond(
+                    to: "\(header)\n\nWrite meeting minutes for this work meeting transcript:\n\n\(text)",
+                    generating: MeetingDigest.self).content
+                return Self.makeDigest(digest)
+            case .everyday:
+                let digest = try await session.respond(
+                    to: "\(header)\n\nSummarize this everyday conversation (not a meeting) as a short gist:\n\n\(text)",
+                    generating: GistDigest.self).content
+                return Self.makeDigest(digest)
+            }
         } catch let error as LanguageModelSession.GenerationError {
             throw ModelFactory.userFacing(error)
         }
+    }
+
+    private static func tasks(_ items: [ActionItemDigest]) -> [DigestTask] {
+        items.map {
+            DigestTask(owner: $0.owner, task: $0.task, lines: $0.lines, dueDate: DueDateParser.parse($0.dueDate),
+                       tags: TaskTag(loose: $0.tag).map { [$0] } ?? [])
+        }
+    }
+
+    private static func lines(_ items: [SourcedSentence], _ section: SummarySection) -> [SourcedLine] {
+        items.map { SourcedLine(text: $0.text, lines: $0.lines, section: section) }
+    }
+
+    static func makeDigest(_ digest: MeetingDigest) -> SummaryDigest {
+        var notes = lines(digest.purpose, .purpose) + lines(digest.decisions, .decision) + lines(digest.openQuestions, .openQuestion)
+        let next = digest.nextMeeting.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !next.isEmpty { notes.append(SourcedLine(text: next, section: .nextMeeting, date: DueDateParser.parse(digest.nextMeetingDate))) }
+        return SummaryDigest(title: digest.title,
+                             summary: summaryLines(digest.discussion),
+                             keyPoints: digest.decisions.map { SourcedLine(text: $0.text, lines: $0.lines) },
+                             actionItems: tasks(digest.actionItems),
+                             topics: digest.topics,
+                             notes: notes)
+    }
+
+    static func makeDigest(_ digest: GistDigest) -> SummaryDigest {
+        let remember = digest.worthRemembering.map {
+            SourcedLine(text: $0.text, lines: $0.lines, section: .remember, category: NoteCategory(loose: $0.kind))
+        }
+        let followUps = digest.followUps.map {
+            SourcedLine(text: $0.text, lines: $0.lines, section: .followUp, date: DueDateParser.parse($0.date))
+        }
+        return SummaryDigest(title: digest.title,
+                             summary: summaryLines(digest.gist),
+                             keyPoints: remember.map { SourcedLine(text: $0.text, lines: $0.lines) },
+                             actionItems: tasks(digest.promises),
+                             topics: digest.topics,
+                             notes: remember + followUps)
     }
 }
 

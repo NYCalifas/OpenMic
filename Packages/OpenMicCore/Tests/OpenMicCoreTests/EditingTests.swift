@@ -254,3 +254,48 @@ struct SummaryLayoutTests {
         #expect(item.group == 0 && item.label == nil && item.isPinned)
     }
 }
+
+@Suite("Conversation kind")
+struct ConversationKindTests {
+    var cal: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "America/New_York")!; return c }
+    // Tuesday, Dec 1 2026, 11:00 AM New York
+    var tuesday11: Date { cal.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 11))! }
+
+    @Test func calendarEventMeansMeeting() {
+        let start = tuesday11
+        let event = CalendarMatch(title: "Q1 budget", start: start, end: start + 1800)
+        let result = ConversationKindDetector.detect(start: start + 120, end: start + 1500, speakerCount: 2,
+                                                     transcript: "hi", placeName: nil, event: event, calendar: cal)
+        #expect(result == .init(kind: .meeting, reason: "from your calendar"))
+    }
+
+    @Test func eventThatDoesNotOverlapIsIgnored() {
+        let event = CalendarMatch(title: "Later", start: tuesday11 + 7200, end: tuesday11 + 9000)
+        let result = ConversationKindDetector.detect(start: tuesday11, end: tuesday11 + 600, speakerCount: 2,
+                                                     transcript: "how was the trip", placeName: nil, event: event, calendar: cal)
+        #expect(result.kind == .everyday)
+    }
+
+    @Test func meetingSignalsWithoutCalendar() {
+        let transcript = "Let's get started. First on the agenda is the roadmap. Action items and next steps at the end."
+        let result = ConversationKindDetector.detect(start: tuesday11, end: tuesday11 + 29 * 60, speakerCount: 3,
+                                                     transcript: transcript, placeName: "Work", event: nil, calendar: cal)
+        #expect(result.kind == .meeting)
+    }
+
+    @Test func casualChatIsEveryday() {
+        let saturday = cal.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 16))!
+        let result = ConversationKindDetector.detect(start: saturday, end: saturday + 18 * 60, speakerCount: 2,
+                                                     transcript: "Ellie starts at Lincoln High. Try the tacos on 5th.",
+                                                     placeName: "Blue Bottle", event: nil, calendar: cal)
+        #expect(result.kind == .everyday)
+    }
+
+    @Test func notesDecodeWithoutSections() throws {
+        let item = SourcedText(text: "Decided.", section: .decision, category: .other)
+        let data = try JSONEncoder().encode(item)
+        #expect(try JSONDecoder().decode(SourcedText.self, from: data).section == .decision)
+        #expect(NoteCategory(loose: "Recommendations") == .recommendation)
+        #expect(NoteCategory(loose: "thing") == .other)
+    }
+}

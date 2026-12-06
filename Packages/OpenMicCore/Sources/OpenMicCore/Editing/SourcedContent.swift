@@ -15,10 +15,17 @@ public struct SourcedText: Codable, Hashable, Sendable, Identifiable {
     public var group: Int
     /// Short bold label for the group ("Decisions"); its points then show as bullets.
     public var label: String?
+    /// Meeting minutes / Gist section this note belongs to (nil for summary sentences).
+    public var section: SummarySection?
+    /// "Worth remembering" kind (person, place, date…), for its symbol.
+    public var category: NoteCategory?
+    /// A date the note is about ("follow up around Dec 15", "next meeting Thu").
+    public var date: Date?
 
     public init(id: UUID = UUID(), text: String, sourceIDs: [UUID] = [],
                 isPinned: Bool = false, isUserEdited: Bool = false,
-                group: Int = 0, label: String? = nil) {
+                group: Int = 0, label: String? = nil,
+                section: SummarySection? = nil, category: NoteCategory? = nil, date: Date? = nil) {
         self.id = id
         self.text = text
         self.sourceIDs = sourceIDs
@@ -26,6 +33,9 @@ public struct SourcedText: Codable, Hashable, Sendable, Identifiable {
         self.isUserEdited = isUserEdited
         self.group = group
         self.label = label
+        self.section = section
+        self.category = category
+        self.date = date
     }
 
     /// Tolerates items stored before groups existed.
@@ -38,6 +48,9 @@ public struct SourcedText: Codable, Hashable, Sendable, Identifiable {
         isUserEdited = try c.decodeIfPresent(Bool.self, forKey: .isUserEdited) ?? false
         group = try c.decodeIfPresent(Int.self, forKey: .group) ?? 0
         label = try c.decodeIfPresent(String.self, forKey: .label)
+        section = try? c.decodeIfPresent(SummarySection.self, forKey: .section)
+        category = try? c.decodeIfPresent(NoteCategory.self, forKey: .category)
+        date = try c.decodeIfPresent(Date.self, forKey: .date)
     }
 
     /// Kept as-is when the summary is regenerated.

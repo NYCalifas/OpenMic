@@ -20,12 +20,13 @@ struct ConversationProcessorTests {
                        reminders: FakeReminders? = nil,
                        embedder: EmbeddingProviding = FakeEmbedder(),
                        voices: FakeVoiceStore? = nil,
+                       calendar: FakeCalendar? = nil,
                        now: Date? = nil) -> ConversationProcessor {
         let clock = now ?? t0.addingTimeInterval(3_600)
         return ConversationProcessor(context: container.mainContext, dependencies: .init(
             transcriber: transcriber, diarizer: diarizer, embedder: embedder, summarizer: summarizer,
             audioStore: store, location: nil, conditions: conditions, background: background,
-            settings: settings, reminders: reminders, voiceProfiles: voices, now: { clock }))
+            settings: settings, reminders: reminders, calendar: calendar, voiceProfiles: voices, now: { clock }))
     }
 
     func segment(_ name: String, at offset: TimeInterval, length: TimeInterval = 20) -> CapturedSegment {
@@ -86,6 +87,45 @@ struct ConversationProcessorTests {
         #expect(blocks.count == 2)
         #expect(blocks[1].isList && blocks[1].label == "Decisions")
         #expect(conversation.summaryItems[2].sourceIDs == [conversation.orderedSegments[1].id])
+    }
+
+    // MARK: Conversation types
+
+    @Test func calendarEventMakesMeetingMinutes() async throws {
+        let calendar = FakeCalendar()
+        let next = t0.addingTimeInterval(7 * 86_400)
+        calendar.events = [CalendarMatch(title: "Launch sync", start: t0.addingTimeInterval(-60), end: t0.addingTimeInterval(1_800),
+                                         attendees: ["Maya"], location: "Room 4B", nextOccurrence: next)]
+        summarizer.digest.notes = [
+            SourcedLine(text: "Agree the launch date.", lines: [1], section: .purpose),
+            SourcedLine(text: "Launch moves to Friday.", lines: [1], section: .decision),
+        ]
+        let conversation = try await twoSpeakerConversation(makeProcessor(calendar: calendar))
+        #expect(conversation.kind == .meeting)
+        #expect(conversation.kindReason == "from your calendar")
+        #expect(conversation.calendarTitle == "Launch sync" && conversation.calendarAttendees == ["Maya"])
+        #expect(summarizer.receivedContexts.last == SummaryContext(kind: .meeting, calendarTitle: "Launch sync",
+                                                                   attendees: ["Maya"], nextMeeting: next))
+        #expect(conversation.notes(.decision).first?.sourceIDs == [conversation.orderedSegments[0].id])
+        #expect(conversation.notes(.nextMeeting).first?.date == next)     // from the repeating event
+    }
+
+    @Test func noCalendarShortChatIsEveryday() async throws {
+        let conversation = try await twoSpeakerConversation(makeProcessor())
+        #expect(conversation.kind == .everyday)
+        #expect(summarizer.receivedContexts.last?.kind == .everyday)
+    }
+
+    @Test func choosingATypeRewritesAndSticks() async throws {
+        let processor = makeProcessor()
+        let conversation = try await twoSpeakerConversation(processor)
+        summarizer.digest.notes = [SourcedLine(text: "Ship Friday.", lines: [1], section: .decision)]
+        await processor.setKind(.meeting, for: conversation)
+        #expect(conversation.kind == .meeting && conversation.kindIsUserSet)
+        #expect(summarizer.receivedContexts.last?.kind == .meeting)
+        await processor.resummarize(conversation)                  // detection doesn't undo the user's pick
+        #expect(conversation.kind == .meeting)
+        #expect(conversation.notes(.decision).map(\.text) == ["Ship Friday."])
     }
 
     // MARK: Your voice ("Me")

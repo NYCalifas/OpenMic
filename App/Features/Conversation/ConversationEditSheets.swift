@@ -100,29 +100,52 @@ struct SummaryEditSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var drafts: [SourcedText] = []
 
+    private var sections: [SummarySection?] {
+        var result: [SummarySection?] = []
+        for item in drafts where !result.contains(item.section) { result.append(item.section) }
+        func order(_ section: SummarySection?) -> Int { section.flatMap { SummarySection.allCases.firstIndex(of: $0) } ?? -1 }
+        return result.sorted { order($0) < order($1) }
+    }
+
+    private func row(_ item: Binding<SourcedText>) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            TextField("Sentence", text: item.text, axis: .vertical)
+            Button {
+                item.wrappedValue.isPinned.toggle()
+            } label: {
+                Image(systemName: item.wrappedValue.isPinned ? "pin.fill" : "pin")
+                    .foregroundStyle(item.wrappedValue.isPinned ? Color.accentColor : .secondary)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(item.wrappedValue.isPinned ? "Unpin" : "Pin")
+        }
+        .swipeActions {
+            Button("Delete", systemImage: "trash", role: .destructive) {
+                drafts.removeAll { $0.id == item.wrappedValue.id }
+            }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    ForEach($drafts) { $item in
-                        HStack(alignment: .firstTextBaseline) {
-                            TextField("Sentence", text: $item.text, axis: .vertical)
-                            Button {
-                                item.isPinned.toggle()
-                            } label: {
-                                Image(systemName: item.isPinned ? "pin.fill" : "pin")
-                                    .foregroundStyle(item.isPinned ? Color.accentColor : .secondary)
-                            }
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel(item.isPinned ? "Unpin" : "Pin")
+                // Summary sentences first, then minutes / Gist sections (Decisions, Worth remembering…).
+                ForEach(sections, id: \.self) { section in
+                    Section {
+                        ForEach($drafts) { $item in
+                            if item.section == section { row($item) }
+                        }
+                    } header: {
+                        Text(section?.title ?? "Summary")
+                    } footer: {
+                        if section == sections.last {
+                            Text("Pinned and edited lines are kept when the summary is updated. Swipe left to delete.")
                         }
                     }
-                    .onDelete { drafts.remove(atOffsets: $0) }
-                } footer: {
-                    Text("Pinned and edited sentences are kept when the summary is updated.")
                 }
             }
             .navigationTitle("Edit summary")
+            .animation(.default, value: drafts.map(\.id))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

@@ -18,6 +18,8 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.voiceLearning) private var voiceLearning = false
     @State private var confirmDeleteAll = false
     @State private var remindersDenied = false
+    @AppStorage(SettingsKey.calendarMeetings) private var calendarOn = false
+    @State private var calendarDenied = false
     @State private var settingUpVoice = false
     @State private var confirmDeleteVoice = false
     @Environment(\.dismiss) private var dismiss
@@ -145,6 +147,30 @@ struct SettingsView: View {
                     Text("""
                         Tap the Ask field and just talk. Your question is sent when you pause; choose how long a pause sends it. Speech is recognized on this \
                         iPhone, and background listening pauses while you ask so your question isn't saved as a conversation.
+                        """)
+                }
+
+                Section {
+                    Toggle("Use Calendar to spot meetings", isOn: Binding(
+                        get: { calendarOn },
+                        set: { wanted in
+                            Task {
+                                let isOn = await coordinator.setCalendarMeetings(wanted)
+                                calendarDenied = wanted && !isOn
+                            }
+                        }))
+                    if calendarDenied || (calendarOn && CalendarService.isDenied) {
+                        Button("Allow Access in Settings") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                        }
+                    }
+                } header: {
+                    Text("Summaries")
+                } footer: {
+                    Text("""
+                        Meetings get minutes (attendees, decisions, action items, open questions); other conversations get the gist, \
+                        what's worth remembering and who promised what. With Calendar on, a conversation during an event is a meeting, \
+                        with its title and attendees. Your calendar is read on this iPhone only. Tap the type on a conversation to change it.
                         """)
                 }
 
