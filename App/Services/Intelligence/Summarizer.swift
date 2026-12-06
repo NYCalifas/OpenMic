@@ -241,6 +241,8 @@ struct FoundationModelsSummarizer: Summarizing {
     Be factual, concise and neutral. Write short sentences with one idea each so the summary is easy to skim.
     When there are 3 or more items (a shopping list, errands, options), use a labeled part with one item per point; never pack a list into one sentence.
     Never repeat the same fact in two sections.
+    Keep the speakers' own words for what people will do and for names of places and things (for example "pick up the kids", \
+    not "collect the children"); don't swap in a different verb. If a word looks misheard, keep it as said rather than guessing.
     Write about the owner in the second person ("You agreed to…", "You're reminded to…"); never use "Me" as a name in sentences.
     """
 
