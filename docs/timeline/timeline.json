@@ -196,7 +196,7 @@
     {
       "stage": "dec6",
       "status": "shipped",
-      "when": "Next build",
+      "when": "Build 202612061936",
       "title": "To-dos layout A + People",
       "detail": [
         "Mine · Others · Done, by date",
