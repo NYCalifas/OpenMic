@@ -181,6 +181,19 @@ enum ModelFactory {
         SystemLanguageModel.default.isAvailable || PrivateCloudComputeLanguageModel().isAvailable
     }
 
+    /// Waits for this request's turn (one model request at a time, background work not in the
+    /// first 30 s after launch), then checks Apple Intelligence is still ready, since it can stop
+    /// being available while a request waits. Pair every successful call with `endRequest()`.
+    static func beginRequest(_ priority: ModelGate.Priority) async throws {
+        try await ModelGate.shared.acquire(priority)
+        guard isAvailable else {
+            ModelGate.shared.release()
+            throw unavailableError ?? OpenMicError.intelligenceUnavailable("")
+        }
+    }
+
+    static func endRequest() { ModelGate.shared.release() }
+
     static func session(instructions: String, tools: [any Tool] = []) -> LanguageModelSession {
         switch effective {
         case .privateCloud:
@@ -276,6 +289,8 @@ struct FoundationModelsSummarizer: Summarizing {
                 var notes: [String] = []
                 for slice in Chunker.slices(of: numberedTranscript, maxWords: budget) {
                     try Task.checkCancellation()
+                    try await ModelFactory.beginRequest(.background)
+                    defer { ModelFactory.endRequest() }
                     let response = try await ModelFactory.session(instructions: Self.instructions).respond(
                         to: "Write terse bullet notes of facts, decisions and who committed to what in this part of a conversation. End each note with the [n] line numbers it comes from:\n\n\(slice)")
                     notes.append(response.content)
@@ -288,6 +303,8 @@ struct FoundationModelsSummarizer: Summarizing {
             if let name = context.ownerName {
                 header += "\nThe owner (\"Me\") is \(name). Write about \(name) as \"you\", never by name."
             }
+            try await ModelFactory.beginRequest(.background)
+            defer { ModelFactory.endRequest() }
             let session = ModelFactory.session(instructions: Self.instructions)
             switch context.kind {
             case .meeting:
@@ -383,6 +400,8 @@ struct FoundationModelsRecallAnswerer: RecallAnswering {
         let prompt = (earlier.isEmpty ? "" : "Earlier in this chat:\n\(earlier)\n\n")
             + lookup
             + "Excerpts:\n\(context.isEmpty ? "(none matched)" : context)\n\nQuestion: \(question)"
+        try await ModelFactory.beginRequest(.userInitiated)
+        defer { ModelFactory.endRequest() }
         do {
             let response = try await session.respond(to: prompt, generating: RecallResponse.self)
             return (response.content.answer, response.content.citedExcerpts)

@@ -213,6 +213,10 @@ final class ConversationProcessor {
         let conversationID = conversation.id
         let clips = try context.fetch(FetchDescriptor<PendingAudio>(
             predicate: #Predicate { $0.conversationID == conversationID }, sortBy: [SortDescriptor(\.startedAt)]))
+        // Saving after every clip made every list on screen reload hundreds of times
+        // for a long conversation. Save at most every 15 s, and at the end.
+        var lastSave = deps.now()
+        defer { save() }
         for item in clips where item.failedAt == nil {
             try Task.checkCancellation()
             do {
@@ -242,7 +246,10 @@ final class ConversationProcessor {
                 }
                 // Keep going with other clips; this one retries next pass.
             }
-            save()
+            if deps.now().timeIntervalSince(lastSave) >= 15 {
+                save()
+                lastSave = deps.now()
+            }
         }
     }
 
