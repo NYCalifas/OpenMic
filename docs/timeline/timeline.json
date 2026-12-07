@@ -256,7 +256,7 @@
     {
       "stage": "dec6",
       "status": "shipped",
-      "when": "Next build",
+      "when": "Build 202612072331",
       "title": "Faster long conversations",
       "detail": [
         "Transcript built in one pass",
