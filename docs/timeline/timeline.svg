@@ -183,7 +183,7 @@
 <circle cx="3033" cy="276" r="4.5" fill="#2563EB"/>
 <rect x="2898" y="332" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
 <rect x="2898" y="332" width="6" height="96" rx="3" fill="#2563EB"/>
-<text x="2916" y="354" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">20. Next build</text>
+<text x="2916" y="354" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">20. Build 202612070530</text>
 <text x="2916" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Processing queue</text>
 <text x="2916" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Oldest first, "Processing 2 of 4"</text>
 <text x="2916" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Failed clips kept, Try Again</text>
@@ -191,7 +191,7 @@
 <circle cx="3183" cy="248" r="4.5" fill="#2563EB"/>
 <rect x="3048" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
 <rect x="3048" y="96" width="6" height="96" rx="3" fill="#2563EB"/>
-<text x="3066" y="118" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">21. Next build</text>
+<text x="3066" y="118" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">21. Build 202612070530</text>
 <text x="3066" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Email minutes phase 1</text>
 <text x="3066" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">One-tap email + Minutes ready</text>
 <text x="3066" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Send / Review First / Not Now</text>

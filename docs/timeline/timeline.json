@@ -226,7 +226,7 @@
     {
       "stage": "dec6",
       "status": "shipped",
-      "when": "Next build",
+      "when": "Build 202612070530",
       "title": "Processing queue",
       "detail": [
         "Oldest first, \"Processing 2 of 4\"",
@@ -236,7 +236,7 @@
     {
       "stage": "dec6",
       "status": "shipped",
-      "when": "Next build",
+      "when": "Build 202612070530",
       "title": "Email minutes phase 1",
       "detail": [
         "One-tap email + Minutes ready",
