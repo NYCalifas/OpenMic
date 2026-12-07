@@ -19,6 +19,12 @@ import os
 final class ConversationProcessor {
     private(set) var isProcessing = false
     private(set) var pendingCount = 0
+    /// Conversations still to transcribe or summarize (not counting failed ones).
+    private(set) var waitingConversations = 0
+    /// Conversations whose audio couldn't be transcribed (Try Again).
+    private(set) var failedCount = 0
+    /// This run's order and progress ("Processing 2 of 4", Now / Next / Waiting · 4th).
+    private(set) var queue = ProcessingQueue()
     private(set) var lastError: OpenMicError?
 
     struct Dependencies {
@@ -36,6 +42,8 @@ final class ConversationProcessor {
         var calendar: CalendarProviding? = nil
         /// The owner's enrolled voice, for labeling "Me" automatically. Nil = off.
         var voiceProfiles: VoiceProfileStoring? = nil
+        /// "Minutes ready" notifications (Settings › Meeting Minutes). Nil = off.
+        var minutes: MinutesNotifying? = nil
         var now: @MainActor () -> Date = { .now }
     }
 
@@ -135,9 +143,10 @@ final class ConversationProcessor {
         guard !isProcessing else { return }
         isProcessing = true
         defer { isProcessing = false; refreshPendingCount() }
+        defer { queue = ProcessingQueue() }
         do {
-            try await transcribePending()
-            try await finishClosedConversations()
+            if deps.conditions.isCharging { resetFailedClips(olderThan: 3600) }   // retry by themselves while charging
+            try await processQueue()
             await retryWaitingSummaries()
         } catch is CancellationError {
             log.info("Processing cancelled (will resume next time)")
@@ -148,18 +157,64 @@ final class ConversationProcessor {
         }
     }
 
-    private func transcribePending() async throws {
-        let queue = try context.fetch(FetchDescriptor<PendingAudio>(sortBy: [SortDescriptor(\.startedAt)]))
-        for item in queue {
-            try Task.checkCancellation()
-            let conversationID = item.conversationID
-            guard let conversation = try context.fetch(
-                FetchDescriptor<Conversation>(predicate: #Predicate { $0.id == conversationID })).first
-            else {
-                deps.audioStore.delete(item.fileName)
-                context.delete(item)
-                continue
+    /// One conversation at a time, oldest first: transcribe all its clips, then (once it has
+    /// closed) label speakers and summarize, before moving on. Conversations that arrive during
+    /// the run join the end of the line.
+    private func processQueue() async throws {
+        queue = ProcessingQueue(items: workList())
+        var rounds = 0
+        while rounds < 3 {
+            rounds += 1
+            for id in queue.order where !queue.finished.contains(id) {
+                try Task.checkCancellation()
+                guard let conversation = fetchConversation(id) else { queue.finish(id); continue }
+                queue.start(id, stage: .transcribing)
+                try await transcribeClips(of: conversation)
+                if conversation !== currentConversation, conversation.status == .transcribed {
+                    queue.setStage(.summarizing)
+                    try await finish(conversation)
+                }
+                queue.finish(id)
+                refreshPendingCount()
             }
+            let more = workList()
+            guard !more.isEmpty, more.contains(where: { !queue.finished.contains($0.id) }) else { return }
+            queue.append(more)
+        }
+    }
+
+    /// Conversations with clips to transcribe or a transcript to summarize, oldest first.
+    private func workList() -> [ProcessingQueue.Item] {
+        let clips = ((try? context.fetch(FetchDescriptor<PendingAudio>())) ?? []).filter { $0.failedAt == nil }
+        var ids = Set(clips.map(\.conversationID))
+        let transcribed = ConversationStatus.transcribed.rawValue
+        let ready = (try? context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == transcribed }))) ?? []
+        ids.formUnion(ready.filter { $0 !== currentConversation }.map(\.id))
+        var items: [ProcessingQueue.Item] = []
+        for id in ids {
+            if let conversation = fetchConversation(id) {
+                items.append(.init(id: id, startedAt: conversation.startedAt))
+            } else {
+                // Clips whose conversation is gone: clean up.
+                for clip in clips where clip.conversationID == id {
+                    deps.audioStore.delete(clip.fileName)
+                    context.delete(clip)
+                }
+            }
+        }
+        return items
+    }
+
+    private func fetchConversation(_ id: UUID) -> Conversation? {
+        try? context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.id == id })).first
+    }
+
+    private func transcribeClips(of conversation: Conversation) async throws {
+        let conversationID = conversation.id
+        let clips = try context.fetch(FetchDescriptor<PendingAudio>(
+            predicate: #Predicate { $0.conversationID == conversationID }, sortBy: [SortDescriptor(\.startedAt)]))
+        for item in clips where item.failedAt == nil {
+            try Task.checkCancellation()
             do {
                 let lines = try await deps.transcriber.transcribe(fileURL: deps.audioStore.url(for: item.fileName),
                                                                   vocabulary: deps.settings.personalVocabulary.terms)
@@ -180,7 +235,8 @@ final class ConversationProcessor {
                 item.attempts += 1
                 log.error("Transcription failed (attempt \(item.attempts)): \(error.localizedDescription)")
                 if !processingRetry.shouldRetry(afterAttempt: item.attempts) {
-                    context.delete(item)
+                    // Keep the clip so Try Again (or the next charge) can retry it.
+                    item.failedAt = deps.now()
                     conversation.status = .failed
                     report((error as? OpenMicError) ?? .transcriptionFailed(error.localizedDescription))
                 }
@@ -190,23 +246,79 @@ final class ConversationProcessor {
         }
     }
 
-    private func finishClosedConversations() async throws {
-        let transcribed = ConversationStatus.transcribed.rawValue
-        let ready = try context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == transcribed }))
-        for conversation in ready where conversation !== currentConversation {
-            try Task.checkCancellation()
-            guard Chunker.wordCount(conversation.plainTranscript) >= Self.minimumWords else {
-                deleteAudio(of: conversation)
-                context.delete(conversation)
-                save()
-                continue
-            }
-            await labelSpeakers(in: conversation)
-            if !deps.settings.keepAudio, !deps.settings.voiceLearning { deleteAudio(of: conversation) }
-            await summarize(conversation)
-            recordTalkTime(of: [conversation])
+    private func finish(_ conversation: Conversation) async throws {
+        try Task.checkCancellation()
+        guard Chunker.wordCount(conversation.plainTranscript) >= Self.minimumWords else {
+            deleteAudio(of: conversation)
+            context.delete(conversation)
             save()
+            return
         }
+        await labelSpeakers(in: conversation)
+        if !deps.settings.keepAudio, !deps.settings.voiceLearning { deleteAudio(of: conversation) }
+        await summarize(conversation)
+        recordTalkTime(of: [conversation])
+        promptMinutesIfNeeded(for: conversation)
+        save()
+    }
+
+    /// Ask mode: "Minutes ready" once per meeting, only after a work email is set.
+    private func promptMinutesIfNeeded(for conversation: Conversation) {
+        let defaults = deps.settings.defaults
+        let email = defaults.string(forKey: SettingsKey.minutesEmail)?.trimmingCharacters(in: .whitespaces) ?? ""
+        let mode = MinutesSendMode(rawValue: defaults.string(forKey: SettingsKey.minutesSendMode) ?? "") ?? .ask
+        let onlyCalendar = defaults.object(forKey: SettingsKey.minutesOnlyCalendar) as? Bool ?? true
+        guard let notifier = deps.minutes, !email.isEmpty, !conversation.summary.isEmpty,
+              MinutesEmail.shouldPrompt(mode: mode, isMeeting: conversation.kind == .meeting,
+                                        hasCalendarEvent: conversation.calendarTitle != nil,
+                                        onlyCalendarMeetings: onlyCalendar,
+                                        alreadyPrompted: conversation.minutesPromptedAt != nil) else { return }
+        conversation.minutesPromptedAt = deps.now()
+        notifier.minutesReady(conversationID: conversation.id, title: conversation.title)
+    }
+
+    // MARK: Try Again
+
+    /// Try Again on a failed conversation. Returns false when there is nothing left to retry
+    /// (its audio is already deleted and nothing was transcribed).
+    @discardableResult
+    func retry(_ conversation: Conversation) -> Bool {
+        let conversationID = conversation.id
+        let failed = (try? context.fetch(FetchDescriptor<PendingAudio>(
+            predicate: #Predicate { $0.conversationID == conversationID }))) ?? []
+        if !failed.isEmpty {
+            for clip in failed { clip.failedAt = nil; clip.attempts = 0 }
+            conversation.status = .pending
+        } else if !conversation.orderedSegments.isEmpty {
+            conversation.status = .transcribed      // transcript exists: just summarize again
+        } else {
+            // Failed before this version (clip records were dropped): re-queue audio still on disk.
+            let onDisk = conversation.audioClips.filter { FileManager.default.fileExists(atPath: deps.audioStore.url(for: $0.fileName).path) }
+            guard !onDisk.isEmpty else { return false }
+            for clip in onDisk {
+                context.insert(PendingAudio(fileName: clip.fileName, startedAt: clip.startedAt,
+                                            endedAt: clip.endedAt, conversationID: conversationID))
+            }
+            conversation.status = .pending
+        }
+        save()
+        refreshPendingCount()
+        return true
+    }
+
+    /// Failed clips get another go while charging, at most once an hour.
+    private func resetFailedClips(olderThan age: TimeInterval) {
+        let clips = (try? context.fetch(FetchDescriptor<PendingAudio>())) ?? []
+        let cutoff = deps.now().addingTimeInterval(-age)
+        for clip in clips {
+            guard let failedAt = clip.failedAt, failedAt < cutoff else { continue }
+            clip.failedAt = nil
+            clip.attempts = 0
+            if let conversation = fetchConversation(clip.conversationID), conversation.status == .failed {
+                conversation.status = .pending
+            }
+        }
+        save()
     }
 
     /// Problems that go away by themselves or once the user changes a setting.
@@ -309,6 +421,12 @@ final class ConversationProcessor {
         return book
     }
 
+    private var dismissedTasks: DismissedTasks {
+        guard let data = deps.settings.defaults.data(forKey: SettingsKey.dismissedTasks),
+              let list = try? JSONDecoder().decode(DismissedTasks.self, from: data) else { return DismissedTasks() }
+        return list
+    }
+
     private var ownerName: String? {
         let name = deps.settings.defaults.string(forKey: SettingsKey.ownerName)?.trimmingCharacters(in: .whitespaces) ?? ""
         return name.isEmpty ? nil : name
@@ -335,7 +453,7 @@ final class ConversationProcessor {
             applyFallbackTitle(to: conversation)
             conversation.needsSummaryUpdate = true
         }
-        index(conversation)
+        await indexInBackground(conversation)
         conversation.status = .summarized
     }
 
@@ -375,7 +493,10 @@ final class ConversationProcessor {
         let remember = SummaryCleanup.removeRepeats(freshNotes.filter { $0.section == .remember }, of: conversation.summaryItems)
         conversation.noteItems = SummaryMerge.mergeTexts(existing: conversation.noteItems,
                                                          fresh: freshNotes.filter { $0.section != .remember || remember.contains($0) })
-        conversation.taskItems = SummaryMerge.mergeTasks(existing: conversation.taskItems, fresh: digest.actionItems.map {
+        // Skip anything like a to-do the user already marked "Not a to-do".
+        let dismissed = dismissedTasks
+        let actionItems = digest.actionItems.filter { !dismissed.matches($0.task) }
+        conversation.taskItems = SummaryMerge.mergeTasks(existing: conversation.taskItems, fresh: actionItems.map {
             // The owner's own first name means "Me". Raw labels like "Speaker 2" are kept as written,
             // so naming that speaker later moves the to-do to them; until then it shows as Unassigned.
             let owner = TaskOwner.normalize($0.owner, ownerName: ownerName) == TaskOwner.me ? TaskOwner.me : $0.owner
@@ -444,7 +565,13 @@ final class ConversationProcessor {
 
     /// Conversations summarized by an earlier build only have plain summary fields;
     /// give them editable, source-linked items so their to-dos show up everywhere.
-    func upgradeLegacySummaries() {
+    /// Runs once per app launch (it used to run on every return to the app, which
+    /// re-read every conversation on the main thread and made scrolling stutter).
+    private var didUpgradeThisLaunch = false
+
+    func upgradeLegacySummaries() async {
+        guard !didUpgradeThisLaunch else { return }
+        didUpgradeThisLaunch = true
         let summarized = ConversationStatus.summarized.rawValue
         let all = (try? context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == summarized }))) ?? []
         var changed = false
@@ -462,12 +589,13 @@ final class ConversationProcessor {
         // embedding model returned nothing), so Ask searched 0 conversations.
         for conversation in all where !conversation.isArchived && !conversation.segments.isEmpty
             && !conversation.chunks.contains(where: { $0.kind == .transcript }) {
-            index(conversation)
+            await indexInBackground(conversation)
             changed = true
         }
         // Add vectors to keyword-only chunks once the embedding model is available.
-        for chunk in (try? context.fetch(FetchDescriptor<MemoryChunk>(predicate: #Predicate { $0.embeddingModel == "" }))) ?? [] {
-            guard let vector = deps.embedder.embed(chunk.text) else { continue }
+        let keywordOnly = (try? context.fetch(FetchDescriptor<MemoryChunk>(predicate: #Predicate { $0.embeddingModel == "" }))) ?? []
+        let vectors = await Self.embedOffMain(keywordOnly.map(\.text), with: deps.embedder)
+        for (chunk, vector) in zip(keywordOnly, vectors) where !vector.isEmpty && !chunk.isDeleted {
             chunk.embeddingInt8 = Data(VectorMath.quantize(vector))
             chunk.embeddingModel = deps.embedder.modelID
             changed = true
@@ -544,8 +672,13 @@ final class ConversationProcessor {
     }
 
     /// Picks up to-dos completed (or reopened) in the Reminders app.
+    private var lastReminderPull: Date?
+
     func pullReminderChanges() {
         guard let reminders = deps.reminders, reminders.isEnabled else { return }
+        // Reads every conversation: at most every 5 minutes, not on every return to the app.
+        if let lastReminderPull, deps.now().timeIntervalSince(lastReminderPull) < 5 * 60 { return }
+        lastReminderPull = deps.now()
         var dirty = false
         for conversation in (try? context.fetch(FetchDescriptor<Conversation>())) ?? [] {
             var items = conversation.taskItems
@@ -596,7 +729,12 @@ final class ConversationProcessor {
             var stitcher = SpeakerWindows.Stitcher()
             defer { recognizeSpeakers(in: conversation, voices: stitcher.speakerVoices) }
             for window in windows {
-                let (samples, offsets) = try deps.audioStore.loadSamples(of: window)
+                // Reading up to 10 min of audio takes a moment: do it off the main thread
+                // so scrolling and taps stay responsive while a conversation is processed.
+                let store = deps.audioStore
+                let (samples, offsets) = try await Task.detached(priority: .utility) {
+                    try store.loadSamples(of: window)
+                }.value
                 guard !samples.isEmpty else { continue }
                 let diarized = try await deps.diarizer.diarizeWithVoices(samples: samples)
                 guard !diarized.turns.isEmpty else { continue }
@@ -734,18 +872,35 @@ final class ConversationProcessor {
 
     // MARK: Index
 
+    /// For a single edited conversation (user-initiated, small).
     private func index(_ conversation: Conversation) {
-        conversation.chunks.filter { $0.kind == .transcript }.forEach { context.delete($0) }
         let chunks = Chunker.chunks(from: conversation.transcriptLines, speakerName: conversation.speakerName(for:))
-        for chunk in chunks {
+        insertChunks(chunks, vectors: chunks.map { deps.embedder.embed($0.text) ?? [] }, into: conversation)
+    }
+
+    /// Same as `index`, but the embeddings (the slow part) run off the main thread,
+    /// so processing a long conversation doesn't freeze the UI.
+    private func indexInBackground(_ conversation: Conversation) async {
+        let chunks = Chunker.chunks(from: conversation.transcriptLines, speakerName: conversation.speakerName(for:))
+        let vectors = await Self.embedOffMain(chunks.map(\.text), with: deps.embedder)
+        insertChunks(chunks, vectors: vectors, into: conversation)
+    }
+
+    private func insertChunks(_ chunks: [TextChunk], vectors: [[Float]], into conversation: Conversation) {
+        conversation.chunks.filter { $0.kind == .transcript }.forEach { context.delete($0) }
+        for (chunk, vector) in zip(chunks, vectors) {
             // Store the chunk even without a vector: Ask falls back to keyword matching.
-            let vector = deps.embedder.embed(chunk.text) ?? []
             let memory = MemoryChunk(startedAt: chunk.start, text: chunk.text,
                                      embedding: vector, embeddingModel: vector.isEmpty ? "" : deps.embedder.modelID)
             memory.conversation = conversation
             context.insert(memory)
         }
         indexSummary(conversation)
+    }
+
+    nonisolated static func embedOffMain(_ texts: [String], with embedder: EmbeddingProviding) async -> [[Float]] {
+        guard !texts.isEmpty else { return [] }
+        return await Task.detached(priority: .utility) { texts.map { embedder.embed($0) ?? [] } }.value
     }
 
     /// One searchable chunk with the summary, key points and to-dos. It outlives the
@@ -872,7 +1027,11 @@ final class ConversationProcessor {
     }
 
     private func refreshPendingCount() {
-        pendingCount = (try? context.fetchCount(FetchDescriptor<PendingAudio>())) ?? 0
+        let clips = (try? context.fetch(FetchDescriptor<PendingAudio>())) ?? []
+        pendingCount = clips.filter { $0.failedAt == nil }.count
+        waitingConversations = workList().count
+        let failed = ConversationStatus.failed.rawValue
+        failedCount = (try? context.fetchCount(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == failed }))) ?? 0
     }
 
     private func save() {

@@ -34,6 +34,7 @@ struct ConversationDetailView: View {
     @State private var editingTask: TaskItem?
     @State private var editingKeyPoint: SourcedText?
     @State private var editingSummary = false
+    @State private var emailingMinutes = false
 
     // To-dos
     @State private var completion = CompletionController()
@@ -97,7 +98,13 @@ struct ConversationDetailView: View {
         }
         .navigationTitle(conversation.title)
         .navigationBarTitleDisplayMode(.inline)
+        .emailMinutes(conversation, isPresented: $emailingMinutes)
         .toolbar {
+            if conversation.kind == .meeting, !conversation.summary.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Email Minutes", systemImage: "envelope") { emailingMinutes = true }
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 ShareLink(item: shareText) { Image(systemName: "square.and.arrow.up") }
             }
@@ -206,6 +213,11 @@ struct ConversationDetailView: View {
                 }
                 switch conversation.kind {
                 case .meeting:
+                    if let sent = conversation.minutesSentAt {
+                        Label("Minutes emailed · \(sent.formatted(date: .abbreviated, time: .shortened))", systemImage: "envelope.badge")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                     MeetingMinutesView(conversation: conversation)
                 case .everyday:
                     GistView(conversation: conversation)

@@ -62,7 +62,8 @@ final class RecordingCoordinator {
             settings: services.settings,
             reminders: services.reminders,
             calendar: services.calendar,
-            voiceProfiles: voiceProfiles))
+            voiceProfiles: voiceProfiles,
+            minutes: MinutesNotifier()))
         self.ownerVoice = voiceProfiles.load()
         self.rememberedPeople = voiceProfiles.loadPeople()
         self.batteryLogger = BatteryTestLogger(container: context.container)
@@ -165,6 +166,18 @@ final class RecordingCoordinator {
     var listeningSince: Date? { listening.listeningSince }
     var isProcessing: Bool { processor.isProcessing }
     var pendingCount: Int { processor.pendingCount }
+    var waitingConversations: Int { processor.waitingConversations }
+    var failedCount: Int { processor.failedCount }
+    var queue: ProcessingQueue { processor.queue }
+    /// Opened from a "Minutes ready" notification: show the minutes (and the email sheet for Send).
+    var minutesRequest: MinutesRequest?
+    /// Try Again on a failed conversation, then process (now, or while charging in Battery Saver).
+    @discardableResult
+    func retry(_ conversation: Conversation) -> Bool {
+        guard processor.retry(conversation) else { return false }
+        Task { await processor.processIfAllowed() }
+        return true
+    }
     /// Most recent user-facing problem, from either half of the pipeline.
     var currentError: OpenMicError? { listening.lastError ?? processor.lastError }
 
@@ -244,12 +257,28 @@ final class RecordingCoordinator {
     /// Call after "Use voice to learn who's speaking" or "Keep audio" changes.
     func expireLearningAudio() { processor.expireLearningAudio() }
 
+    // MARK: "Not a to-do"
+
+    /// Remembers a to-do the user rejected, so summaries skip similar ones.
+    func learnNotATodo(_ text: String) { updateDismissed { $0.add(text) } }
+    /// Undo of "Not a to-do".
+    func forgetNotATodo(_ text: String) { updateDismissed { $0.remove(text) } }
+
+    private func updateDismissed(_ change: (inout DismissedTasks) -> Void) {
+        let defaults = services.settings.defaults
+        var list = defaults.data(forKey: SettingsKey.dismissedTasks)
+            .flatMap { try? JSONDecoder().decode(DismissedTasks.self, from: $0) } ?? DismissedTasks()
+        change(&list)
+        defaults.set(try? JSONEncoder().encode(list), forKey: SettingsKey.dismissedTasks)
+    }
+
     func deleteEverything() {
         listening.stop()
         processor.deleteEverything()
         ownerVoice = nil
         rememberedPeople = []
         people.removeAll()
+        services.settings.defaults.removeObject(forKey: SettingsKey.dismissedTasks)
     }
 
     // MARK: Your voice ("Me")
@@ -311,12 +340,13 @@ final class RecordingCoordinator {
         processor.purge(olderThanDays: services.settings.retentionDays)
         processor.expireLearningAudio()
         processor.pullReminderChanges()
-        processor.upgradeLegacySummaries()
         refreshPlaces()
         processor.seedTalkTimeIfNeeded()
         publishToWatch()
-        if processor.closeConversationIfIdle() || processor.pendingCount > 0 {
-            Task { await processor.processIfAllowed() }
+        let shouldProcess = processor.closeConversationIfIdle() || processor.pendingCount > 0
+        Task {
+            await processor.upgradeLegacySummaries()      // once per launch, embeddings off the main thread
+            if shouldProcess { await processor.processIfAllowed() }
         }
     }
 

@@ -56,7 +56,11 @@ private let gistGuide = """
     """
 
 private let titleGuide = "A short, specific title for the conversation, at most 6 words."
-private let tasksGuide = "Commitments a speaker made for themselves or accepted when asked. Empty if none."
+private let tasksGuide = """
+    Only real commitments: something a speaker said they will do ("I'll…", "I need to…", "let's…"), \
+    a request someone accepted, or a concrete errand. Not wishes, ideas or "maybe someday", \
+    not a description of what is happening right now, and not lines from TV, music or videos. Empty if none.
+    """
 private let topicsGuide = "One to three short lowercase topic tags."
 
 /// Meeting minutes (industry-standard sections).
@@ -129,7 +133,7 @@ struct GistDigest {
            .maximumCount(6))
     var worthRemembering: [RememberNote]
 
-    @Guide(description: "Promises: things anyone said they would do. Empty if none.", .maximumCount(8))
+    @Guide(description: "Promises: things anyone clearly said they would do (not ideas or maybes). Empty if none.", .maximumCount(8))
     var promises: [ActionItemDigest]
 
     @Guide(description: "Things the user may want to follow up on later. Empty if none.", .maximumCount(4))
@@ -239,6 +243,8 @@ struct FoundationModelsSummarizer: Summarizing {
     For every sentence, key point and to-do, cite the numbers of the lines it is based on.
     Transcripts may contain recognition errors and missing words; never invent details.
     Attribute decisions and commitments to the speaker who made them.
+    A to-do or promise must be a real commitment, an accepted request or a concrete errand; leave out ideas, wishes and \
+    "maybe someday" plans, descriptions of what is happening right now, and anything said on TV, music or videos.
     Be factual, concise and neutral. Write short sentences with one idea each so the summary is easy to skim.
     When there are 3 or more items (a shopping list, errands, options), use a labeled part with one item per point; never pack a list into one sentence.
     Never repeat the same fact in two sections.

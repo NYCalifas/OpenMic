@@ -22,6 +22,8 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.calendarMeetings) private var calendarOn = false
     @AppStorage(SettingsKey.ownerName) private var ownerName = ""
     @State private var calendarDenied = false
+    @AppStorage(SettingsKey.minutesEmail) private var minutesEmail = ""
+    private var ownerEmailSummary: String { minutesEmail.isEmpty ? "Off" : minutesEmail }
     @State private var olderSummaries = 0
     @State private var updatingOlder: (done: Int, total: Int)?
     @State private var settingUpVoice = false
@@ -107,6 +109,16 @@ struct SettingsView: View {
 
                 Section {
                     NavigationLink {
+                        MeetingMinutesSettingsView()
+                    } label: {
+                        LabeledContent("Meeting Minutes", value: ownerEmailSummary)
+                    }
+                } footer: {
+                    Text("Email a meeting's minutes to your work address with one tap, or when they're ready.")
+                }
+
+                Section {
+                    NavigationLink {
                         PeopleListView()
                     } label: {
                         LabeledContent("People", value: "\(coordinator.people.people.count)")
@@ -135,7 +147,12 @@ struct SettingsView: View {
                         get: { locationOn },
                         set: { $0 ? coordinator.location.enable() : coordinator.location.disable() }))
                     if locationOn {
-                        LabeledContent("Permission", value: coordinator.location.canTagInBackground ? "Always" : "While Using")
+                        LabeledContent("Permission", value: coordinator.location.permissionLabel)
+                        if coordinator.location.isDenied {
+                            Button("Allow Location in Settings") {
+                                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                            }
+                        }
                     }
                 } header: {
                     Text("Location")

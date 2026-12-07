@@ -43,6 +43,17 @@ public enum SettingsKey {
     public static let ownerName = "ownerName"
     /// TranscriptStyle raw value; Paragraphs when unset.
     public static let transcriptStyle = "transcriptStyle"
+    /// DismissedTasks JSON: to-dos the user marked "Not a to-do" (similar ones are skipped).
+    public static let dismissedTasks = "dismissedTasks"
+    /// Settings › Meeting Minutes.
+    public static let minutesEmail = "minutesEmail"
+    /// MinutesSendMode raw value; Ask when unset.
+    public static let minutesSendMode = "minutesSendMode"
+    public static let minutesOnlyCalendar = "minutesOnlyCalendar"
+    public static let minutesIncludeActions = "minutesIncludeActions"
+    public static let minutesIncludeDiscussion = "minutesIncludeDiscussion"
+    public static let minutesUseName = "minutesUseName"
+    public static let minutesIncludeTranscript = "minutesIncludeTranscript"
 }
 
 public enum ProcessingMode: String, CaseIterable, Identifiable, Sendable {

@@ -367,6 +367,40 @@ struct ConversationProcessorTests {
         #expect(processor.lastError == .transcriptionFailed("fake"))
     }
 
+    @Test func tryAgainRetriesAFailedConversation() async throws {
+        transcriber.failingFiles = ["a.m4a"]
+        let processor = makeProcessor()
+        processor.enqueue(segment("a.m4a", at: 0))
+        processor.closeConversationIfIdle(force: true)
+        for _ in 0..<3 { await processor.processAll() }
+        let conversation = try #require(try conversations().first)
+        #expect(conversation.status == .failed)
+        #expect(processor.failedCount == 1)
+
+        transcriber.failingFiles = []
+        transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 5, text: "the budget contract is due on Friday for Maya")]
+        #expect(processor.retry(conversation))
+        await processor.processAll()
+        #expect(conversation.status == .summarized)
+        #expect(processor.failedCount == 0)
+    }
+
+    @Test func oldestConversationIsFinishedFirst() async throws {
+        let words = "we need to send the budget contract on Friday morning"
+        transcriber.linesByFile = ["new.m4a": [TranscribedLine(start: 0, end: 5, text: words)],
+                                   "old.m4a": [TranscribedLine(start: 0, end: 5, text: words)]]
+        let processor = makeProcessor(settings: isolatedSettings([SettingsKey.processingMode: ProcessingMode.batterySaver.rawValue]),
+                                      conditions: FakeConditions(isCharging: false))
+        processor.enqueue(segment("old.m4a", at: 0))
+        processor.closeConversationIfIdle(force: true)
+        processor.enqueue(segment("new.m4a", at: 1_000))
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+        #expect(transcriber.transcribedFiles == ["old.m4a", "new.m4a"])
+        #expect(try conversations().allSatisfy { $0.status == .summarized })
+        #expect(processor.queue.isEmpty)                      // cleared after the run
+    }
+
     @Test func summaryFailureStillIndexesTranscript() async throws {
         transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 5, text: "the budget contract is due on Friday for Maya")]
         summarizer.shouldFail = true
@@ -535,7 +569,7 @@ struct ConversationProcessorTests {
         try container.mainContext.save()
         #expect(conversation.chunks.isEmpty)                    // what build 7 had on the phone
 
-        processor.upgradeLegacySummaries()
+        await processor.upgradeLegacySummaries()
 
         #expect(conversation.chunks.contains { $0.kind == .summary })
         #expect(conversation.chunks.contains { $0.kind == .transcript })
@@ -570,7 +604,7 @@ struct ConversationProcessorTests {
         legacy.status = .summarized
         container.mainContext.insert(legacy)
 
-        processor.upgradeLegacySummaries()
+        await processor.upgradeLegacySummaries()
         #expect(legacy.taskItems.map(\.task) == ["Send the deck"])
 
         processor.seedTalkTimeIfNeeded()

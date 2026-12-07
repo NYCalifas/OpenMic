@@ -487,3 +487,149 @@ struct TranscriptParagraphTests {
         #expect(TranscriptParagraphs.paragraphID(containing: UUID(), in: paragraphs) == nil)
     }
 }
+
+@Suite("To-do quality")
+struct TaskQualityTests {
+    @Test func flagsVagueIdeas() {
+        #expect(TaskQuality.isVague("try out new tech and new devices via this channel"))
+        #expect(TaskQuality.isVague("Maybe repaint the fence"))
+        #expect(TaskQuality.isVague("Think about a new car someday"))
+        #expect(!TaskQuality.isVague("Head to Acme grocery store to get fruits"))
+        #expect(!TaskQuality.isVague("Send Maya the Q1 budget by Friday"))
+        #expect(!TaskQuality.isVague("Pick up the kids at 3"))
+    }
+
+    @Test func reviewListHasUnownedAndVague() {
+        let now = Date()
+        func entry(_ task: String, _ owner: String) -> TaskEntry {
+            TaskEntry(item: TaskItem(task: task, owner: owner), conversationID: UUID(), conversationTitle: "c", conversationDate: now)
+        }
+        let entries = [entry("Buy milk", "Me"), entry("Maybe learn piano", "Me"), entry("Call the plumber", "Speaker 2")]
+        #expect(TaskBoard.needingReview(entries).map(\.item.task) == ["Maybe learn piano", "Call the plumber"])
+    }
+
+    @Test func remembersNotATodo() {
+        var dismissed = DismissedTasks()
+        dismissed.add("Set up OpenMic to identify speaking turns")
+        #expect(dismissed.matches("set up openmic to identify the speaking turns"))
+        #expect(!dismissed.matches("Set up the printer"))
+        #expect(!dismissed.matches("Buy milk"))
+        dismissed.remove("set up openmic to identify speaking turns")
+        #expect(dismissed.texts.isEmpty)
+    }
+
+    @Test func keepsTheNewestAndIgnoresEmpty() {
+        var dismissed = DismissedTasks()
+        dismissed.add("  ")
+        dismissed.add("the a to")
+        #expect(dismissed.texts.isEmpty)
+        for index in 0..<(DismissedTasks.limit + 5) { dismissed.add("item number \(index)") }
+        #expect(dismissed.texts.count == DismissedTasks.limit)
+        #expect(dismissed.texts.last == "item number \(DismissedTasks.limit + 4)")
+    }
+}
+
+@Suite("Processing queue")
+struct ProcessingQueueTests {
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func oldestFirstWithNowNextWaiting() {
+        let today = UUID(), yesterday = UUID(), yesterdayLater = UUID(), todayLater = UUID()
+        var queue = ProcessingQueue(items: [
+            .init(id: today, startedAt: t0.addingTimeInterval(86_400)),
+            .init(id: yesterday, startedAt: t0),
+            .init(id: todayLater, startedAt: t0.addingTimeInterval(90_000)),
+            .init(id: yesterdayLater, startedAt: t0.addingTimeInterval(3_600)),
+        ])
+        #expect(queue.order == [yesterday, yesterdayLater, today, todayLater])
+        queue.start(yesterday)
+        queue.finish(yesterday)
+        queue.start(yesterdayLater)
+        #expect(queue.title == "Processing 2 of 4")
+        #expect(queue.badge(for: yesterdayLater) == .now(.transcribing))
+        #expect(queue.badge(for: today) == .next)
+        #expect(queue.badge(for: todayLater) == .waiting(4))
+        #expect(queue.badge(for: todayLater)?.title == "Waiting · 4th")
+        #expect(queue.badge(for: yesterday) == nil)
+        queue.setStage(.summarizing)
+        #expect(queue.badge(for: yesterdayLater) == .now(.summarizing))
+        #expect(queue.fraction == 0.25)
+    }
+
+    @Test func appendsNewArrivals() {
+        let a = UUID(), b = UUID()
+        var queue = ProcessingQueue(items: [.init(id: a, startedAt: t0)])
+        queue.append([.init(id: a, startedAt: t0), .init(id: b, startedAt: t0.addingTimeInterval(10))])
+        #expect(queue.order == [a, b])
+        #expect(ProcessingQueue().isEmpty)
+    }
+
+    @Test func ordinals() {
+        #expect(["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd"]
+            == [1, 2, 3, 4, 11, 12, 13, 21, 22].map(ProcessingQueue.ordinal))
+    }
+}
+
+@Suite("Meeting minutes email")
+struct MinutesEmailTests {
+    var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        return calendar
+    }
+    let start = Date(timeIntervalSince1970: 1_796_000_000)
+
+    var doc: MinutesDocument {
+        MinutesDocument(title: "Q1 budget review", start: start, end: start.addingTimeInterval(1_800), place: "Office",
+                        attendees: ["Maya", "Daniel"], purpose: "Agree the Q1 budget.",
+                        discussion: ["You'll own the vendor list.", "Maya shared <draft> numbers."],
+                        decisions: ["Freeze hiring until March."],
+                        actionItems: [.init(owner: "Me", task: "Send your revised deck"), .init(owner: "Maya", task: "Book the room"),
+                                      .init(owner: "Speaker 2", task: "Check the invoice")],
+                        openQuestions: ["Who signs off?"], nextMeeting: "Thursday 10 AM", transcript: ["Maya: Hi"])
+    }
+
+    @Test func standardOrderAndOwnerName() {
+        let options = MinutesOptions(ownerName: "Harvey")
+        let titles = MinutesEmail.sections(doc, options: options, calendar: calendar).map(\.title)
+        #expect(titles == ["Q1 budget review", "Purpose", "Discussion", "Decisions", "Action items", "Open questions", "Next meeting"])
+        let text = MinutesEmail.plainText(doc, options: options, calendar: calendar)
+        #expect(text.contains("• Harvey will own the vendor list."))
+        #expect(text.contains("• Harvey: Send Harvey's revised deck"))
+        #expect(text.contains("• Unassigned: Check the invoice"))
+        #expect(text.contains("Attendees: Maya, Daniel"))
+        #expect(!text.contains("Transcript"))
+    }
+
+    @Test func includeOptions() {
+        let options = MinutesOptions(includeActionsAndDecisions: false, includeDiscussion: false, useOwnerName: false,
+                                     ownerName: "Harvey", includeTranscript: true)
+        let text = MinutesEmail.plainText(doc, options: options, calendar: calendar)
+        #expect(!text.contains("Discussion") && !text.contains("Decisions") && !text.contains("Action items"))
+        #expect(text.contains("Transcript\nMaya: Hi"))
+        let you = MinutesEmail.plainText(doc, options: MinutesOptions(useOwnerName: false), calendar: calendar)
+        #expect(you.contains("You: Send your revised deck"))
+    }
+
+    @Test func htmlIsEscaped() {
+        let html = MinutesEmail.html(doc, options: MinutesOptions(), calendar: calendar)
+        #expect(html.contains("&lt;draft&gt;"))
+        #expect(html.contains("<h3>Decisions</h3><ul><li>Freeze hiring until March.</li></ul>"))
+        #expect(MinutesEmail.subject(doc, calendar: calendar).hasPrefix("Minutes: Q1 budget review · "))
+    }
+
+    @Test func replacesYouCarefully() {
+        #expect(MinutesEmail.replaceYou(in: "You're presenting; thank you, it's yours.", with: "Harvey")
+            == "Harvey is presenting; thank Harvey, it's Harvey's.")
+        #expect(MinutesEmail.replaceYou(in: "Youth soccer at noon", with: "Harvey") == "Youth soccer at noon")
+    }
+
+    @Test func promptRules() {
+        #expect(MinutesEmail.shouldPrompt(mode: .ask, isMeeting: true, hasCalendarEvent: true, onlyCalendarMeetings: true, alreadyPrompted: false))
+        #expect(!MinutesEmail.shouldPrompt(mode: .ask, isMeeting: true, hasCalendarEvent: false, onlyCalendarMeetings: true, alreadyPrompted: false))
+        #expect(MinutesEmail.shouldPrompt(mode: .ask, isMeeting: true, hasCalendarEvent: false, onlyCalendarMeetings: false, alreadyPrompted: false))
+        #expect(!MinutesEmail.shouldPrompt(mode: .never, isMeeting: true, hasCalendarEvent: true, onlyCalendarMeetings: false, alreadyPrompted: false))
+        #expect(!MinutesEmail.shouldPrompt(mode: .ask, isMeeting: false, hasCalendarEvent: true, onlyCalendarMeetings: false, alreadyPrompted: false))
+        #expect(!MinutesEmail.shouldPrompt(mode: .ask, isMeeting: true, hasCalendarEvent: true, onlyCalendarMeetings: false, alreadyPrompted: true))
+    }
+}
