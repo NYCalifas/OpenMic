@@ -70,7 +70,8 @@ struct MailComposeView: UIViewControllerRepresentable {
 
     func makeCoordinator() -> Delegate { Delegate(onFinish: onFinish) }
 
-    final class Delegate: NSObject, MFMailComposeViewControllerDelegate {
+    @MainActor
+    final class Delegate: NSObject, @preconcurrency MFMailComposeViewControllerDelegate {
         let onFinish: (MFMailComposeResult) -> Void
         init(onFinish: @escaping (MFMailComposeResult) -> Void) { self.onFinish = onFinish }
 
