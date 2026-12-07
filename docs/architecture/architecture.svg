@@ -2,7 +2,7 @@
 <rect width="1452" height="1264" fill="#FFFFFF"/>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6B7280"/></marker></defs>
 <text x="32" y="42" font-size="24" font-weight="700" fill="#111827" text-anchor="start">OpenMic architecture: hardware, models and what each one generates</text>
-<text x="32" y="68" font-size="14" font-weight="400" fill="#4B5563" text-anchor="start">Top to bottom: hardware, capture, models, what they generate, and the screens that use it. Updated 2026-12-06.</text>
+<text x="32" y="68" font-size="14" font-weight="400" fill="#4B5563" text-anchor="start">Top to bottom: hardware, capture, models, what they generate, and the screens that use it. Updated 2026-12-07.</text>
 <rect x="32" y="88" width="16" height="16" rx="4" fill="#F3F4F6" stroke="#374151" stroke-width="1.5"/>
 <text x="54" y="101" font-size="13" font-weight="500" fill="#111827" text-anchor="start">Hardware</text>
 <rect x="139.6" y="88" width="16" height="16" rx="4" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
