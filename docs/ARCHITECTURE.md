@@ -36,6 +36,7 @@ Ask ─▶ RecallEngine: date/place pre-filter → HybridRanker (0.7 semantic + 
 ```
 - **Live mode** processes right after a conversation closes.
 - **Battery saver** and a hot device defer processing to a `BGProcessingTask` that needs external power.
+- **ModelGate:** every Foundation Models request (summaries, long-transcript notes, Ask answers) goes through `ModelGate`, so only one runs at a time. Summaries also wait until 30 s after launch, and each request re-checks that Apple Intelligence is ready once its turn comes. Ask answers skip the launch wait.
 
 ## Listening recovery
 `ListeningSupervisor` (OpenMicCore) is a pure state machine: `idle → recovering → listening ⇄ interrupted → paused(reason)`. `ListeningController` feeds it events and performs the effects it returns.
