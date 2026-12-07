@@ -103,10 +103,11 @@ final class Conversation {
     /// Transcript with speaker turns, e.g. "Me: …\nSpeaker 2: …" — what the LLM sees.
     var labeledTranscript: String { Chunker.labeledTranscript(transcriptLines, speakerName: speakerName(for:)) }
 
+    /// Speakers in order of appearance. Reads each segment once (no sort of the models).
     var speakerKeys: [String] {
-        var seen: [String] = []
-        for key in orderedSegments.compactMap(\.speakerKey) where !seen.contains(key) { seen.append(key) }
-        return seen
+        let keyed = segments.compactMap { segment in segment.speakerKey.map { (start: segment.startedAt, key: $0) } }
+        var seen = Set<String>()
+        return keyed.sorted { $0.start < $1.start }.compactMap { seen.insert($0.key).inserted ? $0.key : nil }
     }
 
     func speakerName(for key: String) -> String {
