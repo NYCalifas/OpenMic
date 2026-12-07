@@ -247,10 +247,10 @@
       "stage": "dec6",
       "status": "shipped",
       "when": "Next build",
-      "title": "Launch + setup reliability",
+      "title": "Launch reliability + recovery",
       "detail": [
         "Waits for first unlock after restart",
-        "Faster UI, honest permission steps"
+        "Restores set-aside conversations"
       ]
     },
     {
