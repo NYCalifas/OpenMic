@@ -320,6 +320,16 @@ final class RecordingCoordinator {
     // MARK: Lifecycle
 
     /// Launch: resume listening if iOS closed the app while it was listening.
+    /// Brings back conversations from a database that an earlier build set aside
+    /// (see StoreRecovery). Runs before unclaimed audio is turned into conversations.
+    func recoverSetAsideStores() async {
+        let store = services.audioStore
+        let result = await StoreRecovery.recoverIfNeeded(into: processor.context, defaults: services.settings.defaults) {
+            FileManager.default.fileExists(atPath: store.url(for: $0).path)
+        }
+        if result.conversations > 0 { refreshPlaces() }
+    }
+
     func appLaunched(isForeground: Bool) {
         processor.recoverInterruptedClips()      // before capture opens a new file
         listening.restore(isForeground: isForeground)
