@@ -69,8 +69,11 @@ final class FakeTranscriber: TranscriptionProviding, @unchecked Sendable {
     var failingFiles: Set<String> = []
     func prepare() async throws {}
     private(set) var receivedVocabulary: [[String]] = []
+    /// File names in the order they were transcribed.
+    private(set) var transcribedFiles: [String] = []
     func transcribe(fileURL: URL, vocabulary: [String]) async throws -> [TranscribedLine] {
         receivedVocabulary.append(vocabulary)
+        transcribedFiles.append(fileURL.lastPathComponent)
         if failingFiles.contains(fileURL.lastPathComponent) { throw OpenMicError.transcriptionFailed("fake") }
         return linesByFile[fileURL.lastPathComponent] ?? []
     }

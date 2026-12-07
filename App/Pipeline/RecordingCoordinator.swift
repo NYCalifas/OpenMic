@@ -60,7 +60,8 @@ final class RecordingCoordinator {
             settings: services.settings,
             reminders: services.reminders,
             calendar: services.calendar,
-            voiceProfiles: voiceProfiles))
+            voiceProfiles: voiceProfiles,
+            minutes: MinutesNotifier()))
         self.ownerVoice = voiceProfiles.load()
         self.rememberedPeople = voiceProfiles.loadPeople()
         self.batteryLogger = BatteryTestLogger(container: context.container)
@@ -157,6 +158,18 @@ final class RecordingCoordinator {
     var listeningSince: Date? { listening.listeningSince }
     var isProcessing: Bool { processor.isProcessing }
     var pendingCount: Int { processor.pendingCount }
+    var waitingConversations: Int { processor.waitingConversations }
+    var failedCount: Int { processor.failedCount }
+    var queue: ProcessingQueue { processor.queue }
+    /// Opened from a "Minutes ready" notification: show the minutes (and the email sheet for Send).
+    var minutesRequest: MinutesRequest?
+    /// Try Again on a failed conversation, then process (now, or while charging in Battery Saver).
+    @discardableResult
+    func retry(_ conversation: Conversation) -> Bool {
+        guard processor.retry(conversation) else { return false }
+        Task { await processor.processIfAllowed() }
+        return true
+    }
     /// Most recent user-facing problem, from either half of the pipeline.
     var currentError: OpenMicError? { listening.lastError ?? processor.lastError }
 

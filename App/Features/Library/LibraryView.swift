@@ -92,7 +92,11 @@ struct ConversationRow: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(conversation.title).font(.headline)
+            HStack(alignment: .firstTextBaseline) {
+                Text(conversation.title).font(.headline)
+                Spacer(minLength: 4)
+                QueueBadge(conversation: conversation)
+            }
             HStack(spacing: 6) {
                 Text(conversation.startedAt, format: .dateTime.hour().minute())
                 Text("·")

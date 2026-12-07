@@ -13,6 +13,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - **Smarter to-do tags.** "Work" now only comes from a work context: a meeting, a place named Work or an office, or a calendar event. Everyday conversations get Personal, Errand or Follow-up. Tags you set yourself are kept.
 
 ### Changed (next build)
+- **Processing queue, oldest first** (Harvey approved 2026-12-07). OpenMic finishes one conversation at a time, oldest first: it transcribes all of a conversation's clips, then labels speakers and summarizes, before moving on. Yesterday's conversations no longer wait behind today's.
+  - The Today card shows "Processing 2 of 4" with a progress bar and "Now: Yesterday 2:35 PM · transcribing". When idle it shows "N conversations waiting".
+  - Rows in Today and Library show **Now**, **Next** or **Waiting · 4th**.
+  - **Try Again** on conversations that couldn't be transcribed. Their clips are now kept for a retry instead of being dropped, and they also retry by themselves while charging, at most once an hour. Older failed conversations retry from any audio still on the iPhone.
 - **Review To-dos** (Harvey approved 2026-12-06). The yellow card now reads "N to-dos to review". It covers to-dos with no owner and ones that sound like an idea rather than a task, which get a "Sounds like an idea, not a task" warning.
   - Each item gets three one-tap choices: **It's mine**, **Assign…** (People or Add Person) and **Not a to-do**. Swipe left also works.
   - **Not a to-do** removes the item (with Undo) and remembers it. Future summaries skip to-dos with 60% or more word overlap. It's also in the To-dos list's swipe and long-press menus. "Delete everything" clears this memory.
@@ -30,6 +34,11 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - **Easier-to-skim summaries:** one idea per line, a blank line between topics, and a bold label such as "Decisions" with bullets when 2+ points belong together. Every line still taps through to where it was said, and edits and pins are kept. Share uses the same layout. Older conversations show one sentence per line; "Update summary" gives them the new layout.
 
 ### Added (next build)
+- **Email meeting minutes, phase 1** (Harvey approved 2026-12-07). Works with any address: Microsoft 365, Gmail or other.
+  - **✉︎ on any meeting:** opens a ready-to-send email in Mail with the minutes in standard order: when and where, attendees, purpose, discussion, decisions, action items with owner and due date, open questions, next meeting. If Mail isn't set up, it falls back to your default mail app with plain text.
+  - **"Minutes ready" notification** (Send = Ask, the default): once a meeting is summarized, a notification offers Send, Review First or Not Now. Send opens the email; Review First shows exactly what will be sent. iOS doesn't let apps send mail on their own, so you always tap Send. It only comes after you add a work email, and with "Only meetings on my calendar" on (the default), only for meetings matched to your calendar.
+  - **Settings › Meeting Minutes:** work email, Ask or Never, only calendar meetings, and what to include: action items and decisions, discussion, your name instead of "you" (on by default, using Settings › Your Voice › first name), and the full transcript (off).
+  - After you send, the meeting shows "Minutes emailed · time". Auto-send (phase 2, option C) still needs a sender service or Microsoft/Google sign-in plus a privacy review; it's shown as "Coming later".
 - **People** (Add Person, or Settings › Other People › People): a name, a relationship (Spouse, Partner, Family, Friend, Coworker, Other) and an optional label such as "Wife". People appear in the owner picker and as quick picks in "Who Is This?". A coworker owning a to-do counts as work context for the Work tag.
   - "Offer to recognize their voice" only turns on Remember voice the next time you name them. Their voice is still saved only after the consent checkbox. People hold no voice data and are removed by "Delete everything".
 - **Summaries by conversation type.** Meetings get standard minutes: when, where, attendees, purpose, discussion, decisions, action items, open questions and the next meeting. Everyday conversations get "the Gist": what it was about, what's worth remembering (people, places, recommendations, dates), promises and things to follow up on.

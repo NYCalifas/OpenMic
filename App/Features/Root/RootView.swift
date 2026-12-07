@@ -27,6 +27,7 @@ final class AppRouter {
 /// mini player) that always shows listening status and a pause control.
 struct RootView: View {
     @State private var router = AppRouter()
+    @Environment(RecordingCoordinator.self) private var coordinator
 
     var body: some View {
         TabView(selection: $router.tab) {
@@ -53,6 +54,9 @@ struct RootView: View {
             ListeningAccessory()
         }
         .environment(router)
+        .sheet(item: Binding(get: { coordinator.minutesRequest }, set: { coordinator.minutesRequest = $0 })) { request in
+            MinutesReviewSheet(request: request)
+        }
     }
 }
 

@@ -218,6 +218,12 @@ protocol DeviceConditionsProviding {
     var thermalIsSerious: Bool { get }
 }
 
+/// "Minutes ready" for a meeting: Send / Review First / Not Now.
+@MainActor
+protocol MinutesNotifying {
+    func minutesReady(conversationID: UUID, title: String)
+}
+
 @MainActor
 protocol NotificationScheduling {
     func registerCategories()

@@ -21,6 +21,8 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.calendarMeetings) private var calendarOn = false
     @AppStorage(SettingsKey.ownerName) private var ownerName = ""
     @State private var calendarDenied = false
+    @AppStorage(SettingsKey.minutesEmail) private var minutesEmail = ""
+    private var ownerEmailSummary: String { minutesEmail.isEmpty ? "Off" : minutesEmail }
     @State private var olderSummaries = 0
     @State private var updatingOlder: (done: Int, total: Int)?
     @State private var settingUpVoice = false
@@ -102,6 +104,16 @@ struct SettingsView: View {
                         Keeps each conversation's audio on this iPhone for 24 hours, so choosing "This is me" or \
                         naming someone can teach OpenMic that voice. Then the audio is deleted, unless you keep audio recordings.
                         """)
+                }
+
+                Section {
+                    NavigationLink {
+                        MeetingMinutesSettingsView()
+                    } label: {
+                        LabeledContent("Meeting Minutes", value: ownerEmailSummary)
+                    }
+                } footer: {
+                    Text("Email a meeting's minutes to your work address with one tap, or when they're ready.")
                 }
 
                 Section {

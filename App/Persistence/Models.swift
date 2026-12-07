@@ -42,6 +42,10 @@ final class Conversation {
     var calendarLocation: String?
     var calendarStart: Date?
     var calendarEnd: Date?
+    /// "Minutes ready" notification shown (once per meeting).
+    var minutesPromptedAt: Date?
+    /// The user sent the minutes from the email sheet ("Sent to work · time").
+    var minutesSentAt: Date?
     /// The transcript changed since the summary was generated.
     var needsSummaryUpdate: Bool = false
     /// Transcript removed by retention; summary, key points and to-dos are kept (and searchable).
@@ -255,6 +259,8 @@ final class PendingAudio {
     var endedAt: Date = Date()
     var conversationID: UUID = UUID()
     var attempts: Int = 0
+    /// Set when transcription gave up; the clip waits for Try Again (or the next charge).
+    var failedAt: Date?
 
     init(fileName: String, startedAt: Date, endedAt: Date, conversationID: UUID) {
         self.fileName = fileName
