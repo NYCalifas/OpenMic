@@ -254,6 +254,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Next build",
+      "title": "Faster long conversations",
+      "detail": [
+        "Transcript built in one pass",
+        "Saves every 15 s while processing"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
