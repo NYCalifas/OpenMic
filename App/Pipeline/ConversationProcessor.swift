@@ -42,6 +42,8 @@ final class ConversationProcessor {
         var calendar: CalendarProviding? = nil
         /// The owner's enrolled voice, for labeling "Me" automatically. Nil = off.
         var voiceProfiles: VoiceProfileStoring? = nil
+        /// "Minutes ready" notifications (Settings › Meeting Minutes). Nil = off.
+        var minutes: MinutesNotifying? = nil
         var now: @MainActor () -> Date = { .now }
     }
 
@@ -256,7 +258,23 @@ final class ConversationProcessor {
         if !deps.settings.keepAudio, !deps.settings.voiceLearning { deleteAudio(of: conversation) }
         await summarize(conversation)
         recordTalkTime(of: [conversation])
+        promptMinutesIfNeeded(for: conversation)
         save()
+    }
+
+    /// Ask mode: "Minutes ready" once per meeting, only after a work email is set.
+    private func promptMinutesIfNeeded(for conversation: Conversation) {
+        let defaults = deps.settings.defaults
+        let email = defaults.string(forKey: SettingsKey.minutesEmail)?.trimmingCharacters(in: .whitespaces) ?? ""
+        let mode = MinutesSendMode(rawValue: defaults.string(forKey: SettingsKey.minutesSendMode) ?? "") ?? .ask
+        let onlyCalendar = defaults.object(forKey: SettingsKey.minutesOnlyCalendar) as? Bool ?? true
+        guard let notifier = deps.minutes, !email.isEmpty, !conversation.summary.isEmpty,
+              MinutesEmail.shouldPrompt(mode: mode, isMeeting: conversation.kind == .meeting,
+                                        hasCalendarEvent: conversation.calendarTitle != nil,
+                                        onlyCalendarMeetings: onlyCalendar,
+                                        alreadyPrompted: conversation.minutesPromptedAt != nil) else { return }
+        conversation.minutesPromptedAt = deps.now()
+        notifier.minutesReady(conversationID: conversation.id, title: conversation.title)
     }
 
     // MARK: Try Again

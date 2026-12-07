@@ -569,3 +569,67 @@ struct ProcessingQueueTests {
             == [1, 2, 3, 4, 11, 12, 13, 21, 22].map(ProcessingQueue.ordinal))
     }
 }
+
+@Suite("Meeting minutes email")
+struct MinutesEmailTests {
+    var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        return calendar
+    }
+    let start = Date(timeIntervalSince1970: 1_796_000_000)
+
+    var doc: MinutesDocument {
+        MinutesDocument(title: "Q1 budget review", start: start, end: start.addingTimeInterval(1_800), place: "Office",
+                        attendees: ["Maya", "Daniel"], purpose: "Agree the Q1 budget.",
+                        discussion: ["You'll own the vendor list.", "Maya shared <draft> numbers."],
+                        decisions: ["Freeze hiring until March."],
+                        actionItems: [.init(owner: "Me", task: "Send your revised deck"), .init(owner: "Maya", task: "Book the room"),
+                                      .init(owner: "Speaker 2", task: "Check the invoice")],
+                        openQuestions: ["Who signs off?"], nextMeeting: "Thursday 10 AM", transcript: ["Maya: Hi"])
+    }
+
+    @Test func standardOrderAndOwnerName() {
+        let options = MinutesOptions(ownerName: "Harvey")
+        let titles = MinutesEmail.sections(doc, options: options, calendar: calendar).map(\.title)
+        #expect(titles == ["Q1 budget review", "Purpose", "Discussion", "Decisions", "Action items", "Open questions", "Next meeting"])
+        let text = MinutesEmail.plainText(doc, options: options, calendar: calendar)
+        #expect(text.contains("• Harvey will own the vendor list."))
+        #expect(text.contains("• Harvey: Send Harvey's revised deck"))
+        #expect(text.contains("• Unassigned: Check the invoice"))
+        #expect(text.contains("Attendees: Maya, Daniel"))
+        #expect(!text.contains("Transcript"))
+    }
+
+    @Test func includeOptions() {
+        let options = MinutesOptions(includeActionsAndDecisions: false, includeDiscussion: false, useOwnerName: false,
+                                     ownerName: "Harvey", includeTranscript: true)
+        let text = MinutesEmail.plainText(doc, options: options, calendar: calendar)
+        #expect(!text.contains("Discussion") && !text.contains("Decisions") && !text.contains("Action items"))
+        #expect(text.contains("Transcript\nMaya: Hi"))
+        let you = MinutesEmail.plainText(doc, options: MinutesOptions(useOwnerName: false), calendar: calendar)
+        #expect(you.contains("You: Send your revised deck"))
+    }
+
+    @Test func htmlIsEscaped() {
+        let html = MinutesEmail.html(doc, options: MinutesOptions(), calendar: calendar)
+        #expect(html.contains("&lt;draft&gt;"))
+        #expect(html.contains("<h3>Decisions</h3><ul><li>Freeze hiring until March.</li></ul>"))
+        #expect(MinutesEmail.subject(doc, calendar: calendar).hasPrefix("Minutes: Q1 budget review · "))
+    }
+
+    @Test func replacesYouCarefully() {
+        #expect(MinutesEmail.replaceYou(in: "You're presenting; thank you, it's yours.", with: "Harvey")
+            == "Harvey is presenting; thank Harvey, it's Harvey's.")
+        #expect(MinutesEmail.replaceYou(in: "Youth soccer at noon", with: "Harvey") == "Youth soccer at noon")
+    }
+
+    @Test func promptRules() {
+        #expect(MinutesEmail.shouldPrompt(mode: .ask, isMeeting: true, hasCalendarEvent: true, onlyCalendarMeetings: true, alreadyPrompted: false))
+        #expect(!MinutesEmail.shouldPrompt(mode: .ask, isMeeting: true, hasCalendarEvent: false, onlyCalendarMeetings: true, alreadyPrompted: false))
+        #expect(MinutesEmail.shouldPrompt(mode: .ask, isMeeting: true, hasCalendarEvent: false, onlyCalendarMeetings: false, alreadyPrompted: false))
+        #expect(!MinutesEmail.shouldPrompt(mode: .never, isMeeting: true, hasCalendarEvent: true, onlyCalendarMeetings: false, alreadyPrompted: false))
+        #expect(!MinutesEmail.shouldPrompt(mode: .ask, isMeeting: false, hasCalendarEvent: true, onlyCalendarMeetings: false, alreadyPrompted: false))
+        #expect(!MinutesEmail.shouldPrompt(mode: .ask, isMeeting: true, hasCalendarEvent: true, onlyCalendarMeetings: false, alreadyPrompted: true))
+    }
+}

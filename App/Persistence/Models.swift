@@ -42,6 +42,10 @@ final class Conversation {
     var calendarLocation: String?
     var calendarStart: Date?
     var calendarEnd: Date?
+    /// "Minutes ready" notification shown (once per meeting).
+    var minutesPromptedAt: Date?
+    /// The user sent the minutes from the email sheet ("Sent to work · time").
+    var minutesSentAt: Date?
     /// The transcript changed since the summary was generated.
     var needsSummaryUpdate: Bool = false
     /// Transcript removed by retention; summary, key points and to-dos are kept (and searchable).

@@ -65,7 +65,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse) async {
-        guard response.notification.request.content.categoryIdentifier == NotificationService.category else { return }
+        let content = response.notification.request.content
+        if content.categoryIdentifier == MinutesNotifier.categoryID {
+            let action = response.actionIdentifier
+            guard action != MinutesNotifier.notNowAction, action != UNNotificationDismissActionIdentifier,
+                  let raw = content.userInfo[MinutesNotifier.conversationKey] as? String,
+                  let id = UUID(uuidString: raw) else { return }
+            await MainActor.run {
+                Self.coordinator?.minutesRequest = MinutesRequest(conversationID: id,
+                                                                  sendNow: action == MinutesNotifier.sendAction)
+            }
+            return
+        }
+        guard content.categoryIdentifier == NotificationService.category else { return }
         await MainActor.run {
             guard let coordinator = Self.coordinator else { return }
             Task { await coordinator.startRecording() }
