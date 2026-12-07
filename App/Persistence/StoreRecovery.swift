@@ -60,6 +60,8 @@ enum StoreRecovery {
         let schema = Schema(Persistence.models)
         let old = try ModelContainer(for: schema, configurations: ModelConfiguration("recovery", schema: schema, url: copy))
         let oldContext = ModelContext(old)
+        // A context doesn't retain its container: keep it alive until we're done reading.
+        defer { withExtendedLifetime(old) {} }
 
         let current = try context.fetch(FetchDescriptor<Conversation>())
         let currentIDs = Set(current.map(\.id))
