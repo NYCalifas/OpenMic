@@ -41,6 +41,10 @@ struct ConversationDetailView: View {
     @State private var showCompleted = false
 
     private static let summaryAnchor = UUID()
+    /// The transcript's order, speakers, pauses and paragraphs, worked out once per update.
+    /// (Recomputing them per line made opening a long conversation take seconds.)
+    @State private var cache = TranscriptCache()
+    private var transcript: TranscriptSnapshot { cache.transcript }
 
     var body: some View {
         if conversation.isGone {
@@ -52,7 +56,8 @@ struct ConversationDetailView: View {
     }
 
     private var detail: some View {
-        ScrollViewReader { proxy in
+        cache.transcript = TranscriptSnapshot(conversation: conversation, gaps: allGaps)
+        return ScrollViewReader { proxy in
             List {
                 headerSection
                 if conversation.needsSummaryUpdate { updateBanner }
@@ -64,7 +69,7 @@ struct ConversationDetailView: View {
             .environment(\.openURL, OpenURLAction { url in
                 if url.scheme == SegmentLink.scheme {
                     guard let id = SourceLink.id(from: url),
-                          let segment = conversation.orderedSegments.first(where: { $0.id == id }) else { return .handled }
+                          let segment = transcript.segment(id) else { return .handled }
                     withAnimation(.snappy) { selectedSegment = segment }
                     return .handled
                 }
@@ -143,7 +148,7 @@ struct ConversationDetailView: View {
             if segment.isEdited {
                 Button("Revert to What Was Heard") { coordinator.revertSegment(segment) }
             }
-            ForEach(conversation.speakerKeys.filter { $0 != segment.speakerKey }, id: \.self) { key in
+            ForEach(transcript.speakerKeys.filter { $0 != segment.speakerKey }, id: \.self) { key in
                 Button("Said by \(conversation.speakerName(for: key))") { coordinator.reassignSpeaker(of: segment, to: key) }
             }
             Button("Copy") { UIPasteboard.general.string = segment.text }
@@ -272,11 +277,11 @@ struct ConversationDetailView: View {
     }
 
     @ViewBuilder private var peopleSection: some View {
-        if !conversation.speakerKeys.isEmpty {
+        if !transcript.speakerKeys.isEmpty {
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(conversation.speakerKeys, id: \.self) { key in
+                        ForEach(transcript.speakerKeys, id: \.self) { key in
                             Button {
                                 renamingKey = key
                             } label: {
@@ -397,21 +402,11 @@ struct ConversationDetailView: View {
     }
 
     /// A listening pause that ended right before this line (within the conversation).
-    private func gapBefore(_ segment: TranscriptSegment) -> ListeningGap? {
-        let segments = conversation.orderedSegments
-        guard let index = segments.firstIndex(where: { $0.id == segment.id }), index > 0 else { return nil }
-        let previousEnd = segments[index - 1].endedAt
-        return gapsDuringConversation.first { $0.startedAt >= previousEnd.addingTimeInterval(-1) && $0.endedAt <= segment.startedAt.addingTimeInterval(1) }
-    }
-
-    private var gapsDuringConversation: [ListeningGap] {
-        let start = conversation.startedAt, end = conversation.endedAt
-        return allGaps.filter { $0.startedAt >= start && $0.endedAt <= end }
-    }
+    private func gapBefore(_ segment: TranscriptSegment) -> ListeningGap? { transcript.gapBefore[segment.id] }
 
     private var transcriptSection: some View {
         Section {
-            if conversation.orderedSegments.isEmpty {
+            if transcript.segments.isEmpty {
                 Text(conversation.isArchived
                      ? "The transcript was removed on your retention schedule. The summary, key points and to-dos are kept."
                      : "Transcript is being prepared on device.")
@@ -432,7 +427,7 @@ struct ConversationDetailView: View {
         } header: {
             Text("Transcript")
         } footer: {
-            if !conversation.orderedSegments.isEmpty {
+            if !transcript.segments.isEmpty {
                 Text(transcriptStyle == .paragraphs
                      ? "Tap a sentence to fix what was heard or who said it. Tap a name to change the whole paragraph."
                      : "Tap a line to fix what was heard. Tap a name to change who said it.")
@@ -441,13 +436,14 @@ struct ConversationDetailView: View {
     }
 
     @ViewBuilder private var lineRows: some View {
-        ForEach(conversation.orderedSegments) { segment in
+        ForEach(transcript.segments) { segment in
             if let gap = gapBefore(segment) {
                 GapMarker(gap: gap.record)
                     .listRowBackground(Color.clear)
             }
             TranscriptRow(segment: segment,
                           conversation: conversation,
+                          speakerKeys: transcript.speakerKeys,
                           isHighlighted: highlighted.contains(segment.id),
                           onEdit: { editingSegment = segment },
                           onReassign: { coordinator.reassignSpeaker(of: segment, to: $0) })
@@ -457,15 +453,15 @@ struct ConversationDetailView: View {
     }
 
     @ViewBuilder private var paragraphRows: some View {
-        let segments = conversation.orderedSegments
-        let byID = Dictionary(segments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        ForEach(paragraphs) { paragraph in
+        let byID = transcript.byID
+        ForEach(transcript.paragraphs) { paragraph in
             let members = paragraph.segmentIDs.compactMap { byID[$0] }
             if let first = members.first, let gap = gapBefore(first) {
                 GapMarker(gap: gap.record)
                     .listRowBackground(Color.clear)
             }
             TranscriptParagraphRow(paragraph: paragraph, segments: members, conversation: conversation,
+                                   speakerKeys: transcript.speakerKeys,
                                    highlighted: highlighted, selected: selectedSegment?.id,
                                    onReassign: { key in members.forEach { coordinator.reassignSpeaker(of: $0, to: key) } },
                                    onRename: { renamingKey = $0 })
@@ -473,19 +469,10 @@ struct ConversationDetailView: View {
         }
     }
 
-    /// Back-to-back segments from one speaker, split at speaker changes, long pauses and listening gaps.
-    private var paragraphs: [TranscriptParagraphs.Paragraph] {
-        let segments = conversation.orderedSegments
-        let breaks = Set(segments.filter { gapBefore($0) != nil }.map(\.id))
-        return TranscriptParagraphs.group(segments.map {
-            .init(id: $0.id, speakerKey: $0.speakerKey, startedAt: $0.startedAt, endedAt: $0.endedAt)
-        }, breakBefore: breaks)
-    }
-
     /// Where to scroll for a segment: its paragraph in Paragraphs view, else the line itself.
     private func scrollTarget(for segmentID: UUID) -> UUID {
         guard transcriptStyle == .paragraphs else { return segmentID }
-        return TranscriptParagraphs.paragraphID(containing: segmentID, in: paragraphs) ?? segmentID
+        return TranscriptParagraphs.paragraphID(containing: segmentID, in: transcript.paragraphs) ?? segmentID
     }
 
     // MARK: Actions
@@ -595,6 +582,7 @@ private struct TranscriptParagraphRow: View {
     let paragraph: TranscriptParagraphs.Paragraph
     let segments: [TranscriptSegment]
     let conversation: Conversation
+    let speakerKeys: [String]
     let highlighted: Set<UUID>
     let selected: UUID?
     let onReassign: (String) -> Void
@@ -636,7 +624,7 @@ private struct TranscriptParagraphRow: View {
     }
 
     @ViewBuilder private var speakerMenu: some View {
-        let keys = conversation.speakerKeys
+        let keys = speakerKeys
         if keys.isEmpty {
             EmptyView()
         } else {
@@ -678,6 +666,7 @@ private struct TranscriptParagraphRow: View {
 private struct TranscriptRow: View {
     let segment: TranscriptSegment
     let conversation: Conversation
+    let speakerKeys: [String]
     let isHighlighted: Bool
     let onEdit: () -> Void
     let onReassign: (String) -> Void
@@ -710,7 +699,7 @@ private struct TranscriptRow: View {
     }
 
     @ViewBuilder private var speakerMenu: some View {
-        let keys = conversation.speakerKeys
+        let keys = speakerKeys
         if keys.isEmpty {
             EmptyView()
         } else {
@@ -811,4 +800,51 @@ enum SpeakerStyle {
     static func symbol(for name: String) -> String {
         name == "Me" ? "person.crop.circle.fill" : "person.crop.circle"
     }
+}
+
+/// Holds the latest snapshot without triggering view updates when it's replaced.
+private final class TranscriptCache {
+    var transcript = TranscriptSnapshot()
+}
+
+/// Everything the transcript list needs, computed in one pass: segments in order,
+/// speakers in order of appearance, listening pauses before lines, and paragraphs.
+struct TranscriptSnapshot {
+    private(set) var segments: [TranscriptSegment] = []
+    private(set) var byID: [UUID: TranscriptSegment] = [:]
+    private(set) var speakerKeys: [String] = []
+    private(set) var gapBefore: [UUID: ListeningGap] = [:]
+    private(set) var paragraphs: [TranscriptParagraphs.Paragraph] = []
+
+    init() {}
+
+    init(conversation: Conversation, gaps: [ListeningGap]) {
+        // Read each stored value once: SwiftData property reads aren't free.
+        let rows = conversation.segments.map { (segment: $0, id: $0.id, start: $0.startedAt, end: $0.endedAt, key: $0.speakerKey) }
+            .sorted { $0.start < $1.start }
+        segments = rows.map(\.segment)
+        byID = Dictionary(rows.map { ($0.id, $0.segment) }, uniquingKeysWith: { first, _ in first })
+
+        var seen = Set<String>()
+        for key in rows.compactMap(\.key) where seen.insert(key).inserted { speakerKeys.append(key) }
+
+        let start = conversation.startedAt, end = conversation.endedAt
+        let pauses = gaps.map { (gap: $0, start: $0.startedAt, end: $0.endedAt) }
+            .filter { $0.start >= start && $0.end <= end }
+        if !pauses.isEmpty {
+            for index in rows.indices.dropFirst() {
+                let previousEnd = rows[index - 1].end.addingTimeInterval(-1)
+                let lineStart = rows[index].start.addingTimeInterval(1)
+                if let pause = pauses.first(where: { $0.start >= previousEnd && $0.end <= lineStart }) {
+                    gapBefore[rows[index].id] = pause.gap
+                }
+            }
+        }
+
+        paragraphs = TranscriptParagraphs.group(rows.map {
+            .init(id: $0.id, speakerKey: $0.key, startedAt: $0.start, endedAt: $0.end)
+        }, breakBefore: Set(gapBefore.keys))
+    }
+
+    func segment(_ id: UUID) -> TranscriptSegment? { byID[id] }
 }
