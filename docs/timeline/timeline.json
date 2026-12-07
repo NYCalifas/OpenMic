@@ -246,7 +246,7 @@
     {
       "stage": "dec6",
       "status": "shipped",
-      "when": "Next build",
+      "when": "Build 202612072030",
       "title": "Launch reliability + recovery",
       "detail": [
         "Waits for first unlock after restart",
