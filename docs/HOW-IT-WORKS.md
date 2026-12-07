@@ -95,6 +95,12 @@ Reference for what the app does, how each part works, and why it was built that 
 - watchOS limits: the Watch mic starts only from a tap, can't auto-resume after a call, and can't stream in the background. Recording on the Watch is Option B (backlog).
 
 ## 11. Settings and privacy
+### Launch and setup
+- **Waits for the first unlock.** After an iPhone restart, Places (visit monitoring) can wake OpenMic before the first unlock, while iOS keeps app files and settings locked. The app session (database, settings, coordinator) is created only once protected data is available, so setup isn't shown again and a locked database is never mistaken for a broken one. A truly broken database is set aside together with its `-wal`/`-shm` journal files.
+- **Stays responsive.** Diarization audio loading and search embeddings run off the main thread; the legacy-summary upgrade runs once per launch; Reminders changes are pulled at most every 5 minutes.
+- **Setup permission steps show the real state.** Each step shows Allowed (Places also says While Using or Always), Turned off with Open Settings, or a button to turn it on, and refreshes after you return from the Settings app. iOS shows each permission prompt only once per app, so already-granted permissions just show Allowed. Settings › Location shows Always / While Using / Off in iOS Settings / Not asked yet. Calendar isn't a setup step; it's asked when you turn on Settings › Meeting Minutes.
+
+### Data
 | Data | Where | Kept |
 |---|---|---|
 | Audio clips | iPhone only, file-protected, no backup | Deleted after processing, unless Keep audio or voice learning (24 h) is on |

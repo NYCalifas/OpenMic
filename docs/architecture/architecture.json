@@ -86,7 +86,7 @@
       "kind": "hardware",
       "name": "On-device storage",
       "lines": [
-        "SwiftData, file protection",
+        "SwiftData; opens after first unlock",
         "No backup; audio deleted after use"
       ]
     },

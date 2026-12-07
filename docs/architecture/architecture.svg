@@ -98,7 +98,7 @@
 <text x="508" y="342" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Gap markers, stopped alert</text>
 <rect x="812" y="276" width="290" height="84" rx="10" fill="#F3F4F6" stroke="#374151" stroke-width="1.75"/>
 <text x="826" y="302" font-size="15" font-weight="700" fill="#111827" text-anchor="start">On-device storage</text>
-<text x="826" y="324" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">SwiftData, file protection</text>
+<text x="826" y="324" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">SwiftData; opens after first unlock</text>
 <text x="826" y="342" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">No backup; audio deleted after use</text>
 <rect x="1130" y="276" width="290" height="84" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.75"/>
 <text x="1144" y="302" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Place + meeting signals</text>

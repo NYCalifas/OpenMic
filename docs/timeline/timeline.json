@@ -244,6 +244,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Next build",
+      "title": "Launch + setup reliability",
+      "detail": [
+        "Waits for first unlock after restart",
+        "Faster UI, honest permission steps"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
