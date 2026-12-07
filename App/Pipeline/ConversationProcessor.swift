@@ -453,7 +453,7 @@ final class ConversationProcessor {
             applyFallbackTitle(to: conversation)
             conversation.needsSummaryUpdate = true
         }
-        index(conversation)
+        await indexInBackground(conversation)
         conversation.status = .summarized
     }
 
@@ -565,7 +565,13 @@ final class ConversationProcessor {
 
     /// Conversations summarized by an earlier build only have plain summary fields;
     /// give them editable, source-linked items so their to-dos show up everywhere.
-    func upgradeLegacySummaries() {
+    /// Runs once per app launch (it used to run on every return to the app, which
+    /// re-read every conversation on the main thread and made scrolling stutter).
+    private var didUpgradeThisLaunch = false
+
+    func upgradeLegacySummaries() async {
+        guard !didUpgradeThisLaunch else { return }
+        didUpgradeThisLaunch = true
         let summarized = ConversationStatus.summarized.rawValue
         let all = (try? context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == summarized }))) ?? []
         var changed = false
@@ -583,12 +589,13 @@ final class ConversationProcessor {
         // embedding model returned nothing), so Ask searched 0 conversations.
         for conversation in all where !conversation.isArchived && !conversation.segments.isEmpty
             && !conversation.chunks.contains(where: { $0.kind == .transcript }) {
-            index(conversation)
+            await indexInBackground(conversation)
             changed = true
         }
         // Add vectors to keyword-only chunks once the embedding model is available.
-        for chunk in (try? context.fetch(FetchDescriptor<MemoryChunk>(predicate: #Predicate { $0.embeddingModel == "" }))) ?? [] {
-            guard let vector = deps.embedder.embed(chunk.text) else { continue }
+        let keywordOnly = (try? context.fetch(FetchDescriptor<MemoryChunk>(predicate: #Predicate { $0.embeddingModel == "" }))) ?? []
+        let vectors = await Self.embedOffMain(keywordOnly.map(\.text), with: deps.embedder)
+        for (chunk, vector) in zip(keywordOnly, vectors) where !vector.isEmpty && !chunk.isDeleted {
             chunk.embeddingInt8 = Data(VectorMath.quantize(vector))
             chunk.embeddingModel = deps.embedder.modelID
             changed = true
@@ -665,8 +672,13 @@ final class ConversationProcessor {
     }
 
     /// Picks up to-dos completed (or reopened) in the Reminders app.
+    private var lastReminderPull: Date?
+
     func pullReminderChanges() {
         guard let reminders = deps.reminders, reminders.isEnabled else { return }
+        // Reads every conversation: at most every 5 minutes, not on every return to the app.
+        if let lastReminderPull, deps.now().timeIntervalSince(lastReminderPull) < 5 * 60 { return }
+        lastReminderPull = deps.now()
         var dirty = false
         for conversation in (try? context.fetch(FetchDescriptor<Conversation>())) ?? [] {
             var items = conversation.taskItems
@@ -717,7 +729,12 @@ final class ConversationProcessor {
             var stitcher = SpeakerWindows.Stitcher()
             defer { recognizeSpeakers(in: conversation, voices: stitcher.speakerVoices) }
             for window in windows {
-                let (samples, offsets) = try deps.audioStore.loadSamples(of: window)
+                // Reading up to 10 min of audio takes a moment: do it off the main thread
+                // so scrolling and taps stay responsive while a conversation is processed.
+                let store = deps.audioStore
+                let (samples, offsets) = try await Task.detached(priority: .utility) {
+                    try store.loadSamples(of: window)
+                }.value
                 guard !samples.isEmpty else { continue }
                 let diarized = try await deps.diarizer.diarizeWithVoices(samples: samples)
                 guard !diarized.turns.isEmpty else { continue }
@@ -855,18 +872,35 @@ final class ConversationProcessor {
 
     // MARK: Index
 
+    /// For a single edited conversation (user-initiated, small).
     private func index(_ conversation: Conversation) {
-        conversation.chunks.filter { $0.kind == .transcript }.forEach { context.delete($0) }
         let chunks = Chunker.chunks(from: conversation.transcriptLines, speakerName: conversation.speakerName(for:))
-        for chunk in chunks {
+        insertChunks(chunks, vectors: chunks.map { deps.embedder.embed($0.text) ?? [] }, into: conversation)
+    }
+
+    /// Same as `index`, but the embeddings (the slow part) run off the main thread,
+    /// so processing a long conversation doesn't freeze the UI.
+    private func indexInBackground(_ conversation: Conversation) async {
+        let chunks = Chunker.chunks(from: conversation.transcriptLines, speakerName: conversation.speakerName(for:))
+        let vectors = await Self.embedOffMain(chunks.map(\.text), with: deps.embedder)
+        insertChunks(chunks, vectors: vectors, into: conversation)
+    }
+
+    private func insertChunks(_ chunks: [TextChunk], vectors: [[Float]], into conversation: Conversation) {
+        conversation.chunks.filter { $0.kind == .transcript }.forEach { context.delete($0) }
+        for (chunk, vector) in zip(chunks, vectors) {
             // Store the chunk even without a vector: Ask falls back to keyword matching.
-            let vector = deps.embedder.embed(chunk.text) ?? []
             let memory = MemoryChunk(startedAt: chunk.start, text: chunk.text,
                                      embedding: vector, embeddingModel: vector.isEmpty ? "" : deps.embedder.modelID)
             memory.conversation = conversation
             context.insert(memory)
         }
         indexSummary(conversation)
+    }
+
+    nonisolated static func embedOffMain(_ texts: [String], with embedder: EmbeddingProviding) async -> [[Float]] {
+        guard !texts.isEmpty else { return [] }
+        return await Task.detached(priority: .utility) { texts.map { embedder.embed($0) ?? [] } }.value
     }
 
     /// One searchable chunk with the summary, key points and to-dos. It outlives the

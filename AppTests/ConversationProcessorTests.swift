@@ -569,7 +569,7 @@ struct ConversationProcessorTests {
         try container.mainContext.save()
         #expect(conversation.chunks.isEmpty)                    // what build 7 had on the phone
 
-        processor.upgradeLegacySummaries()
+        await processor.upgradeLegacySummaries()
 
         #expect(conversation.chunks.contains { $0.kind == .summary })
         #expect(conversation.chunks.contains { $0.kind == .transcript })
@@ -604,7 +604,7 @@ struct ConversationProcessorTests {
         legacy.status = .summarized
         container.mainContext.insert(legacy)
 
-        processor.upgradeLegacySummaries()
+        await processor.upgradeLegacySummaries()
         #expect(legacy.taskItems.map(\.task) == ["Send the deck"])
 
         processor.seedTalkTimeIfNeeded()

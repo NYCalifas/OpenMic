@@ -15,6 +15,9 @@ struct OnboardingView: View {
     @State private var flow = OnboardingFlow()
     @State private var isRequesting = false
     @State private var notificationsGranted: Bool?
+    /// Bumped when returning from the Settings app, so statuses are read again.
+    @State private var refreshID = 0
+    @Environment(\.scenePhase) private var scenePhase
     /// Set when a permission prompt didn't answer in time.
     @State private var timedOut: OnboardingFlow.Step?
 
@@ -50,6 +53,22 @@ struct OnboardingView: View {
         .animation(.smooth, value: flow.step)
         .interactiveDismissDisabled()
         .onAppear { syncPermissionAnswers() }
+        .task(id: refreshID) {
+            // Show "Allowed" for permissions iOS already has (e.g. from an earlier install),
+            // since iOS won't show its prompt again for those.
+            switch await SystemPermissions.notificationStatus() {
+            case .granted: notificationsGranted = true
+            case .denied: notificationsGranted = false
+            case .notDetermined: break
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // Back from the Settings app: the user may have turned something on or off.
+            guard phase == .active else { return }
+            syncPermissionAnswers()
+            coordinator.location.refreshAuthorization()
+            refreshID += 1
+        }
     }
 
     // MARK: Steps
@@ -147,11 +166,20 @@ struct OnboardingView: View {
                 }
             }
         case .location:
-            StepHeader(symbol: "mappin.and.ellipse", title: "Places (optional)",
-                       text: "Tag where each conversation happened, using low-power location. Places stay on this iPhone. You can turn this on later in Settings.")
-            Button("Turn On Places") { coordinator.location.enable() }
-                .buttonStyle(.glass)
-                .disabled(coordinator.location.isEnabled)
+            PermissionStep(symbol: "mappin.and.ellipse", title: "Places (optional)",
+                           text: "Tag where each conversation happened, using low-power location. Places stay on this iPhone. You can turn this on later in Settings.",
+                           status: locationStatus, isRequesting: false,
+                           actionTitle: "Turn On Places",
+                           grantedDetail: "Location: \(coordinator.location.permissionLabel)") {
+                coordinator.location.enable()
+            }
+            if locationStatus == .granted, !coordinator.location.canTagInBackground {
+                Text("iOS may later ask whether to allow \"Always\", so places are noted while your iPhone is locked.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 8)
+            }
         case .intelligence:
             StepHeader(symbol: "sparkles", title: "Summaries",
                        text: "Choose where summaries and answers are generated. Audio never leaves your iPhone either way.")
@@ -208,6 +236,14 @@ struct OnboardingView: View {
         isRequesting = false
     }
 
+    /// Places is "allowed" only when iOS permits location and the Places switch is on.
+    /// If iOS already allowed it (earlier install), tapping Turn On Places shows no prompt.
+    private var locationStatus: PermissionStatus {
+        let location = coordinator.location
+        if location.isDenied { return .denied }
+        return location.isAuthorized && location.isEnabled ? .granted : .notDetermined
+    }
+
     private func syncPermissionAnswers() {
         flow.answers.microphoneGranted = permissions.microphone == .granted
         flow.answers.speechGranted = permissions.speech == .granted
@@ -255,6 +291,10 @@ private struct PermissionStep: View {
     let status: PermissionStatus
     let isRequesting: Bool
     var timedOut = false
+    /// Button title when not asked yet; defaults to "Allow <title>".
+    var actionTitle: String?
+    /// Extra line under "Allowed", e.g. "Location: While Using".
+    var grantedDetail: String?
     let request: () async -> Void
     @Environment(\.openURL) private var openURL
 
@@ -270,14 +310,23 @@ private struct PermissionStep: View {
         }
         switch status {
         case .granted:
-            Label("Allowed", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-                .font(.headline)
+            VStack(spacing: 4) {
+                Label("Allowed", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .font(.headline)
+                if let grantedDetail {
+                    Text(grantedDetail).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
         case .denied:
             VStack(spacing: 12) {
                 Label("Turned off", systemImage: "xmark.circle.fill")
                     .foregroundStyle(.orange)
                     .font(.headline)
+                Text("iOS only asks once. To allow it, open Settings and turn it on for OpenMic.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
                 Button("Open Settings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }
@@ -288,7 +337,7 @@ private struct PermissionStep: View {
                 if isRequesting {
                     ProgressView()
                 } else {
-                    Text(timedOut ? "Try Again" : "Allow \(title.replacingOccurrences(of: " (optional)", with: ""))")
+                    Text(timedOut ? "Try Again" : actionTitle ?? "Allow \(title.replacingOccurrences(of: " (optional)", with: ""))")
                 }
             }
             .buttonStyle(.glass)
