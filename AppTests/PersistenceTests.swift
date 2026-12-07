@@ -63,7 +63,8 @@ struct StoreRecoveryTests {
         }
 
         // The new database: its leftover audio "a.aac" became a duplicate conversation.
-        let current = Persistence.inMemory().mainContext
+        let container = Persistence.inMemory()      // keep the container alive: a context does not retain it
+        let current = container.mainContext
         let duplicate = Conversation(startedAt: start)
         duplicate.audioClips = [AudioClipRef(fileName: "a.aac", startedAt: start, endedAt: start.addingTimeInterval(30))]
         current.insert(duplicate)
