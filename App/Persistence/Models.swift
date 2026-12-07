@@ -255,6 +255,8 @@ final class PendingAudio {
     var endedAt: Date = Date()
     var conversationID: UUID = UUID()
     var attempts: Int = 0
+    /// Set when transcription gave up; the clip waits for Try Again (or the next charge).
+    var failedAt: Date?
 
     init(fileName: String, startedAt: Date, endedAt: Date, conversationID: UUID) {
         self.fileName = fileName

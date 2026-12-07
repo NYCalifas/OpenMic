@@ -9,6 +9,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - **Smarter to-do tags.** "Work" now only comes from a work context: a meeting, a place named Work or an office, or a calendar event. Everyday conversations get Personal, Errand or Follow-up. Tags you set yourself are kept.
 
 ### Changed (next build)
+- **Processing queue, oldest first** (Harvey approved 2026-12-07). OpenMic finishes one conversation at a time, oldest first: it transcribes all of a conversation's clips, then labels speakers and summarizes, before moving on. Yesterday's conversations no longer wait behind today's.
+  - The Today card shows "Processing 2 of 4" with a progress bar and "Now: Yesterday 2:35 PM · transcribing". When idle it shows "N conversations waiting".
+  - Rows in Today and Library show **Now**, **Next** or **Waiting · 4th**.
+  - **Try Again** on conversations that couldn't be transcribed. Their clips are now kept for a retry instead of being dropped, and they also retry by themselves while charging, at most once an hour. Older failed conversations retry from any audio still on the iPhone.
 - **Review To-dos** (Harvey approved 2026-12-06). The yellow card now reads "N to-dos to review". It covers to-dos with no owner and ones that sound like an idea rather than a task, which get a "Sounds like an idea, not a task" warning.
   - Each item gets three one-tap choices: **It's mine**, **Assign…** (People or Add Person) and **Not a to-do**. Swipe left also works.
   - **Not a to-do** removes the item (with Undo) and remembers it. Future summaries skip to-dos with 60% or more word overlap. It's also in the To-dos list's swipe and long-press menus. "Delete everything" clears this memory.

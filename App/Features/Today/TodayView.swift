@@ -58,7 +58,7 @@ struct TodayView: View {
 
                     StatsRow(conversations: conversations)
 
-                    if coordinator.pendingCount > 0 || coordinator.isProcessing {
+                    if coordinator.waitingConversations > 0 || coordinator.isProcessing || coordinator.failedCount > 0 {
                         ProcessingCard()
                     }
 
@@ -237,30 +237,113 @@ struct StatTile: View {
     }
 }
 
+/// "Processing 2 of 4 · Now: Yesterday 2:35 PM · transcribing", or "3 conversations waiting",
+/// plus how many couldn't be transcribed.
 struct ProcessingCard: View {
     @Environment(RecordingCoordinator.self) private var coordinator
+    @Query(sort: \Conversation.startedAt) private var all: [Conversation]
 
     var body: some View {
-        HStack(spacing: 12) {
-            if coordinator.isProcessing {
-                ProgressView()
-            } else {
-                Image(systemName: "bolt.batteryblock").foregroundStyle(.green)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                if coordinator.isProcessing {
+                    ProgressView()
+                } else {
+                    Image(systemName: coordinator.waitingConversations > 0 ? "bolt.batteryblock" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(coordinator.waitingConversations > 0 ? .green : .orange)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.weight(.semibold))
+                    Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+                if !coordinator.isProcessing, coordinator.waitingConversations > 0 {
+                    Button("Now") { Task { await coordinator.processAll() } }
+                        .buttonStyle(.glass)
+                }
             }
-            VStack(alignment: .leading) {
-                Text(coordinator.isProcessing ? "Transcribing on device…" : "\(coordinator.pendingCount) clips waiting")
-                    .font(.subheadline.weight(.semibold))
-                Text(coordinator.isProcessing ? "Your audio never leaves this iPhone." : "They'll be transcribed while your iPhone charges.")
-                    .font(.caption).foregroundStyle(.secondary)
+            if coordinator.isProcessing, !coordinator.queue.isEmpty {
+                ProgressView(value: coordinator.queue.fraction)
+                    .accessibilityLabel(coordinator.queue.title)
             }
-            Spacer()
-            if !coordinator.isProcessing {
-                Button("Now") { Task { await coordinator.processAll() } }
-                    .buttonStyle(.glass)
+            if coordinator.failedCount > 0 {
+                Label(coordinator.failedCount == 1 ? "1 conversation couldn't be transcribed. Tap it to Try Again."
+                      : "\(coordinator.failedCount) conversations couldn't be transcribed. Tap one to Try Again.",
+                      systemImage: "exclamationmark.circle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
             }
         }
         .padding()
         .background(.background.secondary, in: .rect(cornerRadius: 22))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var title: String {
+        if coordinator.isProcessing, !coordinator.queue.isEmpty { return coordinator.queue.title }
+        if coordinator.isProcessing { return "Processing on device…" }
+        let waiting = coordinator.waitingConversations
+        if waiting == 0 { return "Nothing waiting" }
+        return waiting == 1 ? "1 conversation waiting" : "\(waiting) conversations waiting"
+    }
+
+    private var detail: String {
+        let queue = coordinator.queue
+        if coordinator.isProcessing, let id = queue.current, let conversation = all.first(where: { $0.id == id }) {
+            let when = conversation.startedAt.formatted(.relative(presentation: .named, unitsStyle: .wide))
+            let time = conversation.startedAt.formatted(date: .omitted, time: .shortened)
+            let day = Calendar.current.isDateInToday(conversation.startedAt) ? "Today"
+                : Calendar.current.isDateInYesterday(conversation.startedAt) ? "Yesterday" : when
+            return "Now: \(day) \(time) · \(queue.stage.title)"
+        }
+        if coordinator.isProcessing { return "Your audio never leaves this iPhone." }
+        return coordinator.waitingConversations > 0 ? "Oldest first, while your iPhone charges." : "Your audio never leaves this iPhone."
+    }
+}
+
+/// Now / Next / Waiting · 4th / Try Again on a conversation row (Today and Library).
+struct QueueBadge: View {
+    let conversation: Conversation
+    @Environment(RecordingCoordinator.self) private var coordinator
+    @State private var retryUnavailable = false
+
+    var body: some View {
+        if conversation.status == .failed {
+            Button("Try Again", systemImage: "arrow.clockwise") {
+                retryUnavailable = !coordinator.retry(conversation)
+            }
+            .font(.caption.weight(.semibold))
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+            .alert("Can't try again", isPresented: $retryUnavailable) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("This conversation's audio was already deleted, so it can't be transcribed again.")
+            }
+        } else if let badge = coordinator.queue.badge(for: conversation.id) {
+            switch badge {
+            case .now(let stage):
+                Label("Now · \(stage.title)", systemImage: "circle.dotted")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(.tint, in: .capsule)
+                    .symbolEffect(.rotate, isActive: true)
+            case .next:
+                Text("Next").font(.caption.weight(.semibold)).foregroundStyle(.tint)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(.tint.opacity(0.15), in: .capsule)
+            case .waiting:
+                Text(badge.title).font(.caption).foregroundStyle(.secondary)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(.secondary.opacity(0.15), in: .capsule)
+            }
+        } else if conversation.status != .summarized {
+            Label(conversation.status.label, systemImage: "hourglass")
+                .labelStyle(.titleAndIcon)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -280,10 +363,7 @@ struct ConversationCard: View {
                 Text("·")
                 Text(conversation.duration.compactDuration)
                 Spacer()
-                if conversation.status != .summarized {
-                    Label(conversation.status.label, systemImage: "hourglass")
-                        .labelStyle(.titleAndIcon)
-                }
+                QueueBadge(conversation: conversation)
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -329,7 +409,7 @@ extension ConversationStatus {
         case .pending: "Waiting"
         case .transcribed: "Summarizing"
         case .summarized: "Done"
-        case .failed: "Failed"
+        case .failed: "Couldn't transcribe"
         }
     }
 }

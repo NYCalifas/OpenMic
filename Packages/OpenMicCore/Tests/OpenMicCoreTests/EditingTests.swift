@@ -528,3 +528,44 @@ struct TaskQualityTests {
         #expect(dismissed.texts.last == "item number \(DismissedTasks.limit + 4)")
     }
 }
+
+@Suite("Processing queue")
+struct ProcessingQueueTests {
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func oldestFirstWithNowNextWaiting() {
+        let today = UUID(), yesterday = UUID(), yesterdayLater = UUID(), todayLater = UUID()
+        var queue = ProcessingQueue(items: [
+            .init(id: today, startedAt: t0.addingTimeInterval(86_400)),
+            .init(id: yesterday, startedAt: t0),
+            .init(id: todayLater, startedAt: t0.addingTimeInterval(90_000)),
+            .init(id: yesterdayLater, startedAt: t0.addingTimeInterval(3_600)),
+        ])
+        #expect(queue.order == [yesterday, yesterdayLater, today, todayLater])
+        queue.start(yesterday)
+        queue.finish(yesterday)
+        queue.start(yesterdayLater)
+        #expect(queue.title == "Processing 2 of 4")
+        #expect(queue.badge(for: yesterdayLater) == .now(.transcribing))
+        #expect(queue.badge(for: today) == .next)
+        #expect(queue.badge(for: todayLater) == .waiting(4))
+        #expect(queue.badge(for: todayLater)?.title == "Waiting · 4th")
+        #expect(queue.badge(for: yesterday) == nil)
+        queue.setStage(.summarizing)
+        #expect(queue.badge(for: yesterdayLater) == .now(.summarizing))
+        #expect(queue.fraction == 0.25)
+    }
+
+    @Test func appendsNewArrivals() {
+        let a = UUID(), b = UUID()
+        var queue = ProcessingQueue(items: [.init(id: a, startedAt: t0)])
+        queue.append([.init(id: a, startedAt: t0), .init(id: b, startedAt: t0.addingTimeInterval(10))])
+        #expect(queue.order == [a, b])
+        #expect(ProcessingQueue().isEmpty)
+    }
+
+    @Test func ordinals() {
+        #expect(["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd"]
+            == [1, 2, 3, 4, 11, 12, 13, 21, 22].map(ProcessingQueue.ordinal))
+    }
+}

@@ -19,6 +19,12 @@ import os
 final class ConversationProcessor {
     private(set) var isProcessing = false
     private(set) var pendingCount = 0
+    /// Conversations still to transcribe or summarize (not counting failed ones).
+    private(set) var waitingConversations = 0
+    /// Conversations whose audio couldn't be transcribed (Try Again).
+    private(set) var failedCount = 0
+    /// This run's order and progress ("Processing 2 of 4", Now / Next / Waiting · 4th).
+    private(set) var queue = ProcessingQueue()
     private(set) var lastError: OpenMicError?
 
     struct Dependencies {
@@ -135,9 +141,10 @@ final class ConversationProcessor {
         guard !isProcessing else { return }
         isProcessing = true
         defer { isProcessing = false; refreshPendingCount() }
+        defer { queue = ProcessingQueue() }
         do {
-            try await transcribePending()
-            try await finishClosedConversations()
+            if deps.conditions.isCharging { resetFailedClips(olderThan: 3600) }   // retry by themselves while charging
+            try await processQueue()
             await retryWaitingSummaries()
         } catch is CancellationError {
             log.info("Processing cancelled (will resume next time)")
@@ -148,18 +155,64 @@ final class ConversationProcessor {
         }
     }
 
-    private func transcribePending() async throws {
-        let queue = try context.fetch(FetchDescriptor<PendingAudio>(sortBy: [SortDescriptor(\.startedAt)]))
-        for item in queue {
-            try Task.checkCancellation()
-            let conversationID = item.conversationID
-            guard let conversation = try context.fetch(
-                FetchDescriptor<Conversation>(predicate: #Predicate { $0.id == conversationID })).first
-            else {
-                deps.audioStore.delete(item.fileName)
-                context.delete(item)
-                continue
+    /// One conversation at a time, oldest first: transcribe all its clips, then (once it has
+    /// closed) label speakers and summarize, before moving on. Conversations that arrive during
+    /// the run join the end of the line.
+    private func processQueue() async throws {
+        queue = ProcessingQueue(items: workList())
+        var rounds = 0
+        while rounds < 3 {
+            rounds += 1
+            for id in queue.order where !queue.finished.contains(id) {
+                try Task.checkCancellation()
+                guard let conversation = fetchConversation(id) else { queue.finish(id); continue }
+                queue.start(id, stage: .transcribing)
+                try await transcribeClips(of: conversation)
+                if conversation !== currentConversation, conversation.status == .transcribed {
+                    queue.setStage(.summarizing)
+                    try await finish(conversation)
+                }
+                queue.finish(id)
+                refreshPendingCount()
             }
+            let more = workList()
+            guard !more.isEmpty, more.contains(where: { !queue.finished.contains($0.id) }) else { return }
+            queue.append(more)
+        }
+    }
+
+    /// Conversations with clips to transcribe or a transcript to summarize, oldest first.
+    private func workList() -> [ProcessingQueue.Item] {
+        let clips = ((try? context.fetch(FetchDescriptor<PendingAudio>())) ?? []).filter { $0.failedAt == nil }
+        var ids = Set(clips.map(\.conversationID))
+        let transcribed = ConversationStatus.transcribed.rawValue
+        let ready = (try? context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == transcribed }))) ?? []
+        ids.formUnion(ready.filter { $0 !== currentConversation }.map(\.id))
+        var items: [ProcessingQueue.Item] = []
+        for id in ids {
+            if let conversation = fetchConversation(id) {
+                items.append(.init(id: id, startedAt: conversation.startedAt))
+            } else {
+                // Clips whose conversation is gone: clean up.
+                for clip in clips where clip.conversationID == id {
+                    deps.audioStore.delete(clip.fileName)
+                    context.delete(clip)
+                }
+            }
+        }
+        return items
+    }
+
+    private func fetchConversation(_ id: UUID) -> Conversation? {
+        try? context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.id == id })).first
+    }
+
+    private func transcribeClips(of conversation: Conversation) async throws {
+        let conversationID = conversation.id
+        let clips = try context.fetch(FetchDescriptor<PendingAudio>(
+            predicate: #Predicate { $0.conversationID == conversationID }, sortBy: [SortDescriptor(\.startedAt)]))
+        for item in clips where item.failedAt == nil {
+            try Task.checkCancellation()
             do {
                 let lines = try await deps.transcriber.transcribe(fileURL: deps.audioStore.url(for: item.fileName),
                                                                   vocabulary: deps.settings.personalVocabulary.terms)
@@ -180,7 +233,8 @@ final class ConversationProcessor {
                 item.attempts += 1
                 log.error("Transcription failed (attempt \(item.attempts)): \(error.localizedDescription)")
                 if !processingRetry.shouldRetry(afterAttempt: item.attempts) {
-                    context.delete(item)
+                    // Keep the clip so Try Again (or the next charge) can retry it.
+                    item.failedAt = deps.now()
                     conversation.status = .failed
                     report((error as? OpenMicError) ?? .transcriptionFailed(error.localizedDescription))
                 }
@@ -190,23 +244,63 @@ final class ConversationProcessor {
         }
     }
 
-    private func finishClosedConversations() async throws {
-        let transcribed = ConversationStatus.transcribed.rawValue
-        let ready = try context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == transcribed }))
-        for conversation in ready where conversation !== currentConversation {
-            try Task.checkCancellation()
-            guard Chunker.wordCount(conversation.plainTranscript) >= Self.minimumWords else {
-                deleteAudio(of: conversation)
-                context.delete(conversation)
-                save()
-                continue
-            }
-            await labelSpeakers(in: conversation)
-            if !deps.settings.keepAudio, !deps.settings.voiceLearning { deleteAudio(of: conversation) }
-            await summarize(conversation)
-            recordTalkTime(of: [conversation])
+    private func finish(_ conversation: Conversation) async throws {
+        try Task.checkCancellation()
+        guard Chunker.wordCount(conversation.plainTranscript) >= Self.minimumWords else {
+            deleteAudio(of: conversation)
+            context.delete(conversation)
             save()
+            return
         }
+        await labelSpeakers(in: conversation)
+        if !deps.settings.keepAudio, !deps.settings.voiceLearning { deleteAudio(of: conversation) }
+        await summarize(conversation)
+        recordTalkTime(of: [conversation])
+        save()
+    }
+
+    // MARK: Try Again
+
+    /// Try Again on a failed conversation. Returns false when there is nothing left to retry
+    /// (its audio is already deleted and nothing was transcribed).
+    @discardableResult
+    func retry(_ conversation: Conversation) -> Bool {
+        let conversationID = conversation.id
+        let failed = (try? context.fetch(FetchDescriptor<PendingAudio>(
+            predicate: #Predicate { $0.conversationID == conversationID }))) ?? []
+        if !failed.isEmpty {
+            for clip in failed { clip.failedAt = nil; clip.attempts = 0 }
+            conversation.status = .pending
+        } else if !conversation.orderedSegments.isEmpty {
+            conversation.status = .transcribed      // transcript exists: just summarize again
+        } else {
+            // Failed before this version (clip records were dropped): re-queue audio still on disk.
+            let onDisk = conversation.audioClips.filter { FileManager.default.fileExists(atPath: deps.audioStore.url(for: $0.fileName).path) }
+            guard !onDisk.isEmpty else { return false }
+            for clip in onDisk {
+                context.insert(PendingAudio(fileName: clip.fileName, startedAt: clip.startedAt,
+                                            endedAt: clip.endedAt, conversationID: conversationID))
+            }
+            conversation.status = .pending
+        }
+        save()
+        refreshPendingCount()
+        return true
+    }
+
+    /// Failed clips get another go while charging, at most once an hour.
+    private func resetFailedClips(olderThan age: TimeInterval) {
+        let clips = (try? context.fetch(FetchDescriptor<PendingAudio>())) ?? []
+        let cutoff = deps.now().addingTimeInterval(-age)
+        for clip in clips {
+            guard let failedAt = clip.failedAt, failedAt < cutoff else { continue }
+            clip.failedAt = nil
+            clip.attempts = 0
+            if let conversation = fetchConversation(clip.conversationID), conversation.status == .failed {
+                conversation.status = .pending
+            }
+        }
+        save()
     }
 
     /// Problems that go away by themselves or once the user changes a setting.
@@ -881,7 +975,11 @@ final class ConversationProcessor {
     }
 
     private func refreshPendingCount() {
-        pendingCount = (try? context.fetchCount(FetchDescriptor<PendingAudio>())) ?? 0
+        let clips = (try? context.fetch(FetchDescriptor<PendingAudio>())) ?? []
+        pendingCount = clips.filter { $0.failedAt == nil }.count
+        waitingConversations = workList().count
+        let failed = ConversationStatus.failed.rawValue
+        failedCount = (try? context.fetchCount(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == failed }))) ?? 0
     }
 
     private func save() {

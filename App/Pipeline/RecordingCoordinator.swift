@@ -157,6 +157,16 @@ final class RecordingCoordinator {
     var listeningSince: Date? { listening.listeningSince }
     var isProcessing: Bool { processor.isProcessing }
     var pendingCount: Int { processor.pendingCount }
+    var waitingConversations: Int { processor.waitingConversations }
+    var failedCount: Int { processor.failedCount }
+    var queue: ProcessingQueue { processor.queue }
+    /// Try Again on a failed conversation, then process (now, or while charging in Battery Saver).
+    @discardableResult
+    func retry(_ conversation: Conversation) -> Bool {
+        guard processor.retry(conversation) else { return false }
+        Task { await processor.processIfAllowed() }
+        return true
+    }
     /// Most recent user-facing problem, from either half of the pipeline.
     var currentError: OpenMicError? { listening.lastError ?? processor.lastError }
 
