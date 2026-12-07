@@ -146,7 +146,12 @@ struct SettingsView: View {
                         get: { locationOn },
                         set: { $0 ? coordinator.location.enable() : coordinator.location.disable() }))
                     if locationOn {
-                        LabeledContent("Permission", value: coordinator.location.canTagInBackground ? "Always" : "While Using")
+                        LabeledContent("Permission", value: coordinator.location.permissionLabel)
+                        if coordinator.location.isDenied {
+                            Button("Allow Location in Settings") {
+                                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                            }
+                        }
                     }
                 } header: {
                     Text("Location")

@@ -330,11 +330,12 @@ final class RecordingCoordinator {
         processor.purge(olderThanDays: services.settings.retentionDays)
         processor.expireLearningAudio()
         processor.pullReminderChanges()
-        processor.upgradeLegacySummaries()
         refreshPlaces()
         processor.seedTalkTimeIfNeeded()
-        if processor.closeConversationIfIdle() || processor.pendingCount > 0 {
-            Task { await processor.processIfAllowed() }
+        let shouldProcess = processor.closeConversationIfIdle() || processor.pendingCount > 0
+        Task {
+            await processor.upgradeLegacySummaries()      // once per launch, embeddings off the main thread
+            if shouldProcess { await processor.processIfAllowed() }
         }
     }
 

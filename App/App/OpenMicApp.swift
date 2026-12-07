@@ -4,22 +4,39 @@ import SwiftData
 import SwiftUI
 import UserNotifications
 
+/// The database, settings and coordinator. Built only once the device has been
+/// unlocked since its last restart, because iOS keeps app files locked until then.
+@MainActor
+final class AppSession {
+    let container: ModelContainer
+    let coordinator: RecordingCoordinator
+    let needsConsent: Bool
+
+    init() {
+        container = Persistence.makeContainer()
+        let settings = SettingsStore()
+        coordinator = RecordingCoordinator(services: .live(settings: settings), context: container.mainContext)
+        needsConsent = settings.needsConsent
+        AppDelegate.coordinator = coordinator
+    }
+}
+
 @main
 struct OpenMicApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var coordinator: RecordingCoordinator
-    @State private var needsConsent: Bool
+    @State private var session: AppSession?
+    @State private var needsConsent = false
     @Environment(\.scenePhase) private var scenePhase
-    private let container: ModelContainer
 
     init() {
-        let container = Persistence.makeContainer()
-        self.container = container
-        let settings = SettingsStore()
-        let coordinator = RecordingCoordinator(services: .live(settings: settings), context: container.mainContext)
-        _coordinator = State(initialValue: coordinator)
-        _needsConsent = State(initialValue: settings.needsConsent)
-        AppDelegate.coordinator = coordinator
+        // After a restart, Places can wake the app before the first unlock. Then the
+        // database and settings are still locked: opening them would look like a new
+        // install (setup shown again) or a broken database. Wait for the unlock instead.
+        if ProtectedData.isAvailable {
+            let session = AppSession()
+            _session = State(initialValue: session)
+            _needsConsent = State(initialValue: session.needsConsent)
+        }
 
         // Must be registered before launch finishes.
         // `using: .main` delivers the launch handler on the main queue, matching the
@@ -27,29 +44,57 @@ struct OpenMicApp: App {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: RecordingCoordinator.processingTaskID,
                                         using: .main) { task in
             guard let task = task as? BGProcessingTask else { return }
-            MainActor.assumeIsolated { coordinator.handleBackgroundTask(task) }
+            MainActor.assumeIsolated {
+                if let coordinator = AppDelegate.coordinator {
+                    coordinator.handleBackgroundTask(task)
+                } else {
+                    task.setTaskCompleted(success: false)      // still locked; iOS will try again
+                }
+            }
         }
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(coordinator)
-                .fullScreenCover(isPresented: $needsConsent) {
-                    OnboardingView { needsConsent = false }
-                        .environment(coordinator)
-                }
-                .task {
-                    // Resume if iOS closed the app mid-listening (never before consent).
-                    if !needsConsent {
-                        coordinator.appLaunched(isForeground: UIApplication.shared.applicationState != .background)
+            if let session {
+                RootView()
+                    .environment(session.coordinator)
+                    .modelContainer(session.container)
+                    .fullScreenCover(isPresented: $needsConsent) {
+                        OnboardingView { needsConsent = false }
+                            .environment(session.coordinator)
                     }
-                }
+                    .task {
+                        // Resume if iOS closed the app mid-listening (never before consent).
+                        if !needsConsent {
+                            session.coordinator.appLaunched(isForeground: UIApplication.shared.applicationState != .background)
+                        }
+                    }
+            } else {
+                Color(.systemBackground)
+                    .ignoresSafeArea()
+                    .task { openSessionIfUnlocked() }
+                    .onReceive(NotificationCenter.default.publisher(
+                        for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+                        openSessionIfUnlocked()
+                    }
+            }
         }
-        .modelContainer(container)
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, !needsConsent { coordinator.sceneBecameActive() }
+            guard phase == .active else { return }
+            if let session {
+                if !needsConsent { session.coordinator.sceneBecameActive() }
+            } else {
+                openSessionIfUnlocked()
+            }
         }
+    }
+
+    private func openSessionIfUnlocked() {
+        guard session == nil, ProtectedData.isAvailable else { return }
+        let session = AppSession()
+        needsConsent = session.needsConsent
+        self.session = session
     }
 }
 

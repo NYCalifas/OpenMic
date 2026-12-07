@@ -58,6 +58,15 @@ struct SystemPermissions: PermissionsProviding {
 
     func requestNotifications() async -> Bool { await Self.requestNotificationAccess() }
 
+    /// Current notification permission, so a step can show "Allowed" without asking again.
+    nonisolated static func notificationStatus() async -> PermissionStatus {
+        switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral: .granted
+        case .denied: .denied
+        default: .notDetermined
+        }
+    }
+
     nonisolated static func requestNotificationAccess() async -> Bool {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
     }
