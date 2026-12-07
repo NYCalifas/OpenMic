@@ -224,13 +224,33 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Next build",
+      "title": "Processing queue",
+      "detail": [
+        "Oldest first, \"Processing 2 of 4\"",
+        "Failed clips kept, Try Again"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Next build",
+      "title": "Email minutes phase 1",
+      "detail": [
+        "One-tap email + Minutes ready",
+        "Send / Review First / Not Now"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
-      "title": "Email meeting minutes",
+      "title": "Email minutes auto-send",
       "detail": [
-        "One-tap email + smart prompt",
-        "Then auto-send rules"
+        "Phase 2: send rules, no tap",
+        "Needs sender + privacy review"
       ]
     },
     {
@@ -251,16 +271,6 @@
       "detail": [
         "\"Harvey:\" instead of \"you\"",
         "When minutes are shared"
-      ]
-    },
-    {
-      "stage": "next",
-      "status": "next",
-      "when": "On hold",
-      "title": "Processing queue",
-      "detail": [
-        "Oldest first, \"2 of 4\"",
-        "Try Again on failures"
       ]
     },
     {

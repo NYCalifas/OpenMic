@@ -4,6 +4,8 @@ Lightweight architecture/product decision records (ADR style): one row per decis
 
 | Date | Area | Decision | Why / alternatives |
 |---|---|---|---|
+| 2026-12-07 | Email minutes | Phase 1 built: ✉︎ compose + Minutes ready notification, you always tap Send; auto-send (phase 2) not started | Approved by Harvey 2026-12-07 |
+| 2026-12-07 | Processing queue | Built: one conversation at a time, oldest first, Processing N of M, Now/Next badges, failed clips kept with Try Again | Approved by Harvey 2026-12-07 (was on hold) |
 | 2026-12-06 | To-dos | Review To-dos card (no owner or idea-like), Not a to-do remembered so it isn't re-created; to-dos only for real commitments | Approved by Harvey 2026-12-06 |
 | 2026-12-06 | Transcript | Paragraphs view by default (same speaker, split at speaker change, >10 s pause, 60 s, gaps); Lines still available | Approved by Harvey 2026-12-06 |
 | 2026-12-06 | To-dos | Layout A: Mine · Others · Done tabs grouped by date; Unassigned owners with a Needs an Owner card; People list (no voice data) | Overlapping tabs and raw "Speaker 2" owners were confusing |

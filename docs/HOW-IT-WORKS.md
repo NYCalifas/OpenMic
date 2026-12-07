@@ -37,6 +37,9 @@ Reference for what the app does, how each part works, and why it was built that 
 - **Paragraphs view (default):** back-to-back segments from the same speaker are joined into one paragraph (core `TranscriptParagraphs.group`). A new paragraph starts when the speaker changes, after a pause over 10 s, once a paragraph spans 60 s, and at listening gaps. A Paragraphs | Lines switch above the transcript is saved in Settings (`transcriptStyle`).
     - Each sentence is still its own segment: tap it for Edit Line / Revert / Said by… / Copy. A summary jump scrolls to the paragraph and highlights only the source sentences. Tapping the speaker name reassigns the whole paragraph or renames the speaker. Watch flag markers sit above the paragraph that holds the flagged line.
 - Live mode transcribes about 2 min after a conversation; Battery saver defers to charging (`BGProcessingTask`).
+- **Processing queue** (core `ProcessingQueue`): one conversation at a time, oldest first. All of its clips are transcribed, then speakers are labeled and it is summarized; conversations that arrive mid-run join the end of the line.
+    - Today card: "Processing 2 of 4" with a progress bar and "Now: Yesterday 2:35 PM · transcribing"; when idle, "N conversations waiting" plus the failed count. Today cards and Library rows show Now / Next / Waiting · 4th badges.
+    - **Try Again:** failed clips are kept (`PendingAudio.failedAt`), not dropped. They retry automatically while charging, at most once an hour. Older failures re-queue any audio still on disk, or re-summarize if a transcript exists.
 
 ## 5. Speakers: who said what
 - **Diarization:** FluidAudio (Core ML) splits a conversation into Speaker 1, 2, … in 10-min windows and matches voices across windows (about 40 MB memory regardless of length).
@@ -55,6 +58,13 @@ Reference for what the app does, how each part works, and why it was built that 
   - *Everyday* → "the Gist": gist, worth remembering, promises, follow up.
   - Tap the type badge to switch; the summary is rewritten and pins/edits are kept.
 - If Apple Intelligence is off, downloading or busy, the banner says why and the conversation is summarized automatically later.
+
+### Email meeting minutes (phase 1)
+- Core `MinutesEmail` builds standard minutes (when/where, attendees, purpose, discussion, decisions, action items with owner and due date, open questions, next meeting) as plain text and HTML, with "you" replaced by your first name.
+- **✉︎ on a meeting** opens the iOS Mail compose sheet (`MFMailComposeViewController`), or a `mailto:` link if Mail isn't set up. You always review and tap Send; iOS doesn't let apps send mail silently.
+- **"Minutes ready" notification** (Send / Review First / Not Now), once per meeting. It needs a work email and, by default, fires only for meetings matched to your calendar. Send and Review First open the minutes review sheet.
+- Settings › Meeting Minutes: work email, Ask / Never, only calendar meetings, and what to include. After sending, the meeting shows "Minutes emailed · time".
+- No server is involved. Phase 2 auto-send needs a sender service or Microsoft 365/Gmail sign-in plus a privacy review (see BACKLOG).
 
 ## 7. Ask (recall)
 - Each conversation is split into ~180-word speaker-labeled chunks plus summary, key-point and to-do chunks, embedded with Apple `NLEmbedding` and stored as compact int8 vectors with keywords.
@@ -94,6 +104,7 @@ Reference for what the app does, how each part works, and why it was built that 
 | People list | On device (UserDefaults `peopleBook`), no voice data | Until deleted or "Delete everything" |
 | Location | On device, opt-in | With the conversation |
 | Cloud AI | PCC, opt-in, text only | Not stored by Apple |
+| Emailed minutes | Your Mail app, only when you tap Send | In your mailbox |
 | Consent record | UserDefaults (version + date) | Until the app is deleted |
 
 ## 12. Build, test and release

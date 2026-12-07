@@ -9,7 +9,8 @@
     "Generates",
     "Language models",
     "Generates",
-    "Features"
+    "Features",
+    "Outputs"
   ],
   "boxes": [
     {
@@ -277,6 +278,39 @@
         "Hybrid rank 70% meaning/30% words",
         "Date, person, place filters"
       ]
+    },
+    {
+      "id": "notif",
+      "row": 7,
+      "col": 0,
+      "kind": "logic",
+      "name": "Local notifications",
+      "lines": [
+        "Minutes ready: Send / Review",
+        "Listening stopped, Resume"
+      ]
+    },
+    {
+      "id": "email",
+      "row": 7,
+      "col": 1,
+      "kind": "feature",
+      "name": "Email minutes",
+      "lines": [
+        "Mail compose sheet (MessageUI)",
+        "or mailto:; you tap Send"
+      ]
+    },
+    {
+      "id": "mailapp",
+      "row": 7,
+      "col": 2,
+      "kind": "hardware",
+      "name": "Your Mail account",
+      "lines": [
+        "Sends from the iPhone",
+        "No OpenMic server"
+      ]
     }
   ],
   "edges": [
@@ -384,6 +418,21 @@
       "from": "index",
       "to": "f_ask",
       "label": "passages"
+    },
+    {
+      "from": "f_today",
+      "to": "email",
+      "label": "✉︎ on a meeting"
+    },
+    {
+      "from": "notif",
+      "to": "email",
+      "label": ""
+    },
+    {
+      "from": "email",
+      "to": "mailapp",
+      "label": ""
     }
   ]
 }
