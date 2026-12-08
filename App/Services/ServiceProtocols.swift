@@ -58,6 +58,24 @@ protocol TranscriptionProviding: Sendable {
     /// - Parameter vocabulary: names and words the user keeps correcting; used as
     ///   recognition hints (SpeechAnalyzer contextual strings). May be empty.
     func transcribe(fileURL: URL, vocabulary: [String]) async throws -> [TranscribedLine]
+    /// One continuous pass over clips joined end to end (16 kHz mono Float32), so sentences
+    /// that cross a clip edge stay whole and earlier context helps. Times are seconds into
+    /// `samples`. Providers that can't do this throw, and callers go clip by clip instead.
+    func transcribe(samples: [Float], vocabulary: [String]) async throws -> [TranscribedLine]
+}
+
+extension TranscriptionProviding {
+    func transcribe(samples: [Float], vocabulary: [String]) async throws -> [TranscribedLine] {
+        throw OpenMicError.transcriptionFailed("Continuous transcription isn't available")
+    }
+}
+
+/// Tidies transcript lines after recognition (Settings › Transcripts › Cleanup).
+/// Results still pass `TranscriptCleanup.accept` before they're used.
+protocol TranscriptCleaning: Sendable {
+    /// Cleaned text by line number, for the window's lines (lines left out stay as heard).
+    /// - Parameter hints: names and words likely in this conversation (people, attendees, corrections).
+    func clean(_ window: TranscriptCleanup.Window, mode: TranscriptCleanupMode, hints: [String]) async throws -> [Int: String]
 }
 
 protocol SpeakerDiarizing: Sendable {
@@ -115,6 +133,13 @@ struct SummaryDigest: Sendable, Equatable {
     var topics: [String]
     /// Meeting minutes / Gist sections (decisions, open questions, worth remembering…).
     var notes: [SourcedLine] = []
+    /// Set when the summary was checked against the transcript: sentences fixed or removed.
+    var check: SummaryCheckReport?
+}
+
+struct SummaryCheckReport: Sendable, Equatable {
+    var corrections = 0
+    var removed = 0
 }
 
 /// What the summarizer knows about the conversation besides the transcript.
@@ -126,6 +151,8 @@ struct SummaryContext: Sendable, Equatable {
     var nextMeeting: Date?
     /// The owner's first name, so the model knows "Harvey" is the user ("you").
     var ownerName: String?
+    /// Check every summary sentence against the lines it cites (Settings › Summaries).
+    var checkAgainstTranscript = false
 }
 
 protocol Summarizing: Sendable {

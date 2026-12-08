@@ -24,6 +24,10 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.minutesEmail) private var minutesEmail = ""
     private var ownerEmailSummary: String { minutesEmail.isEmpty ? "Off" : minutesEmail }
     @State private var olderSummaries = 0
+    @AppStorage(SettingsKey.transcriptCleanup) private var cleanup: TranscriptCleanupMode = .default
+    @AppStorage(SettingsKey.checkSummaries) private var checkSummaries = true
+    @State private var redoCount = 0
+    @State private var redoing: (done: Int, total: Int)?
     @State private var updatingOlder: (done: Int, total: Int)?
     @State private var settingUpVoice = false
     @State private var confirmDeleteVoice = false
@@ -179,6 +183,52 @@ struct SettingsView: View {
                         iPhone, and background listening pauses while you ask so your question isn't saved as a conversation.
                         """)
                 }
+
+                Section {
+                    Picker("Transcript cleanup", selection: $cleanup) {
+                        ForEach(TranscriptCleanupMode.allCases) { mode in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(mode == .default ? "\(mode.title) (default)" : mode.title)
+                                Text(mode.detail).font(.caption).foregroundStyle(.secondary)
+                            }
+                            .tag(mode)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                    Toggle(isOn: $checkSummaries) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Check summaries against transcript")
+                            Text("Fixes or drops sentences the lines don't support").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    if let redoing {
+                        HStack {
+                            Text("Redoing \(redoing.done) of \(redoing.total)…")
+                            Spacer()
+                            ProgressView()
+                        }
+                        .foregroundStyle(.secondary)
+                    } else if redoCount > 0 {
+                        Button("Redo \(redoCount) Older \(redoCount == 1 ? "Conversation" : "Conversations")") {
+                            Task {
+                                await coordinator.redoAccuracy { done, total in redoing = (done, total) }
+                                redoing = nil
+                                redoCount = coordinator.accuracyRedoCount()
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Transcripts")
+                } footer: {
+                    Text("""
+                        After a conversation is transcribed, cleanup reads each part with the lines around it and fixes punctuation, \
+                        fillers and repeats (Light), and clearly misheard words (Smart). It never adds facts, and what was heard is kept: \
+                        tap a sentence to see or restore it. Everything runs on this iPhone. Redo cleans up and re-checks older \
+                        conversations; your edits, pins and to-dos are kept.
+                        """)
+                }
+                .task { redoCount = coordinator.accuracyRedoCount() }
 
                 Section {
                     Toggle("Use Calendar to spot meetings", isOn: Binding(
