@@ -63,6 +63,8 @@ final class Conversation {
     var speakerSuggestions: [String: String] = [:]
     /// Audio clips that make up this conversation, kept until diarization finishes.
     var audioClips: [AudioClipRef] = []
+    /// Why voices weren't separated (nil when they were, or before this was recorded).
+    var speakerIssueRaw: String?
 
     // Where it happened (optional, on-device only). See LocationService.
     var latitude: Double?
@@ -122,6 +124,11 @@ final class Conversation {
     var isGone: Bool { isDeleted || modelContext == nil }
 
     /// For the screen only: an unconfirmed suggestion shows as "Maya?".
+    var speakerIssue: SpeakerIssue? {
+        get { speakerIssueRaw.flatMap(SpeakerIssue.init(rawValue:)) }
+        set { speakerIssueRaw = newValue?.rawValue }
+    }
+
     func displayName(for key: String) -> String {
         speakerNames[key] ?? speakerSuggestions[key].map { "\($0)?" } ?? "Speaker \(key)"
     }
