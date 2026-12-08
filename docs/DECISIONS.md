@@ -4,6 +4,7 @@ Lightweight architecture/product decision records (ADR style): one row per decis
 
 | Date | Area | Decision | Why / alternatives |
 |---|---|---|---|
+| 2026-12-08 | Audio | Tap-to-play is hidden while Delete audio after is Right away (default); it shows only after the user picks 7 days or longer, never for the 24 h voice-learning hold | Harvey: no reference to tap-to-play until the user changes the default in Settings |
 | 2026-12-08 | Speakers | After you name someone, relabel the rest of that conversation right away, strong matches only | Harvey: "Yes, as long as it is accurate" |
 | 2026-12-08 | Capture | Short-conversation auto-delete (under 8 words) stays as is; a Settings choice is parked to review later | Harvey: "Let's review this later" |
 | 2026-12-08 | Watch | Build Option B (Watch as backup mic) now | Harvey: "Yes complete this now"; battery test still open |
