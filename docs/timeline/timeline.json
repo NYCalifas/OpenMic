@@ -326,7 +326,7 @@
     {
       "stage": "dec6",
       "status": "shipped",
-      "when": "Next build",
+      "when": "Build 202612081438",
       "title": "Play lines + audio retention",
       "detail": [
         "Tap a line to hear it",
@@ -336,7 +336,7 @@
     {
       "stage": "dec6",
       "status": "shipped",
-      "when": "Next build",
+      "when": "Build 202612081438",
       "title": "Ask by meaning",
       "detail": [
         "Bundled MiniLM model",
