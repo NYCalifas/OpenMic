@@ -1,6 +1,8 @@
 # Backlog
 
-Ideas and decisions parked for later. Move an item into a PR when it's picked up.
+Ideas and decisions parked for later. Move an item into a PR when it's picked up, and remove it (or mark it built) in the same PR.
+
+Last reviewed against `main`, the CHANGELOG and the timeline on 2026-12-08 (through PR 10).
 
 ## Release
 - **Privacy policy and legal review of voiceprint consent before public launch.** Remembering other people's voices uses an in-app checkbox ("I confirm [name] agreed to be recognized") for personal testing. Before launch, get counsel to review it against biometric laws (Illinois BIPA, Texas CUBI, Washington), write the retention and deletion policy, and update the privacy policy and App Store privacy labels.
@@ -11,10 +13,9 @@ Ideas and decisions parked for later. Move an item into a PR when it's picked up
 ## Summaries
 - **Topic headings (format B) for long conversations.** Format A (short paragraphs, a blank line between topics, bold label plus bullets for related points) shipped as the default on 2026-12-06. Harvey wants B, a bold heading per topic with a one-line takeaway and bullets, combined with A later when a conversation has enough substance to warrant separate sections. One idea: switch to headings automatically for long, multi-topic conversations (for example 3+ topic groups or 20+ minutes). Mockup: `OpenMic-mockups/summary-format/sum-B.png`.
 
-- **Your name in shared minutes (Harvey said yes to the backlog 2026-12-06, not started).** On screen, summaries say "you". When minutes are shared or exported (Share), write the owner's first name (Settings › Your Voice) in place of "you" on their items and to-dos ("Harvey: Send the revised deck"), so they read correctly for others. Could be a Share option ("Use my name") rather than always on.
-- **Email meeting minutes to work (Harvey picked A + B + C and APPROVED the plan on 2026-12-06). Phase 1 (A + B) BUILT 2026-12-07; phase 2 (C, auto-send) not started.** Phase 1 note: "Only work-calendar meetings" shipped as "Only meetings on my calendar" (no per-calendar choice yet). Mockups: `OpenMic-mockups/email-minutes/`. Works with any address (Microsoft 365, Gmail, …).
-  - Settings › Meeting Minutes: work email, Send = Ask (default) / Always / Never, "Only work-calendar meetings", include toggles (decisions and action items, discussion, use my name instead of "you", full transcript off).
-  - Phase 1, on device, no server: A = ✉︎ button on a meeting opens `MFMailComposeViewController` (or the share sheet / `mailto:` if Mail isn't set up) with the minutes as HTML plus plain text. B = a local notification when minutes are ready, with actions Send / Review First / Not Now. Send opens the same compose sheet, because iOS won't let an app send mail silently.
+- **Your name in shared minutes (Harvey said yes to the backlog 2026-12-06).** On screen, summaries say "you". **Emailed minutes already do this** (Settings › Meeting Minutes › "your name instead of you", built in email minutes phase 1). Still to do: the same for the Share sheet and exports, so "Harvey: Send the revised deck" reads correctly for others. Could be a Share option ("Use my name") rather than always on.
+- **Email minutes phase 2: auto-send (option C).** Harvey picked A + B + C and approved the plan on 2026-12-06. **Phase 1 (A ✉︎ button + B "Minutes ready" notification) is built** (build 202612070530); see HOW-IT-WORKS §6. Mockups: `OpenMic-mockups/email-minutes/`.
+  - Phase 1 leftovers: a per-calendar choice ("Only work-calendar meetings" shipped as "Only meetings on my calendar"), and "Always" send (needs phase 2).
   - Phase 2, auto-send (C): needs a sender. Option 1 is an OpenMic mail service (`minutes@openmic.app` via SES or Postmark, SPF, DKIM and DMARC, about $0.10 per 1,000 emails), which sends minutes text only, never audio or transcripts. Option 2 is the user's own account through OAuth (Microsoft Graph `Mail.Send`, Gmail API `gmail.send`), which needs app verification and per-provider work. Rules: work calendar, attendee domain, or any meeting. Each meeting shows "Sent to work · time".
   - Before C: privacy policy update (minutes leave the device), opt-in consent, a delivery log, and rate limits.
 - **More conversation types.** Phone call and lecture or class formats (shown as "Coming later" in the type menu). Meeting minutes and the Gist shipped 2026-12-06.
@@ -26,10 +27,11 @@ Ideas and decisions parked for later. Move an item into a PR when it's picked up
 - ~~**Smarter Ask: matching by meaning.**~~ Built 2026-12-08 with a bundled MiniLM model (Harvey chose it over Apple's NLContextualEmbedding and an AI re-check). Still open: an on-device AI re-check of the top 20 passages if answers need it.
 
 ## Capture
-- ~~**Revisit "Keep audio recordings"**~~ Done 2026-12-08: replaced by "Delete audio after" (Right away / 7 days / 30 days / 1 year / Never) plus tap-to-play in transcripts. About 12 GB a year at 3 h/day if kept forever. Audio never leaves the iPhone and is excluded from backups.
-  - Clearer Settings wording that says what it does and what it costs.
-  - Features that would make it worthwhile: tap a transcript line to hear it, re-transcribe with a better model, and re-run speaker labels after naming someone.
-- **Auto-delete short empty conversations (Settings toggle with options, details TBD).** Harvey is leaning toward a Settings toggle and is still deciding the details.
+- **More uses for kept audio.** Mostly done (PR 10, merged 2026-12-08): tap a line to hear it, and the Keep audio switch became Settings › Privacy › "Delete audio after" (Right away … Never). Find Speakers Again (build 202612080506) re-runs the voice split, and tagging a line teaches that voice (build 202612080555). Still open:
+  - Re-transcribe an old conversation with a better model.
+  - Show the storage cost next to the setting (about 12 GB a year at 3 h/day if audio is never deleted).
+  - **Approved (Harvey 2026-12-08):** after you name someone, relabel the rest of that conversation right away, as long as it's accurate (strong matches only). Today the voice is only learned for next time. Being built in the app thread.
+- **Auto-delete short empty conversations: a Settings choice? (review later)** Already built-in, with no setting: a conversation with fewer than 8 words after transcription is deleted with its audio (`ConversationProcessor.minimumWords`). Harvey 2026-12-08: review later. Details below are parked until then.
   - Proposed rule, delete only if all of these are true:
     - 19 seconds or shorter.
     - No summary, to-dos or key points.
@@ -48,7 +50,7 @@ Ideas and decisions parked for later. Move an item into a PR when it's picked up
     - The other caller's consent: Apple's call recording already announces itself to everyone on the call.
 
 ## Apple Watch app
-Design only, nothing built. Mockups: [gallery](https://claude.ai/artifact/FyCuJ7et4f6CJbRNLJxhx5), PNGs in the project files under `OpenMic-mockups/watch/` (W1–W10, D1). Recommended path: Option B (A first, then the backup mic). Effort is for one developer working with Claude; battery numbers are estimates until measured.
+Options A and B are built (A in build 202612060335, B in build 202612080402). What's left is marked below. Mockups: [gallery](https://claude.ai/artifact/FyCuJ7et4f6CJbRNLJxhx5), PNGs in the project files under `OpenMic-mockups/watch/` (W1–W10, D1). Next: the Option B battery test, then decide whether C is worth it. Battery numbers are estimates until measured.
 
 Priority: **P1** = first Watch release, **P2** = next, **P3** = later or only if testing shows value.
 
@@ -58,22 +60,22 @@ Priority: **P1** = first Watch release, **P2** = next, **P3** = later or only if
 - No reliable live streaming to iPhone in the background. Audio is sent as files over WatchConnectivity (about 11 MB per hour at speech quality).
 - iPhone keeps doing transcription, speaker ID, summaries and Ask. The Watch records, shows and controls.
 
-### Option A: remote and glance (P1, about 2 weeks total)
-| Item | Priority | Effort | Notes |
+### Option A: remote and glance (BUILT 2026-12-06 except where marked)
+| Item | Priority | Status | Notes |
 |---|---|---|---|
-| watchOS target and shared code | P1 | 2 days | watchOS 27 app in `project.yml`, reuse `OpenMicCore` types (`MicChoice`, `ListeningSupervisor.State`). |
-| iPhone ↔ Watch link | P1 | 2 days | `WCSession`: status via application context, commands (pause, resume, switch mic) via messages, a queue when out of reach. |
-| Main screen (W2) | P1 | 1 day | Status, timer, mic name in grey, Pause in the glass toolbar, matching the iPhone listening bar. |
-| Press and hold: Pause and mic choice (W3) | P1 | 0.5 day | Same flyout as iPhone: Pause, iPhone, AirPods. |
-| Complications (W1) | P1 | 1.5 days | WidgetKit corner gauge and rectangular "Listening · 2h 12m · iPhone"; refresh from the app group on state change. |
-| Control Center control (W7) | P1 | 0.5 day | Reuse `MicControlIntent` / App Intents for pause and resume. |
-| To-dos › Mine (W6) | P1 | 1.5 days | Open items with complete, haptic and Undo; syncs back to iPhone (and Reminders if on). |
-| Flag this moment (Harvey's idea, 2026-12-06; **built**, placement is a Settings choice, default Double Tap only) | P1 | 2 days | One tap on the Watch (main screen button, complication, Control Center, or Double Tap gesture) marks that something important was just said. iPhone bookmarks the last ~45 s (adjustable 30–60 s) plus the next ~15 s, highlights those transcript lines, lifts them into the summary's key points, suggests a to-do from them, and Ask can filter "flagged". Works offline: the Watch stores the timestamp and syncs it later. A short haptic confirms. |
-| Quick Ask by voice (W4, W5) | P2 | 2 days | Watch dictation on device, send text only to iPhone, return a short answer with its source and "Open on iPhone". |
-| Smart Stack widget (W7) | P2 | 0.5 day | Relevance-ranked while listening; shows next to-do. |
-| Gap alert on wrist | P2 | 0.5 day | Mirror the iPhone "Listening stopped" notification with a tap to resume on iPhone. |
-| Double-tap / wrist gesture to pause | P3 | 0.5 day | Primary action on the main screen. |
-| Today glance (conversations, talk time) | P3 | 1 day | Read-only version of the iPhone Today tiles. |
+| watchOS target and shared code | P1 | Built | watchOS 27 app in `project.yml`, reuse `OpenMicCore` types (`MicChoice`, `ListeningSupervisor.State`). |
+| iPhone ↔ Watch link | P1 | Built | `WCSession`: status via application context, commands (pause, resume, switch mic) via messages, a queue when out of reach. |
+| Main screen (W2) | P1 | Built | Status, timer, mic name in grey, Pause in the glass toolbar, matching the iPhone listening bar. |
+| Press and hold: Pause and mic choice (W3) | P1 | Built | Same flyout as iPhone: Pause, iPhone, AirPods. |
+| Complications (W1) | P1 | Built | WidgetKit corner gauge and rectangular "Listening · 2h 12m · iPhone"; refresh from the app group on state change. |
+| Watch Control Center control (W7) | P1 | **Open** | Not built yet: iPhone has a Control Center mic control; the Watch doesn't. Reuse `MicControlIntent` / App Intents for pause and resume. |
+| To-dos › Mine (W6) | P1 | Built | Open items with complete, haptic and Undo; syncs back to iPhone (and Reminders if on). |
+| Flag this moment (Harvey's idea, 2026-12-06; placement is a Settings choice, default Double Tap only) | P1 | Built | One tap on the Watch (main screen button, complication, Control Center, or Double Tap gesture) marks that something important was just said. iPhone bookmarks the last ~45 s (adjustable 30–60 s) plus the next ~15 s, highlights those transcript lines, lifts them into the summary's key points, suggests a to-do from them, and Ask can filter "flagged". Works offline: the Watch stores the timestamp and syncs it later. A short haptic confirms. |
+| Quick Ask by voice (W4, W5) | P2 | Built | Watch dictation on device, send text only to iPhone, return a short answer with its source and "Open on iPhone". |
+| Smart Stack widget (W7) | P2 | **Open** | Relevance-ranked while listening; shows next to-do. |
+| Gap alert on wrist | P2 | Built | The iPhone's "Listening paused/stopped" alerts show on the Watch with a "Record on Watch" button (Option B). |
+| Double-tap / wrist gesture to pause | P3 | Dropped | Double Tap is used for Flag this moment, so it can't also pause. |
+| Today glance (conversations, talk time) | P3 | **Open** | Read-only version of the iPhone Today tiles. |
 
 ### Option B: Watch as backup mic (BUILT 2026-12-08 except the battery test)
 Harvey: "Yes complete this now" (2026-12-08). Built to mockups W8, W9 and D1.
@@ -101,6 +103,6 @@ Only if B testing shows clear value. AirPods already pick up the wearer's voice 
 | Battery guardrails | P3 | 1 day | Auto-stop the Watch mic below a set battery level; Low Power Mode respected. |
 
 ### Open questions
-- Which Watch models to support (watchOS 27 dropped older ones).
-- Whether the Watch app ships in the same TestFlight build as iPhone or later.
+- ~~Which Watch models to support~~: answered. Any Watch on watchOS 27; Watches without Double Tap get the button fallback.
+- ~~Same TestFlight build as iPhone?~~: answered. Yes, the Watch app ships inside the iPhone build.
 - Whether "Record on Watch" should also be offered for in-person moments when the phone is in another room on purpose.

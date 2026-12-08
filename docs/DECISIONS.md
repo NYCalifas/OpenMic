@@ -4,6 +4,9 @@ Lightweight architecture/product decision records (ADR style): one row per decis
 
 | Date | Area | Decision | Why / alternatives |
 |---|---|---|---|
+| 2026-12-08 | Speakers | After you name someone, relabel the rest of that conversation right away, strong matches only | Harvey: "Yes, as long as it is accurate" |
+| 2026-12-08 | Capture | Short-conversation auto-delete (under 8 words) stays as is; a Settings choice is parked to review later | Harvey: "Let's review this later" |
+| 2026-12-08 | Watch | Build Option B (Watch as backup mic) now | Harvey: "Yes complete this now"; battery test still open |
 | 2026-12-08 | Ask | Match by meaning with a bundled MiniLM model (all-MiniLM-L6-v2, ~23 MB, offline); keep 70% meaning / 30% keywords | Chosen by Harvey over Apple's NLContextualEmbedding (download, tuned for classification, not similarity) and MiniLM + AI re-check (+1-2 s per question). Apple's sentence model fails on iOS 27 |
 | 2026-12-08 | Ask | Keyboard closes after a question is sent (no change); backlog item to keep it open dropped | Harvey doesn't want the keyboard to stay up |
 | 2026-12-08 | Audio | Tap a line to hear it (Play in the sentence menu + floating follow-along player, stops at paragraph end unless Keep Playing; listening pauses) and "Delete audio after" (Right away / 7 / 30 days / 1 year / Never, never longer than the transcript) replaces Keep audio | Approved by Harvey 2026-12-08 (A + B + C). Revisits the 2026-12-06 Keep audio item: playback now gives kept audio a use, and a time limit protects privacy |

@@ -266,6 +266,16 @@
     {
       "stage": "dec6",
       "status": "shipped",
+      "when": "Build 202612080402",
+      "title": "Watch as backup mic",
+      "detail": [
+        "Option B: Watch records",
+        "when the iPhone stops"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
       "when": "Build 202612080446",
       "title": "Accuracy: transcripts + checks",
       "detail": [
@@ -296,7 +306,7 @@
     {
       "stage": "dec6",
       "status": "shipped",
-      "when": "Next build",
+      "when": "Build 202612081205",
       "title": "Ask: outcomes & closest match",
       "detail": [
         "Filter to everyone named",
@@ -306,7 +316,7 @@
     {
       "stage": "dec6",
       "status": "shipped",
-      "when": "Next build",
+      "when": "Build 202612081205",
       "title": "Unstick Waiting conversations",
       "detail": [
         "Fix: stuck after the app quit",
@@ -360,17 +370,7 @@
       "title": "Your name in shared minutes",
       "detail": [
         "\"Harvey:\" instead of \"you\"",
-        "When minutes are shared"
-      ]
-    },
-    {
-      "stage": "roadmap",
-      "status": "later",
-      "when": "Backlog",
-      "title": "Watch as backup mic",
-      "detail": [
-        "Option B: record on Watch",
-        "when iPhone stops"
+        "in Share (email does it)"
       ]
     },
     {
@@ -389,8 +389,8 @@
       "when": "Backlog",
       "title": "Capture clean-up",
       "detail": [
-        "Auto-delete short clips",
-        "Re-run old audio"
+        "Auto-delete short: a setting",
+        "Re-transcribe old audio"
       ]
     },
     {
