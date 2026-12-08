@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main]
 
@@ -29,6 +30,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swiftlint lint --reporter github-actions-logging
+
+  docs:
+    name: Docs up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Diagrams match their JSON
+        run: make docs-check
+      - name: Code changes come with doc changes
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'no-docs')
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE"..."$HEAD")
+          code=$(echo "$changed" | grep -E '^(App|Packages|WatchApp|WatchShared|WatchWidgets|Widgets|Shared)/' || true)
+          docs=$(echo "$changed" | grep -E '^(docs/|CHANGELOG\.md)' || true)
+          if [ -n "$code" ] && [ -z "$docs" ]; then
+            echo "::error::App code changed but docs/ and CHANGELOG.md did not. Update the docs (see CLAUDE.md) or add the 'no-docs' label."
+            exit 1
+          fi
+          echo "Docs check passed"
 
   app:
     name: App build and tests (iOS Simulator)
