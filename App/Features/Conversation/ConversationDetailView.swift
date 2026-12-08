@@ -22,6 +22,9 @@ struct ConversationDetailView: View {
     @AppStorage(SettingsKey.recognizeOthers) private var recognizeOthers = false
     @State private var isUpdating = false
     @State private var findingSpeakers = false
+    /// Learning notices already shown on this screen (so tagging isn't interrupted twice).
+    @State private var teachNotices: Set<String> = []
+    @State private var offeringRemember = false
 
     // Source links
     @State private var highlighted: Set<UUID> = []
@@ -157,7 +160,7 @@ struct ConversationDetailView: View {
                 }
             }
             ForEach(transcript.speakerKeys.filter { $0 != segment.speakerKey }, id: \.self) { key in
-                Button("Said by \(conversation.speakerName(for: key))") { coordinator.reassignSpeaker(of: segment, to: key) }
+                Button("Said by \(conversation.speakerName(for: key))") { reassign([segment], to: key) }
             }
             Button("Copy") { UIPasteboard.general.string = segment.text }
         } message: { segment in
@@ -172,14 +175,15 @@ struct ConversationDetailView: View {
                 coordinator.commitEdits(to: conversation)
             }
         }
-        .sheet(isPresented: Binding(get: { renamingKey != nil }, set: { if !$0 { renamingKey = nil } })) {
+        .sheet(isPresented: Binding(get: { renamingKey != nil }, set: { if !$0 { renamingKey = nil; offeringRemember = false } })) {
             if let key = renamingKey {
                 SpeakerNameSheet(initialName: conversation.speakerNames[key] ?? "",
                                  suggestion: conversation.speakerNames[key] == nil ? conversation.speakerSuggestions[key] : nil,
                                  canRemember: recognizeOthers,
                                  hasAudio: !conversation.audioClips.isEmpty,
                                  remembered: coordinator.rememberedPeople.map(\.name),
-                                 people: coordinator.people.people) { name, remember in
+                                 people: coordinator.people.people,
+                                 offerRemember: offeringRemember) { name, remember in
                     saveName(name, remember: remember)
                 }
             }
@@ -584,7 +588,7 @@ struct ConversationDetailView: View {
                           isHighlighted: highlighted.contains(segment.id),
                           peopleNames: peopleNames,
                           onEdit: { editingSegment = segment },
-                          onReassign: { coordinator.reassignSpeaker(of: segment, to: $0) },
+                          onReassign: { reassign([segment], to: $0) },
                           onAssignName: { assign([segment], toName: $0) },
                           onRename: { renamingKey = $0 })
                 .id(segment.id)
@@ -613,7 +617,7 @@ struct ConversationDetailView: View {
                                    speakerKeys: transcript.speakerKeys,
                                    highlighted: highlighted, flagged: flagged, selected: selectedSegment?.id,
                                    peopleNames: peopleNames,
-                                   onReassign: { key in members.forEach { coordinator.reassignSpeaker(of: $0, to: key) } },
+                                   onReassign: { reassign(members, to: $0) },
                                    onAssignName: { assign(members, toName: $0) },
                                    onRename: { renamingKey = $0 })
                 .id(paragraph.id)
@@ -632,7 +636,42 @@ struct ConversationDetailView: View {
     /// Gives lines to You, a person, or (nil) someone new, who is then named in "Who Is This?".
     private func assign(_ segments: [TranscriptSegment], toName name: String?) {
         let key = coordinator.assignSpeaker(segments, toName: name, in: conversation)
-        if name == nil { renamingKey = key }
+        if name == nil { renamingKey = key } else { teach(key) }
+    }
+
+    private func reassign(_ segments: [TranscriptSegment], to key: String) {
+        segments.forEach { coordinator.reassignSpeaker(of: $0, to: key) }
+        if conversation.speakerNames[key] != nil { teach(key) }
+    }
+
+    /// Tagging lines teaches that voice for next time (Harvey 2026-12-08).
+    /// Someone new is asked about once, because their voice needs their consent.
+    private func teach(_ key: String) {
+        let name = conversation.speakerName(for: key)
+        Task {
+            switch await coordinator.teachVoice(of: key, in: conversation) {
+            case .learned:
+                if teachNotices.insert("learned-\(name)").inserted {
+                    voiceNotice = name == TaskOwner.me
+                        ? "Got it. OpenMic will recognize your voice better from now on."
+                        : "Got it. OpenMic will recognize \(name) better from now on."
+                }
+            case .needsConsent:
+                if teachNotices.insert("consent-\(name)").inserted {
+                    offeringRemember = true
+                    renamingKey = key
+                }
+            case .recognitionOff:
+                if teachNotices.insert("off").inserted {
+                    voiceNotice = "To learn \(name)'s voice, turn on Settings › Other People › Recognize people I name."
+                }
+            case .noAudio:
+                if teachNotices.insert("noAudio").inserted {
+                    voiceNotice = "This conversation's audio is already deleted, so the voice wasn't learned. "
+                        + "Turn on Settings › Learning Voices to keep audio for 24 hours."
+                }
+            }
+        }
     }
 
     // MARK: Actions
@@ -676,6 +715,7 @@ struct ConversationDetailView: View {
         conversation.speakerNames[key] = trimmed.isEmpty ? nil : trimmed
         conversation.speakerSuggestions[key] = nil
         renamingKey = nil
+        offeringRemember = false
         let isMe = trimmed.caseInsensitiveCompare("Me") == .orderedSame
         // Someone already remembered (consent on file) keeps improving when confirmed.
         let alreadyRemembered = coordinator.rememberedPeople.contains { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }

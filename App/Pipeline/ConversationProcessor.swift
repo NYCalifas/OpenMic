@@ -965,6 +965,8 @@ final class ConversationProcessor {
                     let end = offset + segment.endedAt.timeIntervalSince(clip.startedAt)
                     segment.speakerKey = SpeakerTurns.speaker(from: start, to: end, in: turns)
                 }
+                await labelUnknownLinesByVoice(in: conversation, window: window, samples: samples,
+                                               offsets: offsets, speakers: stitcher.speakerVoices)
             }
             if !heardAudio { issue = .noAudio }
         } catch OpenMicError.diarizationUnavailable {
@@ -976,6 +978,56 @@ final class ConversationProcessor {
         }
         let labeled = conversation.segments.contains { $0.speakerKey != nil }
         conversation.speakerIssue = labeled ? nil : (issue ?? .noVoices)
+    }
+
+    /// Lines no diarizer turn covered are sampled on their own and compared with this
+    /// conversation's voices. Only a strong match labels them; the rest stay Unknown
+    /// (never guessed from the neighbouring line).
+    private func labelUnknownLinesByVoice(in conversation: Conversation, window: [AudioClipRef], samples: [Float],
+                                          offsets: [String: TimeInterval], speakers: [String: [Float]]) async {
+        guard !speakers.isEmpty else { return }
+        let rate = AudioFormat.sampleRate
+        var lines: [(id: UUID, start: Double, end: Double, labeled: Bool)] = []
+        for segment in conversation.orderedSegments {
+            guard let clip = window.first(where: {
+                segment.startedAt >= $0.startedAt.addingTimeInterval(-0.5) && segment.startedAt <= $0.endedAt
+            }), let offset = offsets[clip.fileName] else { continue }
+            lines.append((segment.id, offset + segment.startedAt.timeIntervalSince(clip.startedAt),
+                          offset + segment.endedAt.timeIntervalSince(clip.startedAt), segment.speakerKey != nil))
+        }
+        let byID = Dictionary(conversation.segments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for span in VoiceByLine.spans(lines) {
+            let from = max(0, Int(span.start * rate)), to = min(samples.count, Int(span.end * rate))
+            guard to - from >= Int(VoiceByLine.minimumDuration * rate) else { continue }
+            guard let voice = try? await dominantVoice(in: Array(samples[from..<to])),
+                  let match = VoiceByLine.match(voice, among: speakers) else { continue }
+            span.lineIDs.forEach { byID[$0]?.speakerKey = match.key }
+        }
+    }
+
+    enum TeachResult: Equatable {
+        /// Saved to your voice or to a person who agreed to be recognized.
+        case learned
+        /// Someone new: ask once for consent (Who Is This? with Remember voice).
+        case needsConsent
+        /// "Recognize people I name" is off.
+        case recognitionOff
+        /// The audio is already deleted, so there's nothing to learn from.
+        case noAudio
+    }
+
+    /// You said who spoke some lines: learn that voice for next time. Your own voice
+    /// always learns; another person only after they've been remembered with consent.
+    func teachVoice(of key: String, in conversation: Conversation) async -> TeachResult {
+        guard let name = conversation.speakerNames[key], !name.isEmpty else { return .needsConsent }
+        guard !conversation.audioClips.isEmpty else { return .noAudio }
+        if name == TaskOwner.me {
+            return await learnOwnerVoice(from: conversation, speakerKey: key) ? .learned : .noAudio
+        }
+        guard deps.settings.recognizeOthers else { return .recognitionOff }
+        let known = deps.voiceProfiles?.loadPeople() ?? []
+        guard known.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else { return .needsConsent }
+        return await rememberVoice(of: name, from: conversation, speakerKey: key) == .noAudio ? .noAudio : .learned
     }
 
     /// "Find Speakers Again": separates voices again while the audio is still held,
