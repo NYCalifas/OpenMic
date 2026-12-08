@@ -45,6 +45,10 @@ public enum SettingsKey {
     public static let ownerName = "ownerName"
     /// TranscriptStyle raw value; Paragraphs when unset.
     public static let transcriptStyle = "transcriptStyle"
+    /// TranscriptCleanupMode raw value (absent = .smart).
+    public static let transcriptCleanup = "transcriptCleanup"
+    /// Check summaries against the transcript (absent = on).
+    public static let checkSummaries = "checkSummaries"
     /// DismissedTasks JSON: to-dos the user marked "Not a to-do" (similar ones are skipped).
     public static let dismissedTasks = "dismissedTasks"
     /// Settings › Meeting Minutes.

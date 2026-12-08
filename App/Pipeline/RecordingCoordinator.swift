@@ -65,7 +65,8 @@ final class RecordingCoordinator {
             reminders: services.reminders,
             calendar: services.calendar,
             voiceProfiles: voiceProfiles,
-            minutes: MinutesNotifier()))
+            minutes: MinutesNotifier(),
+            cleaner: FoundationModelsTranscriptCleaner()))
         self.ownerVoice = voiceProfiles.load()
         self.rememberedPeople = voiceProfiles.loadPeople()
         self.batteryLogger = BatteryTestLogger(container: context.container)
@@ -253,6 +254,8 @@ final class RecordingCoordinator {
         return true
     }
     func olderSummaryCount() -> Int { processor.olderSummaryCount() }
+    func accuracyRedoCount() -> Int { processor.accuracyRedoCount() }
+    func redoAccuracy(progress: (Int, Int) -> Void) async { await processor.redoAccuracy(progress: progress) }
     func updateOlderSummaries(progress: (Int, Int) -> Void) async { await processor.updateOlderSummaries(progress: progress) }
     /// The user picked a type from the badge: rewrite the summary in that format.
     func setKind(_ kind: ConversationKind, for conversation: Conversation) async {

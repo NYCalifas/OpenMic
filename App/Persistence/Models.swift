@@ -48,6 +48,9 @@ final class Conversation {
     var minutesSentAt: Date?
     /// The transcript changed since the summary was generated.
     var needsSummaryUpdate: Bool = false
+    /// When the summary was last checked against the transcript, and what the check changed.
+    var summaryCheckedAt: Date?
+    var summaryCorrections: Int = 0
     /// Transcript removed by retention; summary, key points and to-dos are kept (and searchable).
     var isArchived: Bool = false
 
@@ -208,9 +211,15 @@ final class TranscriptSegment {
     var originalText: String?
     /// Heard by the Apple Watch backup mic while the iPhone wasn't listening.
     var recordedOnWatch: Bool = false
+    /// The text was tidied by OpenMic's cleanup pass (not by the user); `originalText` is what was heard.
+    var cleanedByOpenMic: Bool = false
+    /// The user restored what was heard: cleanup leaves this line alone from now on.
+    var keepAsHeard: Bool = false
     var conversation: Conversation?
 
     var isEdited: Bool { originalText != nil }
+    /// Edited by the user (not just cleaned up).
+    var isUserEdited: Bool { originalText != nil && !cleanedByOpenMic }
 
     init(startedAt: Date, endedAt: Date, text: String, speakerKey: String? = nil) {
         self.startedAt = startedAt

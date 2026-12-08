@@ -151,12 +151,18 @@ struct ConversationDetailView: View {
                             titleVisibility: .visible, presenting: selectedSegment) { segment in
             Button("Edit Line") { editingSegment = segment }
             if segment.isEdited {
-                Button("Revert to What Was Heard") { coordinator.revertSegment(segment) }
+                Button(segment.cleanedByOpenMic ? "Restore What Was Heard" : "Revert to What Was Heard") {
+                    coordinator.revertSegment(segment)
+                }
             }
             ForEach(transcript.speakerKeys.filter { $0 != segment.speakerKey }, id: \.self) { key in
                 Button("Said by \(conversation.speakerName(for: key))") { coordinator.reassignSpeaker(of: segment, to: key) }
             }
             Button("Copy") { UIPasteboard.general.string = segment.text }
+        } message: { segment in
+            if let heard = segment.originalText {
+                Text("Heard: \u{201C}\(heard)\u{201D}")
+            }
         }
         .sheet(isPresented: $editingSummary) {
             SummaryEditSheet(items: conversation.summaryItems + conversation.noteItems) { items in
@@ -248,8 +254,17 @@ struct ConversationDetailView: View {
                 }
             }
         } footer: {
-            if conversation.summaryItems.contains(where: { !$0.sourceIDs.isEmpty }) {
-                Text("Tap a sentence to see where it was said. Touch and hold to edit or pin.")
+            VStack(alignment: .leading, spacing: 4) {
+                if conversation.summaryCheckedAt != nil {
+                    Label(conversation.summaryCorrections == 0
+                          ? "Checked against transcript"
+                          : "Checked against transcript · \(conversation.summaryCorrections) \(conversation.summaryCorrections == 1 ? "sentence" : "sentences") fixed",
+                          systemImage: "checkmark")
+                        .foregroundStyle(.green)
+                }
+                if conversation.summaryItems.contains(where: { !$0.sourceIDs.isEmpty }) {
+                    Text("Tap a sentence to see where it was said. Touch and hold to edit or pin.")
+                }
             }
         }
     }
@@ -702,8 +717,10 @@ private struct TranscriptParagraphRow: View {
                 speakerMenu
                 Text(paragraph.startedAt, format: .dateTime.hour().minute().second())
                     .foregroundStyle(.secondary)
-                if segments.contains(where: \.isEdited) {
+                if segments.contains(where: \.isUserEdited) {
                     Text("Edited").foregroundStyle(.secondary)
+                } else if segments.contains(where: \.cleanedByOpenMic) {
+                    Text("Cleaned up").foregroundStyle(.secondary)
                 }
                 if segments.contains(where: \.recordedOnWatch) { WatchSourceBadge() }
             }
@@ -797,8 +814,10 @@ private struct TranscriptRow: View {
                 speakerMenu
                 Text(segment.startedAt, format: .dateTime.hour().minute().second())
                     .foregroundStyle(.secondary)
-                if segment.isEdited {
+                if segment.isUserEdited {
                     Text("Edited").foregroundStyle(.secondary)
+                } else if segment.cleanedByOpenMic {
+                    Text("Cleaned up").foregroundStyle(.secondary)
                 }
                 if segment.recordedOnWatch { WatchSourceBadge() }
                 Spacer(minLength: 0)

@@ -25,6 +25,10 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.minutesEmail) private var minutesEmail = ""
     private var ownerEmailSummary: String { minutesEmail.isEmpty ? "Off" : minutesEmail }
     @State private var olderSummaries = 0
+    @AppStorage(SettingsKey.transcriptCleanup) private var cleanup: TranscriptCleanupMode = .default
+    @AppStorage(SettingsKey.checkSummaries) private var checkSummaries = true
+    @State private var redoCount = 0
+    @State private var redoing: (done: Int, total: Int)?
     @State private var updatingOlder: (done: Int, total: Int)?
     @State private var settingUpVoice = false
     @State private var confirmDeleteVoice = false
@@ -196,6 +200,52 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Picker("Transcript cleanup", selection: $cleanup) {
+                        ForEach(TranscriptCleanupMode.allCases) { mode in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(mode == .default ? "\(mode.title) (default)" : mode.title)
+                                Text(mode.detail).font(.caption).foregroundStyle(.secondary)
+                            }
+                            .tag(mode)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                    Toggle(isOn: $checkSummaries) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Check summaries against transcript")
+                            Text("Fixes or drops sentences the lines don't support").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    if let redoing {
+                        HStack {
+                            Text("Redoing \(redoing.done) of \(redoing.total)…")
+                            Spacer()
+                            ProgressView()
+                        }
+                        .foregroundStyle(.secondary)
+                    } else if redoCount > 0 {
+                        Button("Redo \(redoCount) Older \(redoCount == 1 ? "Conversation" : "Conversations")") {
+                            Task {
+                                await coordinator.redoAccuracy { done, total in redoing = (done, total) }
+                                redoing = nil
+                                redoCount = coordinator.accuracyRedoCount()
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Transcripts")
+                } footer: {
+                    Text("""
+                        After a conversation is transcribed, cleanup reads each part with the lines around it and fixes punctuation, \
+                        fillers and repeats (Light), and clearly misheard words (Smart). It never adds facts, and what was heard is kept: \
+                        tap a sentence to see or restore it. Everything runs on this iPhone. Redo cleans up and re-checks older \
+                        conversations; your edits, pins and to-dos are kept.
+                        """)
+                }
+                .task { redoCount = coordinator.accuracyRedoCount() }
+
+                Section {
                     Toggle("Use Calendar to spot meetings", isOn: Binding(
                         get: { calendarOn },
                         set: { wanted in
@@ -282,19 +332,25 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Picker("Summaries & answers", selection: $provider) {
-                        ForEach(IntelligenceProvider.allCases) { Text($0.title).tag($0) }
+                    if ModelFactory.cloudChoiceEnabled {
+                        Picker("Summaries & answers", selection: $provider) {
+                            ForEach(IntelligenceProvider.allCases) { Text($0.title).tag($0) }
+                        }
+                    } else {
+                        LabeledContent("Summaries & answers", value: ModelFactory.isAvailable ? "On device" : "Unavailable")
                     }
                     LabeledContent("Transcription", value: "On device")
                     LabeledContent("Speaker labels", value: "On device")
-                    LabeledContent("In use now", value: ModelFactory.isAvailable ? ModelFactory.effective.title : "Unavailable")
+                    if ModelFactory.cloudChoiceEnabled {
+                        LabeledContent("In use now", value: ModelFactory.isAvailable ? ModelFactory.effective.title : "Unavailable")
+                    }
                     if let reason = ModelFactory.unavailableReason {
                         Text(reason).font(.footnote).foregroundStyle(.secondary)
                     }
                 } header: {
                     Text("Intelligence")
                 } footer: {
-                    Text(provider == .privateCloud
+                    Text(ModelFactory.cloudChoiceEnabled && provider == .privateCloud
                          ? "Transcript text is processed by Apple Private Cloud Compute for richer summaries. Audio never leaves this iPhone. Apple can't see or keep your data."
                          : "Everything is processed on this iPhone. Works offline.")
                 }

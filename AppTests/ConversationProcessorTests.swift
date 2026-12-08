@@ -21,12 +21,14 @@ struct ConversationProcessorTests {
                        embedder: EmbeddingProviding = FakeEmbedder(),
                        voices: FakeVoiceStore? = nil,
                        calendar: FakeCalendar? = nil,
+                       cleaner: TranscriptCleaning? = nil,
                        now: Date? = nil) -> ConversationProcessor {
         let clock = now ?? t0.addingTimeInterval(3_600)
         return ConversationProcessor(context: container.mainContext, dependencies: .init(
             transcriber: transcriber, diarizer: diarizer, embedder: embedder, summarizer: summarizer,
             audioStore: store, location: nil, conditions: conditions, background: background,
-            settings: settings, reminders: reminders, calendar: calendar, voiceProfiles: voices, now: { clock }))
+            settings: settings, reminders: reminders, calendar: calendar, voiceProfiles: voices,
+            cleaner: cleaner, now: { clock }))
     }
 
     func segment(_ name: String, at offset: TimeInterval, length: TimeInterval = 20) -> CapturedSegment {
@@ -105,7 +107,8 @@ struct ConversationProcessorTests {
         #expect(conversation.kindReason == "from your calendar")
         #expect(conversation.calendarTitle == "Launch sync" && conversation.calendarAttendees == ["Maya"])
         #expect(summarizer.receivedContexts.last == SummaryContext(kind: .meeting, calendarTitle: "Launch sync",
-                                                                   attendees: ["Maya"], nextMeeting: next))
+                                                                   attendees: ["Maya"], nextMeeting: next,
+                                                                   checkAgainstTranscript: true))   // on by default
         #expect(conversation.notes(.decision).first?.sourceIDs == [conversation.orderedSegments[0].id])
         #expect(conversation.notes(.nextMeeting).first?.date == next)     // from the repeating event
     }
@@ -633,5 +636,118 @@ struct ConversationProcessorTests {
         #expect(conversation.chunks.allSatisfy { $0.kind == .summary })
         #expect(conversation.chunks.first?.text.contains("Tell design") == true)
         #expect(conversation.taskItems.count == 1)
+    }
+}
+
+// MARK: - Accuracy (Harvey 2026-12-08)
+
+@MainActor
+@Suite("Accuracy pipeline")
+struct AccuracyPipelineTests {
+    let container = Persistence.inMemory()
+    let transcriber = FakeTranscriber()
+    let summarizer = FakeSummarizer()
+    let store = FakeAudioStore()
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func makeProcessor(settings: SettingsStore = isolatedSettings(), cleaner: TranscriptCleaning? = nil) -> ConversationProcessor {
+        ConversationProcessor(context: container.mainContext, dependencies: .init(
+            transcriber: transcriber, diarizer: FakeDiarizer(), embedder: FakeEmbedder(), summarizer: summarizer,
+            audioStore: store, location: nil, conditions: FakeConditions(), background: FakeBackground(),
+            settings: settings, reminders: nil, cleaner: cleaner, now: { self.t0.addingTimeInterval(3_600) }))
+    }
+
+    func clip(_ name: String, at offset: TimeInterval) -> CapturedSegment {
+        CapturedSegment(fileName: name, startedAt: t0.addingTimeInterval(offset), endedAt: t0.addingTimeInterval(offset + 10))
+    }
+
+    func onlyConversation() throws -> Conversation {
+        try #require(try container.mainContext.fetch(FetchDescriptor<Conversation>()).first)
+    }
+
+    /// Clips are joined and transcribed in one pass; a sentence across the clip edge stays whole.
+    @Test func clipsAreTranscribedAsOneStream() async throws {
+        // FakeAudioStore puts each clip 10 s into the joined audio.
+        transcriber.streamLines = [
+            TranscribedLine(start: 1, end: 4, text: "So for the survey we need the forms."),
+            TranscribedLine(start: 8, end: 13, text: "They go out by Friday and then the report."),   // crosses into clip b
+            TranscribedLine(start: 14, end: 18, text: "The report goes to Dana's team.")
+        ]
+        let processor = makeProcessor()
+        processor.enqueue(clip("a.m4a", at: 0))
+        processor.enqueue(clip("b.m4a", at: 40))         // 30 s of silence wasn't saved
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+
+        let conversation = try onlyConversation()
+        #expect(transcriber.transcribedFiles.isEmpty)               // no clip-by-clip pass
+        #expect(transcriber.streamedSampleCounts.count == 1)
+        let segments = conversation.orderedSegments
+        #expect(segments.map(\.text).count == 3)
+        #expect(segments[1].text == "They go out by Friday and then the report.")
+        #expect(segments[1].startedAt == t0.addingTimeInterval(8))        // starts in clip a
+        #expect(segments[2].startedAt == t0.addingTimeInterval(44))       // 4 s into clip b
+        #expect(processor.pendingCount == 0)
+    }
+
+    /// Without continuous transcription, each clip is done on its own (as before).
+    @Test func fallsBackToClipByClip() async throws {
+        transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 4, text: "First clip has enough words to keep.")]
+        transcriber.linesByFile["b.m4a"] = [TranscribedLine(start: 0, end: 4, text: "Second clip also has words.")]
+        let processor = makeProcessor()
+        processor.enqueue(clip("a.m4a", at: 0))
+        processor.enqueue(clip("b.m4a", at: 40))
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+        #expect(transcriber.transcribedFiles == ["a.m4a", "b.m4a"])
+        #expect(try onlyConversation().orderedSegments.count == 2)
+    }
+
+    @Test func cleanupKeepsWhatWasHeardAndRespectsGuardrails() async throws {
+        transcriber.linesByFile["a.m4a"] = [
+            TranscribedLine(start: 0, end: 4, text: "so for the service we need the forms out by friday"),
+            TranscribedLine(start: 5, end: 9, text: "the report goes to the team on monday"),
+        ]
+        let cleaner = FakeCleaner()
+        cleaner.rewrites = [
+            "so for the service we need the forms out by friday": "So for the survey, we need the forms out by Friday.",
+            "the report goes to the team on monday": "Dana will email everyone the budget next week."     // rewrite: rejected
+        ]
+        let processor = makeProcessor(cleaner: cleaner)
+        processor.enqueue(clip("a.m4a", at: 0))
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+
+        let segments = try onlyConversation().orderedSegments
+        #expect(segments[0].text == "So for the survey, we need the forms out by Friday.")
+        #expect(segments[0].originalText == "so for the service we need the forms out by friday")
+        #expect(segments[0].cleanedByOpenMic && !segments[0].isUserEdited)
+        #expect(segments[1].text == "the report goes to the team on monday")      // kept as heard
+        #expect(!segments[1].cleanedByOpenMic)
+        // The summary reads the cleaned text.
+        #expect(summarizer.receivedTranscripts.last?.contains("So for the survey") == true)
+
+        // Restoring what was heard sticks, even when cleanup runs again.
+        processor.revertSegment(segments[0])
+        #expect(segments[0].text == "so for the service we need the forms out by friday" && segments[0].keepAsHeard)
+        await processor.cleanTranscript(of: try onlyConversation())
+        #expect(segments[0].text == "so for the service we need the forms out by friday")
+    }
+
+    @Test func asHeardSkipsCleanupAndCheckIsRecorded() async throws {
+        transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 4, text: "so for the service we need the forms out by friday")]
+        let cleaner = FakeCleaner()
+        summarizer.checkReport = SummaryCheckReport(corrections: 1, removed: 1)
+        let processor = makeProcessor(settings: isolatedSettings([SettingsKey.transcriptCleanup: TranscriptCleanupMode.asHeard.rawValue]),
+                                      cleaner: cleaner)
+        processor.enqueue(clip("a.m4a", at: 0))
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+
+        let conversation = try onlyConversation()
+        #expect(cleaner.windows.isEmpty)
+        #expect(conversation.summaryCheckedAt != nil)
+        #expect(conversation.summaryCorrections == 2)
+        #expect(processor.accuracyRedoCount() == 0)
     }
 }

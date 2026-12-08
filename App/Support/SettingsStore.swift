@@ -21,6 +21,21 @@ struct SettingsStore: @unchecked Sendable {
         let value = defaults.double(forKey: SettingsKey.conversationGapSeconds)
         return value > 0 ? value : 120
     }
+    /// Settings › Transcripts › Cleanup (default Smart).
+    var transcriptCleanup: TranscriptCleanupMode {
+        TranscriptCleanupMode(rawValue: defaults.string(forKey: SettingsKey.transcriptCleanup) ?? "") ?? .default
+    }
+
+    /// Settings › Summaries › Check against transcript (default on).
+    var checkSummaries: Bool { defaults.object(forKey: SettingsKey.checkSummaries) as? Bool ?? true }
+
+    /// Names from People (Settings › Other People), as recognition and cleanup hints.
+    var peopleNames: [String] {
+        guard let data = defaults.data(forKey: SettingsKey.peopleBook),
+              let book = try? JSONDecoder().decode(PeopleBook.self, from: data) else { return [] }
+        return book.people.map(\.name)
+    }
+
     /// Words the user keeps correcting, used as transcription hints. Stored on device only.
     var personalVocabulary: PersonalVocabulary {
         get {

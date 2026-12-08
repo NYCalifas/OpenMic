@@ -168,8 +168,13 @@ enum IntelligenceProvider: String, CaseIterable, Identifiable {
 /// Adding Claude or another server model later = one more case here, backed by a
 /// `LanguageModel` conformance that calls your own backend proxy (never ship API keys).
 enum ModelFactory {
+    /// Off until Apple grants the Private Cloud Compute entitlement
+    /// (com.apple.developer.private-cloud-compute). Harvey chose to hide the switch (2026-12-08).
+    static let cloudChoiceEnabled = false
+
     static var current: IntelligenceProvider {
-        IntelligenceProvider(rawValue: UserDefaults.standard.string(forKey: SettingsKey.intelligenceProvider) ?? "") ?? .onDevice
+        guard cloudChoiceEnabled else { return .onDevice }
+        return IntelligenceProvider(rawValue: UserDefaults.standard.string(forKey: SettingsKey.intelligenceProvider) ?? "") ?? .onDevice
     }
 
     static var effective: IntelligenceProvider {
@@ -203,8 +208,10 @@ enum ModelFactory {
         }
     }
 
-    /// Words of transcript per request, leaving room for instructions and output.
-    static var wordsPerPass: Int { effective == .privateCloud ? 14_000 : 3_500 }
+    /// Words of transcript per request, leaving room for instructions, the output format and
+    /// the answer. The on-device model reads about 4,000 tokens in total (≈ 3,000 words), so a
+    /// pass gets ~1,500 words of transcript. The old 3,500 overflowed it on long conversations.
+    static var wordsPerPass: Int { effective == .privateCloud ? 14_000 : 1_500 }
 
     /// Why summaries can't run on this iPhone, as a specific, fixable error.
     static var unavailableError: OpenMicError? {
@@ -280,47 +287,70 @@ struct FoundationModelsSummarizer: Summarizing {
     func digest(for numberedTranscript: String, date: Date, context: SummaryContext) async throws -> SummaryDigest {
         guard isAvailable else { throw ModelFactory.unavailableError ?? OpenMicError.intelligenceUnavailable("") }
         do {
-            let budget = ModelFactory.wordsPerPass
-            let text: String
-            if Chunker.wordCount(numberedTranscript) <= budget {
-                text = numberedTranscript
-            } else {
-                // Map: condense slices into speaker-attributed notes. Reduce: summarise the notes.
-                var notes: [String] = []
-                for slice in Chunker.slices(of: numberedTranscript, maxWords: budget) {
-                    try Task.checkCancellation()
-                    try await ModelFactory.beginRequest(.background)
-                    defer { ModelFactory.endRequest() }
-                    let response = try await ModelFactory.session(instructions: Self.instructions).respond(
-                        to: "Write terse bullet notes of facts, decisions and who committed to what in this part of a conversation. End each note with the [n] line numbers it comes from:\n\n\(slice)")
-                    notes.append(response.content)
-                }
-                text = "Notes from a long conversation:\n" + notes.joined(separator: "\n")
+            var digest: SummaryDigest
+            do {
+                digest = try await generate(numberedTranscript, date: date, context: context, budget: ModelFactory.wordsPerPass)
+            } catch LanguageModelSession.GenerationError.exceededContextWindowSize {
+                // Still too long for the model: smaller slices.
+                digest = try await generate(numberedTranscript, date: date, context: context, budget: ModelFactory.wordsPerPass / 2)
             }
-            var header = "Conversation date: \(date.formatted(.dateTime.weekday(.wide).year().month().day()))"
-            if let title = context.calendarTitle { header += "\nCalendar event: \(title)" }
-            if !context.attendees.isEmpty { header += "\nInvited: \(context.attendees.joined(separator: ", "))" }
-            if let name = context.ownerName {
-                header += "\nThe owner (\"Me\") is \(name). Write about \(name) as \"you\", never by name."
+            if context.checkAgainstTranscript {
+                digest = await Self.check(digest, against: numberedTranscript)
             }
-            try await ModelFactory.beginRequest(.background)
-            defer { ModelFactory.endRequest() }
-            let session = ModelFactory.session(instructions: Self.instructions)
-            switch context.kind {
-            case .meeting:
-                let digest = try await session.respond(
-                    to: "\(header)\n\nWrite meeting minutes for this work meeting transcript:\n\n\(text)",
-                    generating: MeetingDigest.self).content
-                return Self.makeDigest(digest)
-            case .everyday:
-                let digest = try await session.respond(
-                    to: "\(header)\n\nSummarize this everyday conversation (not a meeting) as a short gist:\n\n\(text)",
-                    generating: GistDigest.self).content
-                return Self.makeDigest(digest)
-            }
+            return digest
         } catch let error as LanguageModelSession.GenerationError {
             throw ModelFactory.userFacing(error)
         }
+    }
+
+    private func generate(_ numberedTranscript: String, date: Date, context: SummaryContext, budget: Int) async throws -> SummaryDigest {
+        let text: String
+        if Chunker.wordCount(numberedTranscript) <= budget {
+            text = numberedTranscript
+        } else {
+            // Map: condense slices of whole lines into speaker-attributed notes, carrying the story so far
+            // so each slice is read in context. Reduce: summarise the notes.
+            var notes: [String] = []
+            for slice in Chunker.lineSlices(of: numberedTranscript, maxWords: budget) {
+                try Task.checkCancellation()
+                try await ModelFactory.beginRequest(.background)
+                defer { ModelFactory.endRequest() }
+                let story = Self.storySoFar(notes, maxWords: 200)
+                let prompt = (story.isEmpty ? "" : "Story so far (earlier parts, for context only):\n\(story)\n\n")
+                    + "Write terse bullet notes of facts, decisions and who committed to what in this part of a conversation. "
+                    + "Name who said or promised each thing. End each note with the [n] line numbers it comes from:\n\n\(slice)"
+                let response = try await ModelFactory.session(instructions: Self.instructions).respond(to: prompt)
+                notes.append(response.content)
+            }
+            text = "Notes from a long conversation, in order:\n" + notes.joined(separator: "\n")
+        }
+        var header = "Conversation date: \(date.formatted(.dateTime.weekday(.wide).year().month().day()))"
+        if let title = context.calendarTitle { header += "\nCalendar event: \(title)" }
+        if !context.attendees.isEmpty { header += "\nInvited: \(context.attendees.joined(separator: ", "))" }
+        if let name = context.ownerName {
+            header += "\nThe owner (\"Me\") is \(name). Write about \(name) as \"you\", never by name."
+        }
+        try await ModelFactory.beginRequest(.background)
+        defer { ModelFactory.endRequest() }
+        let session = ModelFactory.session(instructions: Self.instructions)
+        switch context.kind {
+        case .meeting:
+            let digest = try await session.respond(
+                to: "\(header)\n\nWrite meeting minutes for this work meeting transcript:\n\n\(text)",
+                generating: MeetingDigest.self).content
+            return Self.makeDigest(digest)
+        case .everyday:
+            let digest = try await session.respond(
+                to: "\(header)\n\nSummarize this everyday conversation (not a meeting) as a short gist:\n\n\(text)",
+                generating: GistDigest.self).content
+            return Self.makeDigest(digest)
+        }
+    }
+
+    /// The last notes, up to `maxWords` words.
+    static func storySoFar(_ notes: [String], maxWords: Int) -> String {
+        let words = notes.joined(separator: "\n").split(separator: " ", omittingEmptySubsequences: true)
+        return words.suffix(maxWords).joined(separator: " ")
     }
 
     private static func tasks(_ items: [ActionItemDigest]) -> [DigestTask] {
@@ -474,5 +504,110 @@ struct PeopleTool: Tool {
 
     func call(arguments: Arguments) async throws -> String {
         RecallFacts.people(facts, range: period(arguments.period))
+    }
+}
+
+// MARK: - Checking summaries against the transcript
+
+@Generable
+struct StatementVerdict {
+    @Guide(description: "The statement's number.")
+    var index: Int
+    @Guide(description: "supported: the lines say this. corrected: partly wrong (wrong person, date, number or detail). unsupported: the lines don't say this.",
+           .anyOf(SummaryCheck.Verdict.allCases.map(\.rawValue)))
+    var verdict: String
+    @Guide(description: "For corrected only: the statement fixed using only what the lines say, in the same style. Empty otherwise.")
+    var corrected: String
+}
+
+@Generable
+struct StatementVerdicts {
+    var verdicts: [StatementVerdict]
+}
+
+extension FoundationModelsSummarizer {
+    private static let checkInstructions = """
+    You check a summary of a conversation against the transcript lines each statement cites. \
+    Judge only by those lines. A statement about who will do something must name the person who said they would. \
+    Statements about the phone's owner say "you"; lines from the owner are labeled "Me". \
+    For to-dos the statement is "Owner: task"; a correction keeps that form.
+    """
+
+    /// One kind of statement in the digest, so verdicts can be written back.
+    private enum Slot { case summary(Int), keyPoint(Int), note(Int), task(Int) }
+
+    /// Checks cited statements in batches; fixes or drops what the lines don't support.
+    /// A failed check leaves the summary as it was.
+    static func check(_ digest: SummaryDigest, against numberedTranscript: String) async -> SummaryDigest {
+        let lineTexts = SummaryCheck.lineTexts(numberedTranscript)
+        var slots: [Slot] = [], statements: [String] = [], citations: [[Int]] = []
+        func add(_ slot: Slot, _ text: String, _ lines: [Int]) {
+            guard !lines.isEmpty else { return }       // nothing to check against
+            slots.append(slot); statements.append(text); citations.append(lines)
+        }
+        for (i, line) in digest.summary.enumerated() { add(.summary(i), line.text, line.lines) }
+        for (i, line) in digest.keyPoints.enumerated() { add(.keyPoint(i), line.text, line.lines) }
+        for (i, line) in digest.notes.enumerated() where line.section != .nextMeeting { add(.note(i), line.text, line.lines) }
+        for (i, task) in digest.actionItems.enumerated() { add(.task(i), "\(task.owner): \(task.task)", task.lines) }
+        guard !statements.isEmpty else { return digest }
+
+        var results: [SummaryCheck.Result] = []
+        var start = 0
+        while start < statements.count {
+            // Batches of up to 6 statements and ~600 words of cited lines.
+            var end = start, words = 0
+            while end < statements.count, end - start < 6 {
+                let cited = citations[end].compactMap { lineTexts[$0] }.joined(separator: " ")
+                if end > start, words + Chunker.wordCount(cited) > 600 { break }
+                words += Chunker.wordCount(cited)
+                end += 1
+            }
+            var prompt = "Statements:\n"
+            for index in start..<end { prompt += "\(index). \(statements[index])\n" }
+            prompt += "\nTranscript lines they cite:\n"
+            let numbers = Set(citations[start..<end].flatMap { $0 }).sorted()
+            for number in numbers { if let text = lineTexts[number] { prompt += "[\(number)] \(text)\n" } }
+            do {
+                try await ModelFactory.beginRequest(.background)
+                defer { ModelFactory.endRequest() }
+                let response = try await ModelFactory.session(instructions: checkInstructions)
+                    .respond(to: prompt, generating: StatementVerdicts.self)
+                for verdict in response.content.verdicts where (start..<end).contains(verdict.index) {
+                    guard let kind = SummaryCheck.Verdict(rawValue: verdict.verdict) else { continue }
+                    results.append(.init(index: verdict.index, verdict: kind, corrected: verdict.corrected))
+                }
+            } catch {
+                return digest      // keep the summary rather than half-check it
+            }
+            start = end
+        }
+
+        let outcome = SummaryCheck.apply(statements, results: results)
+        var summary = digest.summary.map { Optional($0) }, keyPoints = digest.keyPoints.map { Optional($0) }
+        var notes = digest.notes.map { Optional($0) }, tasks = digest.actionItems.map { Optional($0) }
+        for (position, slot) in slots.enumerated() {
+            let text = outcome.texts[position]
+            switch slot {
+            case .summary(let i): summary[i] = text.map { var line = digest.summary[i]; line.text = $0; return line }
+            case .keyPoint(let i): keyPoints[i] = text.map { var line = digest.keyPoints[i]; line.text = $0; return line }
+            case .note(let i): notes[i] = text.map { var line = digest.notes[i]; line.text = $0; return line }
+            case .task(let i):
+                guard let text else { tasks[i] = nil; continue }
+                var task = digest.actionItems[i]
+                if let colon = text.range(of: ": ") {
+                    let owner = text[..<colon.lowerBound].trimmingCharacters(in: .whitespaces)
+                    let what = text[colon.upperBound...].trimmingCharacters(in: .whitespaces)
+                    if !owner.isEmpty, !what.isEmpty { task.owner = owner; task.task = what }
+                }
+                tasks[i] = task
+            }
+        }
+        var checked = digest
+        checked.summary = summary.compactMap { $0 }
+        checked.keyPoints = keyPoints.compactMap { $0 }
+        checked.notes = notes.compactMap { $0 }
+        checked.actionItems = tasks.compactMap { $0 }
+        checked.check = SummaryCheckReport(corrections: outcome.corrections, removed: outcome.removed)
+        return checked
     }
 }

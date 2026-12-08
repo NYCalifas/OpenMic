@@ -75,6 +75,12 @@ struct OnboardingTests {
         #expect(flow.canContinue)
     }
 
+    /// Cloud summaries are hidden until Apple approves Private Cloud Compute (2026-12-08).
+    @Test func cloudChoiceIsHiddenByDefault() {
+        #expect(!OnboardingFlow().steps.contains(.intelligence))
+        #expect(OnboardingFlow(includesIntelligence: true).steps.contains(.intelligence))
+    }
+
     @Test func backGoesToPreviousStep() {
         var flow = OnboardingFlow()
         flow.advance(); flow.advance()

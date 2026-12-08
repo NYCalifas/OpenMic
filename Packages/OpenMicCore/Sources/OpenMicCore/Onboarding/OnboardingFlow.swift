@@ -22,10 +22,18 @@ public struct OnboardingFlow: Sendable, Equatable {
     public var answers = Answers()
     /// The location step is optional and can be turned off for a simpler flow.
     public var includesLocation: Bool
+    /// The on-device vs cloud choice. Hidden until Apple approves OpenMic for
+    /// Private Cloud Compute (Harvey 2026-12-08): on device is the only option.
+    public var includesIntelligence: Bool
 
-    public init(includesLocation: Bool = true) { self.includesLocation = includesLocation }
+    public init(includesLocation: Bool = true, includesIntelligence: Bool = false) {
+        self.includesLocation = includesLocation
+        self.includesIntelligence = includesIntelligence
+    }
 
-    public var steps: [Step] { Step.allCases.filter { includesLocation || $0 != .location } }
+    public var steps: [Step] {
+        Step.allCases.filter { (includesLocation || $0 != .location) && (includesIntelligence || $0 != .intelligence) }
+    }
     public var progress: Double {
         let index = steps.firstIndex(of: step) ?? 0
         return Double(index) / Double(max(1, steps.count - 1))
