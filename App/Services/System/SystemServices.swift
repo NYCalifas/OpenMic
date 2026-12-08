@@ -58,6 +58,15 @@ struct SystemPermissions: PermissionsProviding {
 
     func requestNotifications() async -> Bool { await Self.requestNotificationAccess() }
 
+    /// Current notification permission, so a step can show "Allowed" without asking again.
+    nonisolated static func notificationStatus() async -> PermissionStatus {
+        switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral: .granted
+        case .denied: .denied
+        default: .notDetermined
+        }
+    }
+
     nonisolated static func requestNotificationAccess() async -> Bool {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
     }
@@ -74,7 +83,7 @@ struct NotificationService: NotificationScheduling {
         let resume = UNNotificationAction(identifier: Self.resumeAction, title: "Resume Listening",
                                           options: [.foreground])
         let category = UNNotificationCategory(identifier: Self.category, actions: [resume], intentIdentifiers: [])
-        UNUserNotificationCenter.current().setNotificationCategories([category])
+        UNUserNotificationCenter.current().setNotificationCategories([category, MinutesNotifier.category()])
     }
 
     func notifyPaused(_ reason: ListeningSupervisor.PauseReason) {
@@ -90,6 +99,25 @@ struct NotificationService: NotificationScheduling {
         content.interruptionLevel = .timeSensitive
         UNUserNotificationCenter.current().add(
             UNNotificationRequest(identifier: Self.pausedID, content: content, trigger: nil))
+    }
+
+    nonisolated static let stoppedID = "listening-stopped"
+
+    func armStoppedAlert(after seconds: TimeInterval) {
+        let content = UNMutableNotificationContent()
+        content.title = "Listening stopped"
+        content.body = "OpenMic is no longer listening. Tap to resume."
+        content.categoryIdentifier = Self.category
+        content.interruptionLevel = .timeSensitive
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(60, seconds), repeats: false)
+        UNUserNotificationCenter.current().add(   // same id replaces the pending one
+            UNNotificationRequest(identifier: Self.stoppedID, content: content, trigger: trigger))
+    }
+
+    func disarmStoppedAlert() {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [Self.stoppedID])
+        center.removeDeliveredNotifications(withIdentifiers: [Self.stoppedID])
     }
 
     func clearPaused() {

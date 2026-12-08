@@ -1,28 +1,149 @@
 import Foundation
 
-/// Small, deterministic understanding of time words in a question.
-/// Phase 2 replaces this with a Foundation Models tool call.
+/// Small, deterministic understanding of time words in a question:
+/// today, yesterday, this/last week or month, "last Tuesday", "in March",
+/// "3 days ago", "past 2 weeks".
 public enum DateHint {
+    public struct Match: Equatable, Sendable {
+        public let range: Range<Date>
+        /// Short phrase for "Searched … · last week".
+        public let label: String
+    }
+
     public static func range(in query: String, calendar: Calendar = .current, now: Date = Date()) -> Range<Date>? {
-        let q = query.lowercased()
+        match(in: query, calendar: calendar, now: now)?.range
+    }
+
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
+    public static func match(in query: String, calendar: Calendar = .current, now: Date = Date()) -> Match? {
+        let q = " " + query.lowercased().replacingOccurrences(of: "?", with: " ") + " "
         let today = calendar.startOfDay(for: now)
-        func day(_ offset: Int) -> Range<Date>? {
+        func days(_ offset: Int, count: Int = 1) -> Range<Date>? {
             guard let start = calendar.date(byAdding: .day, value: offset, to: today),
-                  let end = calendar.date(byAdding: .day, value: 1, to: start) else { return nil }
+                  let end = calendar.date(byAdding: .day, value: count, to: start) else { return nil }
             return start..<end
         }
-        func week(_ offset: Int) -> Range<Date>? {
-            guard let anchor = calendar.date(byAdding: .weekOfYear, value: offset, to: now),
-                  let interval = calendar.dateInterval(of: .weekOfYear, for: anchor) else { return nil }
+        func interval(_ unit: Calendar.Component, offset: Int) -> Range<Date>? {
+            guard let anchor = calendar.date(byAdding: unit, value: offset, to: now),
+                  let interval = calendar.dateInterval(of: unit, for: anchor) else { return nil }
             return interval.start..<interval.end
         }
-        if q.contains("yesterday") { return day(-1) }
-        if q.contains("last week") { return week(-1) }
-        if q.contains("this week") { return week(0) }
-        if q.contains("today") || q.contains("this morning") || q.contains("this afternoon") || q.contains("tonight") {
-            return day(0)
+        func make(_ range: Range<Date>?, _ label: String) -> Match? { range.map { Match(range: $0, label: label) } }
+
+        if q.contains(" yesterday ") { return make(days(-1), "yesterday") }
+        if q.contains(" last week ") { return make(interval(.weekOfYear, offset: -1), "last week") }
+        if q.contains(" this week ") { return make(interval(.weekOfYear, offset: 0), "this week") }
+        if q.contains(" last month ") { return make(interval(.month, offset: -1), "last month") }
+        if q.contains(" this month ") { return make(interval(.month, offset: 0), "this month") }
+        if q.contains(" today ") || q.contains(" this morning ") || q.contains(" this afternoon ")
+            || q.contains(" tonight ") || q.contains(" this evening ") {
+            return make(days(0), "today")
+        }
+
+        // "3 days ago", "2 weeks ago" → that day / that week.
+        if let (number, unit) = numberAndUnit(before: " ago ", in: q) {
+            switch unit {
+            case "day": return make(days(-number), "\(number) day\(number == 1 ? "" : "s") ago")
+            case "week": return make(interval(.weekOfYear, offset: -number), "\(number) week\(number == 1 ? "" : "s") ago")
+            case "month": return make(interval(.month, offset: -number), "\(number) month\(number == 1 ? "" : "s") ago")
+            default: break
+            }
+        }
+        // "past 2 weeks", "last 10 days" → up to now.
+        for prefix in [" past ", " last "] {
+            if let (number, unit) = numberAndUnit(after: prefix, in: q),
+               let component: Calendar.Component = ["day": .day, "week": .weekOfYear, "month": .month][unit],
+               let start = calendar.date(byAdding: component, value: -number, to: today),
+               let end = calendar.date(byAdding: .day, value: 1, to: today) {
+                return Match(range: start..<end, label: "past \(number) \(unit)\(number == 1 ? "" : "s")")
+            }
+        }
+
+        // "last Tuesday", "on Monday" → the most recent such day (before today for "last").
+        let weekdays = calendar.weekdaySymbols.map { $0.lowercased() }
+        for (index, name) in weekdays.enumerated() where q.contains(" \(name) ") {
+            let target = index + 1
+            let current = calendar.component(.weekday, from: today)
+            var back = (current - target + 7) % 7
+            if back == 0 && q.contains(" last \(name) ") { back = 7 }
+            return make(days(-back), (back == 0 ? "today" : name.capitalized))
+        }
+
+        // "in March", "March" → that month, this year or last year if it hasn't come yet.
+        let months = calendar.monthSymbols.map { $0.lowercased() }
+        for (index, name) in months.enumerated() where mentionsMonth(name, in: q) {
+            var year = calendar.component(.year, from: now)
+            if index + 1 > calendar.component(.month, from: now) { year -= 1 }
+            guard let start = calendar.date(from: DateComponents(year: year, month: index + 1, day: 1)),
+                  let end = calendar.date(byAdding: .month, value: 1, to: start) else { return nil }
+            return Match(range: start..<end, label: name.capitalized)
         }
         return nil
+    }
+
+    /// "May" is also a verb, so it needs "in/during/of/since May"; other months can stand alone.
+    static func mentionsMonth(_ name: String, in q: String) -> Bool {
+        let anchored = [" in ", " during ", " of ", " since ", " back in "].contains { q.contains($0 + name + " ") }
+            || q.contains(" in \(name.prefix(3)) ")
+        return name == "may" ? anchored : (anchored || q.contains(" \(name) "))
+    }
+
+    private static let numberWords = ["a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+                                      "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "couple": 2, "few": 3]
+
+    private static func unitAndNumber(_ words: [Substring]) -> (Int, String)? {
+        guard words.count >= 2 else { return nil }
+        let unitWord = String(words[words.count - 1])
+        let numberWord = String(words[words.count - 2])
+        guard let number = Int(numberWord) ?? numberWords[numberWord], number > 0, number < 400 else { return nil }
+        let unit = unitWord.hasSuffix("s") ? String(unitWord.dropLast()) : unitWord
+        guard ["day", "week", "month"].contains(unit) else { return nil }
+        return (number, unit)
+    }
+
+    static func numberAndUnit(before marker: String, in q: String) -> (Int, String)? {
+        guard let range = q.range(of: marker) else { return nil }
+        let words = q[..<range.lowerBound].split(separator: " ").suffix(2)
+        return unitAndNumber(Array(words))
+    }
+
+    static func numberAndUnit(after marker: String, in q: String) -> (Int, String)? {
+        guard let range = q.range(of: marker) else { return nil }
+        let words = q[range.upperBound...].split(separator: " ").prefix(2)
+        return unitAndNumber(Array(words))
+    }
+}
+
+/// Finds a person named in a question ("What did Maya say…").
+public enum PersonHint {
+    public static func match(in query: String, names: Set<String>) -> String? {
+        let words = Set(query.lowercased().split { !$0.isLetter && $0 != "'" }.map { $0.replacingOccurrences(of: "'s", with: "") })
+        return names.filter { $0.lowercased() != "me" && !$0.hasPrefix("Speaker ") }
+            .sorted { $0.count > $1.count }
+            .first { name in
+                let parts = name.lowercased().split(separator: " ").map(String.init)
+                return parts.first.map(words.contains) ?? false
+            }
+    }
+}
+
+/// Follow-up questions ("what about Daniel?", "when was that?") reuse the previous
+/// question for retrieval so pronouns and ellipses still find the right moments.
+public enum FollowUp {
+    static let openers = ["and ", "what about ", "how about ", "also ", "then ", "why ", "where was that", "when was that", "who else"]
+    static let pronouns: Set<String> = ["he", "she", "they", "them", "him", "her", "it", "that", "this", "those", "there"]
+
+    public static func isFollowUp(_ question: String) -> Bool {
+        let q = question.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        if openers.contains(where: q.hasPrefix) { return true }
+        let words = q.split { !$0.isLetter }.map(String.init)
+        return words.count <= 8 && words.contains(where: pronouns.contains)
+    }
+
+    /// The text to search with: the follow-up plus what it refers back to.
+    public static func retrievalQuery(_ question: String, previous: String?) -> String {
+        guard let previous, isFollowUp(question) else { return question }
+        return previous + " " + question
     }
 }
 

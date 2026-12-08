@@ -3,6 +3,13 @@ public enum SettingsKey {
     public static let processingMode = "processingMode"
     public static let keepAudio = "keepAudio"
     public static let retentionDays = "retentionDays"
+    public static let flagLedger = "flagLedger"
+    /// ListeningLog JSON: when the iPhone was listening (Watch clips fill only the rest).
+    public static let listeningLog = "listeningLog"
+    /// WatchFlagStyle raw value; Double Tap only when unset.
+    public static let watchFlagStyle = "watchFlagStyle"
+    /// Bool, set once the Watch reports in; missing = not known yet.
+    public static let watchSupportsDoubleTap = "watchSupportsDoubleTap"
     public static let conversationGapSeconds = "conversationGapSeconds"
     public static let vadSensitivity = "vadSensitivity"
     public static let intelligenceProvider = "intelligenceProvider"
@@ -10,6 +17,49 @@ public enum SettingsKey {
     public static let consentVersion = "consentVersion"
     public static let consentDate = "consentDate"
     public static let wantsListening = "wantsListening"
+    public static let personalVocabulary = "personalVocabulary"
+    public static let remindersSync = "remindersSync"
+    public static let remindersListID = "remindersListID"
+    public static let tasksList = "tasksList"
+    public static let tasksGrouping = "tasksGrouping"
+    public static let talkTimeLedger = "talkTimeLedger"
+    public static let placeBook = "placeBook"
+    /// PeopleBook JSON: people the user can assign to-dos to (name + relationship, no voice data).
+    public static let peopleBook = "peopleBook"
+    public static let speakToAsk = "speakToAsk"
+    /// Last time capture was confirmed alive (gap marker after iOS closes the app).
+    public static let listeningHeartbeat = "listeningHeartbeat"
+    public static let micChoice = "micChoice"
+    /// Recognize people the user chose to remember (with their consent). Off by default.
+    public static let recognizeOthers = "recognizeOthers"
+    /// "Use voice to learn who's speaking": hold audio for 24 h so naming a speaker can teach
+    /// OpenMic that voice, even when "Keep audio recordings" is off. Off by default.
+    public static let voiceLearning = "voiceLearning"
+    /// AskSendDelay raw value; Fast (1 s) when unset.
+    public static let askSendDelay = "askSendDelay"
+    /// AskSuggestionStyle raw value; Smarter list when unset.
+    public static let askSuggestionStyle = "askSuggestionStyle"
+    /// Read the user's calendar (on device) to spot meetings and write minutes. Off by default.
+    public static let calendarMeetings = "calendarMeetings"
+    /// The user's first name: summaries say "you" instead of it. Optional.
+    public static let ownerName = "ownerName"
+    /// TranscriptStyle raw value; Paragraphs when unset.
+    public static let transcriptStyle = "transcriptStyle"
+    /// TranscriptCleanupMode raw value (absent = .smart).
+    public static let transcriptCleanup = "transcriptCleanup"
+    /// Check summaries against the transcript (absent = on).
+    public static let checkSummaries = "checkSummaries"
+    /// DismissedTasks JSON: to-dos the user marked "Not a to-do" (similar ones are skipped).
+    public static let dismissedTasks = "dismissedTasks"
+    /// Settings › Meeting Minutes.
+    public static let minutesEmail = "minutesEmail"
+    /// MinutesSendMode raw value; Ask when unset.
+    public static let minutesSendMode = "minutesSendMode"
+    public static let minutesOnlyCalendar = "minutesOnlyCalendar"
+    public static let minutesIncludeActions = "minutesIncludeActions"
+    public static let minutesIncludeDiscussion = "minutesIncludeDiscussion"
+    public static let minutesUseName = "minutesUseName"
+    public static let minutesIncludeTranscript = "minutesIncludeTranscript"
 }
 
 public enum ProcessingMode: String, CaseIterable, Identifiable, Sendable {

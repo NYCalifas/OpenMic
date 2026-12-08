@@ -1,5 +1,6 @@
 import Foundation
 import NaturalLanguage
+import os
 import OpenMicCore
 
 /// On-device text embeddings for semantic recall.
@@ -18,6 +19,11 @@ final class AppleSentenceEmbedding: EmbeddingProviding, @unchecked Sendable {
     init(language: NLLanguage = .english) {
         embedding = NLEmbedding.sentenceEmbedding(for: language)
         modelID = "apple.sentence.\(language.rawValue).r\(embedding?.revision ?? 0)"
+        if embedding == nil {
+            // Ask still works: passages are stored and ranked by keywords only.
+            Logger(subsystem: "app.openmic", category: "recall")
+                .error("Sentence embedding unavailable for \(language.rawValue, privacy: .public); keyword search only")
+        }
     }
 
     func embed(_ text: String) -> [Float]? {

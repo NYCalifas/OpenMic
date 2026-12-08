@@ -19,6 +19,12 @@ import os
 final class ConversationProcessor {
     private(set) var isProcessing = false
     private(set) var pendingCount = 0
+    /// Conversations still to transcribe or summarize (not counting failed ones).
+    private(set) var waitingConversations = 0
+    /// Conversations whose audio couldn't be transcribed (Try Again).
+    private(set) var failedCount = 0
+    /// This run's order and progress ("Processing 2 of 4", Now / Next / Waiting · 4th).
+    private(set) var queue = ProcessingQueue()
     private(set) var lastError: OpenMicError?
 
     struct Dependencies {
@@ -31,13 +37,26 @@ final class ConversationProcessor {
         var conditions: DeviceConditionsProviding
         var background: BackgroundProcessingScheduling
         var settings: SettingsStore
+        var reminders: RemindersSyncing?
+        /// Spots meetings from the user's calendar (opt-in). Nil = off.
+        var calendar: CalendarProviding? = nil
+        /// The owner's enrolled voice, for labeling "Me" automatically. Nil = off.
+        var voiceProfiles: VoiceProfileStoring? = nil
+        /// "Minutes ready" notifications (Settings › Meeting Minutes). Nil = off.
+        var minutes: MinutesNotifying? = nil
+        /// Transcript cleanup (Settings › Transcripts). Nil = off.
+        var cleaner: TranscriptCleaning? = nil
         var now: @MainActor () -> Date = { .now }
     }
 
     /// Below this many words a "conversation" is noise ("ok", "thanks") and is dropped.
     static let minimumWords = 8
     /// ~1 h of 16 kHz audio ≈ 230 MB. Longer sessions use FluidAudio's streaming diarizer (Phase 2).
-    static let maxDiarizationSamples = 16_000 * 3_600
+    /// Speaker labeling runs on windows this long, so memory stays about 40 MB.
+    static let diarizationWindow: TimeInterval = 600
+    /// With "Use voice to learn who's speaking" on (and Keep audio off), audio is held this
+    /// long after a conversation ends so "This is me" / "Remember voice" can learn from it.
+    static let voiceLearningHold: TimeInterval = 24 * 3600
 
     let context: ModelContext
     private let deps: Dependencies
@@ -79,6 +98,86 @@ final class ConversationProcessor {
         refreshPendingCount()
     }
 
+    /// A clip recorded on the Watch while the iPhone wasn't listening (backup mic). It can
+    /// arrive long after it was recorded, so it joins the nearest unfinished conversation
+    /// by time, or starts its own; it never reopens a summarized one. Returns false if the
+    /// file couldn't be stored.
+    @discardableResult
+    func importWatchClip(_ clip: WatchClip, from file: URL) -> Bool {
+        let destination = deps.audioStore.url(for: clip.fileName)
+        do {
+            if FileManager.default.fileExists(atPath: destination.path) { return true }   // already have it
+            try FileManager.default.moveItem(at: file, to: destination)
+        } catch {
+            log.error("Watch clip not stored: \(error.localizedDescription)")
+            return false
+        }
+        lastWatchClipArrival = deps.now()
+        let gap = deps.settings.conversationGap
+        let lower = clip.startedAt.addingTimeInterval(-gap), upper = clip.endedAt.addingTimeInterval(gap)
+        let nearby = ((try? context.fetch(FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.endedAt >= lower && $0.startedAt <= upper }))) ?? []).live
+        let candidates = nearby.map {
+            LateClipPlacement.Candidate(id: $0.id, start: $0.startedAt, end: $0.endedAt, isOpen: $0.acceptsLateAudio)
+        }
+        let conversation: Conversation
+        if let id = LateClipPlacement.pick(start: clip.startedAt, end: clip.endedAt, candidates: candidates, gap: gap),
+           let match = nearby.first(where: { $0.id == id }) {
+            conversation = match
+        } else {
+            conversation = Conversation(startedAt: clip.startedAt)
+            conversation.endedAt = clip.endedAt
+            context.insert(conversation)
+        }
+        conversation.startedAt = min(conversation.startedAt, clip.startedAt)
+        conversation.endedAt = max(conversation.endedAt, clip.endedAt)
+        conversation.status = .pending
+        conversation.audioClips.append(AudioClipRef(fileName: clip.fileName, startedAt: clip.startedAt, endedAt: clip.endedAt))
+        context.insert(PendingAudio(fileName: clip.fileName, startedAt: clip.startedAt,
+                                    endedAt: clip.endedAt, conversationID: conversation.id))
+        save()
+        refreshPendingCount()
+        return true
+    }
+
+    /// When the iPhone itself captured speech around [start, end] (Watch clips excluded).
+    func iPhoneSpeech(from start: Date, to end: Date) -> [DateInterval] {
+        let lower = start.addingTimeInterval(-3600), upper = end.addingTimeInterval(3600)
+        let nearby = ((try? context.fetch(FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.endedAt >= lower && $0.startedAt <= upper }))) ?? []).live
+        return nearby.flatMap(\.audioClips)
+            .filter { !WatchClip.isWatchFile($0.fileName) && $0.endedAt >= start && $0.startedAt <= end }
+            .map { DateInterval(start: $0.startedAt, end: max($0.endedAt, $0.startedAt)) }
+    }
+
+    /// While the Watch records, a clip arrives about once a minute: hold Watch
+    /// conversations open until clips stop arriving, so they aren't summarized in pieces.
+    static let watchArrivalWindow: TimeInterval = 90
+    private var lastWatchClipArrival: Date?
+
+    private func isWaitingForWatchAudio(_ conversation: Conversation) -> Bool {
+        guard let lastWatchClipArrival,
+              deps.now().timeIntervalSince(lastWatchClipArrival) < Self.watchArrivalWindow else { return false }
+        return conversation.audioClips.contains { WatchClip.isWatchFile($0.fileName) }
+    }
+
+    /// Clips whose recording was cut off when iOS closed the app: the file is on disk
+    /// but was never queued. Queue them so that speech isn't lost. Call at launch,
+    /// before listening starts.
+    func recoverInterruptedClips() {
+        let pending = Set(((try? context.fetch(FetchDescriptor<PendingAudio>())) ?? []).map(\.fileName))
+        let attached = Set(((try? context.fetch(FetchDescriptor<Conversation>())) ?? []).flatMap { $0.audioClips.map(\.fileName) })
+        let orphans = deps.audioStore.storedClips()
+            .filter { !pending.contains($0.fileName) && !attached.contains($0.fileName) && $0.duration >= 1 }
+            .sorted { $0.createdAt < $1.createdAt }
+        for clip in orphans {
+            log.info("Recovered a clip cut off by app termination (\(Int(clip.duration)) s)")
+            enqueue(CapturedSegment(fileName: clip.fileName, startedAt: clip.createdAt,
+                                    endedAt: clip.createdAt.addingTimeInterval(clip.duration)))
+        }
+        if !orphans.isEmpty { closeConversationIfIdle(force: true) }
+    }
+
     /// Closes the open conversation if the silence gap has passed (or `force`).
     /// Returns true when a conversation was closed.
     @discardableResult
@@ -109,9 +208,11 @@ final class ConversationProcessor {
         guard !isProcessing else { return }
         isProcessing = true
         defer { isProcessing = false; refreshPendingCount() }
+        defer { queue = ProcessingQueue() }
         do {
-            try await transcribePending()
-            try await finishClosedConversations()
+            if deps.conditions.isCharging { resetFailedClips(olderThan: 3600) }   // retry by themselves while charging
+            try await processQueue()
+            await retryWaitingSummaries()
         } catch is CancellationError {
             log.info("Processing cancelled (will resume next time)")
         } catch let error as OpenMicError {
@@ -121,90 +222,705 @@ final class ConversationProcessor {
         }
     }
 
-    private func transcribePending() async throws {
-        let queue = try context.fetch(FetchDescriptor<PendingAudio>(sortBy: [SortDescriptor(\.startedAt)]))
-        for item in queue {
-            try Task.checkCancellation()
-            let conversationID = item.conversationID
-            guard let conversation = try context.fetch(
-                FetchDescriptor<Conversation>(predicate: #Predicate { $0.id == conversationID })).first
-            else {
-                deps.audioStore.delete(item.fileName)
-                context.delete(item)
-                continue
+    /// One conversation at a time, oldest first: transcribe all its clips, then (once it has
+    /// closed) label speakers and summarize, before moving on. Conversations that arrive during
+    /// the run join the end of the line.
+    private func processQueue() async throws {
+        queue = ProcessingQueue(items: workList())
+        var rounds = 0
+        while rounds < 3 {
+            rounds += 1
+            for id in queue.order where !queue.finished.contains(id) {
+                try Task.checkCancellation()
+                guard let conversation = fetchConversation(id) else { queue.finish(id); continue }
+                queue.start(id, stage: .transcribing)
+                try await transcribeClips(of: conversation)
+                if conversation !== currentConversation, conversation.status == .transcribed,
+                   !isWaitingForWatchAudio(conversation) {
+                    queue.setStage(.summarizing)
+                    try await finish(conversation)
+                }
+                queue.finish(id)
+                refreshPendingCount()
             }
-            do {
-                let lines = try await deps.transcriber.transcribe(fileURL: deps.audioStore.url(for: item.fileName))
-                for line in lines {
-                    let segment = TranscriptSegment(startedAt: item.startedAt.addingTimeInterval(line.start),
-                                                    endedAt: item.startedAt.addingTimeInterval(line.end),
-                                                    text: line.text)
-                    segment.conversation = conversation
-                    context.insert(segment)
-                }
-                context.delete(item)   // audio stays until diarization, then is deleted
-                if conversation !== currentConversation, !hasPendingAudio(for: conversation.id, excluding: item.id) {
-                    conversation.status = .transcribed
-                }
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                item.attempts += 1
-                log.error("Transcription failed (attempt \(item.attempts)): \(error.localizedDescription)")
-                if !processingRetry.shouldRetry(afterAttempt: item.attempts) {
-                    context.delete(item)
-                    conversation.status = .failed
-                    report((error as? OpenMicError) ?? .transcriptionFailed(error.localizedDescription))
-                }
-                // Keep going with other clips; this one retries next pass.
-            }
-            save()
+            let more = workList()
+            guard !more.isEmpty, more.contains(where: { !queue.finished.contains($0.id) }) else { return }
+            queue.append(more)
         }
     }
 
-    private func finishClosedConversations() async throws {
+    /// Conversations with clips to transcribe or a transcript to summarize, oldest first.
+    private func workList() -> [ProcessingQueue.Item] {
+        let clips = ((try? context.fetch(FetchDescriptor<PendingAudio>())) ?? []).filter { $0.failedAt == nil }
+        var ids = Set(clips.map(\.conversationID))
         let transcribed = ConversationStatus.transcribed.rawValue
-        let ready = try context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == transcribed }))
-        for conversation in ready where conversation !== currentConversation {
-            try Task.checkCancellation()
-            guard Chunker.wordCount(conversation.plainTranscript) >= Self.minimumWords else {
-                deleteAudio(of: conversation)
-                context.delete(conversation)
-                save()
-                continue
+        let ready = (try? context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == transcribed }))) ?? []
+        ids.formUnion(ready.filter { $0 !== currentConversation }.map(\.id))
+        var items: [ProcessingQueue.Item] = []
+        for id in ids {
+            if let conversation = fetchConversation(id) {
+                items.append(.init(id: id, startedAt: conversation.startedAt))
+            } else {
+                // Clips whose conversation is gone: clean up.
+                for clip in clips where clip.conversationID == id {
+                    deps.audioStore.delete(clip.fileName)
+                    context.delete(clip)
+                }
             }
-            await labelSpeakers(in: conversation)
-            if !deps.settings.keepAudio { deleteAudio(of: conversation) }
+        }
+        return items
+    }
+
+    private func fetchConversation(_ id: UUID) -> Conversation? {
+        try? context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.id == id })).first
+    }
+
+    /// Names and words likely in this conversation: corrections first, then People and attendees.
+    private func recognitionHints(for conversation: Conversation) -> [String] {
+        var seen = Set<String>()
+        return (deps.settings.personalVocabulary.terms + deps.settings.peopleNames + conversation.calendarAttendees)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+    }
+
+    private func transcribeClips(of conversation: Conversation) async throws {
+        let conversationID = conversation.id
+        let clips = try context.fetch(FetchDescriptor<PendingAudio>(
+            predicate: #Predicate { $0.conversationID == conversationID }, sortBy: [SortDescriptor(\.startedAt)]))
+        let hints = recognitionHints(for: conversation)
+        // Saving after every clip made every list on screen reload hundreds of times
+        // for a long conversation. Save at most every 15 s, and at the end.
+        var lastSave = deps.now()
+        defer { save() }
+
+        // One continuous pass per ≤10-minute window: sentences that cross a clip edge stay
+        // whole and the recognizer keeps earlier context. If that fails, go clip by clip.
+        let pending = clips.filter { $0.failedAt == nil }
+        let byName = Dictionary(pending.map { ($0.fileName, $0) }, uniquingKeysWith: { first, _ in first })
+        let refs = pending.map { AudioClipRef(fileName: $0.fileName, startedAt: $0.startedAt, endedAt: $0.endedAt) }
+        let windows = SpeakerWindows.plan(refs.map { (id: $0, duration: $0.endedAt.timeIntervalSince($0.startedAt)) },
+                                          maxDuration: Self.diarizationWindow)
+        for window in windows {
+            try Task.checkCancellation()
+            let items = window.compactMap { byName[$0.fileName] }
+            if window.count > 1, await transcribeAsOneStream(window, items: items, into: conversation, hints: hints) {
+                // done
+            } else {
+                for item in items {
+                    try Task.checkCancellation()
+                    try await transcribeClip(item, into: conversation, hints: hints)
+                }
+            }
+            if deps.now().timeIntervalSince(lastSave) >= 15 {
+                save()
+                lastSave = deps.now()
+            }
+        }
+    }
+
+    /// Returns false when continuous transcription isn't possible (then each clip is done alone).
+    private func transcribeAsOneStream(_ window: [AudioClipRef], items: [PendingAudio], into conversation: Conversation,
+                                       hints: [String]) async -> Bool {
+        do {
+            let store = deps.audioStore
+            let (samples, offsets) = try await Task.detached(priority: .utility) {
+                try store.loadSamples(of: window)
+            }.value
+            guard !samples.isEmpty else { return false }
+            let lines = try await deps.transcriber.transcribe(samples: samples, vocabulary: hints)
+            let timeline = ClipTimeline(window.compactMap { clip in
+                offsets[clip.fileName].map { ClipTimeline.Clip(id: clip.fileName, offset: $0, startedAt: clip.startedAt) }
+            })
+            for line in lines {
+                guard let start = timeline.date(at: line.start), let end = timeline.date(at: line.end) else { continue }
+                let segment = TranscriptSegment(startedAt: start, endedAt: max(start, end), text: line.text)
+                segment.recordedOnWatch = timeline.clip(at: line.start).map { WatchClip.isWatchFile($0.id) } ?? false
+                segment.conversation = conversation
+                context.insert(segment)
+            }
+            for item in items { context.delete(item) }   // audio stays until diarization, then is deleted
+            if conversation !== currentConversation, !hasPendingAudio(for: conversation.id, excluding: items.map(\.id)) {
+                conversation.status = .transcribed
+            }
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            log.info("Continuous transcription unavailable, going clip by clip: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    private func transcribeClip(_ item: PendingAudio, into conversation: Conversation, hints: [String]) async throws {
+        do {
+            let lines = try await deps.transcriber.transcribe(fileURL: deps.audioStore.url(for: item.fileName),
+                                                              vocabulary: hints)
+            for line in lines {
+                let segment = TranscriptSegment(startedAt: item.startedAt.addingTimeInterval(line.start),
+                                                endedAt: item.startedAt.addingTimeInterval(line.end),
+                                                text: line.text)
+                segment.recordedOnWatch = WatchClip.isWatchFile(item.fileName)
+                segment.conversation = conversation
+                context.insert(segment)
+            }
+            context.delete(item)   // audio stays until diarization, then is deleted
+            if conversation !== currentConversation, !hasPendingAudio(for: conversation.id, excluding: [item.id]) {
+                conversation.status = .transcribed
+            }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            item.attempts += 1
+            log.error("Transcription failed (attempt \(item.attempts)): \(error.localizedDescription)")
+            if !processingRetry.shouldRetry(afterAttempt: item.attempts) {
+                // Keep the clip so Try Again (or the next charge) can retry it.
+                item.failedAt = deps.now()
+                conversation.status = .failed
+                report((error as? OpenMicError) ?? .transcriptionFailed(error.localizedDescription))
+            }
+            // Keep going with other clips; this one retries next pass.
+        }
+    }
+
+    private func finish(_ conversation: Conversation) async throws {
+        try Task.checkCancellation()
+        guard Chunker.wordCount(conversation.plainTranscript) >= Self.minimumWords else {
+            deleteAudio(of: conversation)
+            context.delete(conversation)
+            save()
+            return
+        }
+        await labelSpeakers(in: conversation)
+        // Audio is kept 24 h after a failed split so "Find Speakers Again" can work.
+        let holdForRetry = conversation.speakerIssue?.holdsAudio == true
+        if !deps.settings.keepAudio, !deps.settings.voiceLearning, !holdForRetry { deleteAudio(of: conversation) }
+        await cleanTranscript(of: conversation)      // speakers first, so cleanup sees who said what
+        await summarize(conversation)
+        recordTalkTime(of: [conversation])
+        promptMinutesIfNeeded(for: conversation)
+        save()
+    }
+
+    /// Ask mode: "Minutes ready" once per meeting, only after a work email is set.
+    private func promptMinutesIfNeeded(for conversation: Conversation) {
+        let defaults = deps.settings.defaults
+        let email = defaults.string(forKey: SettingsKey.minutesEmail)?.trimmingCharacters(in: .whitespaces) ?? ""
+        let mode = MinutesSendMode(rawValue: defaults.string(forKey: SettingsKey.minutesSendMode) ?? "") ?? .ask
+        let onlyCalendar = defaults.object(forKey: SettingsKey.minutesOnlyCalendar) as? Bool ?? true
+        guard let notifier = deps.minutes, !email.isEmpty, !conversation.summary.isEmpty,
+              MinutesEmail.shouldPrompt(mode: mode, isMeeting: conversation.kind == .meeting,
+                                        hasCalendarEvent: conversation.calendarTitle != nil,
+                                        onlyCalendarMeetings: onlyCalendar,
+                                        alreadyPrompted: conversation.minutesPromptedAt != nil) else { return }
+        conversation.minutesPromptedAt = deps.now()
+        notifier.minutesReady(conversationID: conversation.id, title: conversation.title)
+    }
+
+    // MARK: Try Again
+
+    /// Try Again on a failed conversation. Returns false when there is nothing left to retry
+    /// (its audio is already deleted and nothing was transcribed).
+    @discardableResult
+    func retry(_ conversation: Conversation) -> Bool {
+        let conversationID = conversation.id
+        let failed = (try? context.fetch(FetchDescriptor<PendingAudio>(
+            predicate: #Predicate { $0.conversationID == conversationID }))) ?? []
+        if !failed.isEmpty {
+            for clip in failed { clip.failedAt = nil; clip.attempts = 0 }
+            conversation.status = .pending
+        } else if !conversation.orderedSegments.isEmpty {
+            conversation.status = .transcribed      // transcript exists: just summarize again
+        } else {
+            // Failed before this version (clip records were dropped): re-queue audio still on disk.
+            let onDisk = conversation.audioClips.filter { FileManager.default.fileExists(atPath: deps.audioStore.url(for: $0.fileName).path) }
+            guard !onDisk.isEmpty else { return false }
+            for clip in onDisk {
+                context.insert(PendingAudio(fileName: clip.fileName, startedAt: clip.startedAt,
+                                            endedAt: clip.endedAt, conversationID: conversationID))
+            }
+            conversation.status = .pending
+        }
+        save()
+        refreshPendingCount()
+        return true
+    }
+
+    /// Failed clips get another go while charging, at most once an hour.
+    private func resetFailedClips(olderThan age: TimeInterval) {
+        let clips = (try? context.fetch(FetchDescriptor<PendingAudio>())) ?? []
+        let cutoff = deps.now().addingTimeInterval(-age)
+        for clip in clips {
+            guard let failedAt = clip.failedAt, failedAt < cutoff else { continue }
+            clip.failedAt = nil
+            clip.attempts = 0
+            if let conversation = fetchConversation(clip.conversationID), conversation.status == .failed {
+                conversation.status = .pending
+            }
+        }
+        save()
+    }
+
+    /// Problems that go away by themselves or once the user changes a setting.
+    static func isSummaryAvailabilityError(_ error: OpenMicError) -> Bool {
+        switch error {
+        case .appleIntelligenceOff, .appleIntelligenceDownloading, .summaryLanguageUnsupported, .intelligenceUnavailable: true
+        default: false
+        }
+    }
+
+    /// Summarizes conversations that were saved without a summary because Apple
+    /// Intelligence was off, downloading or busy. A few per pass to spare the battery.
+    func retryWaitingSummaries(limit: Int = 5) async {
+        guard deps.summarizer.isAvailable else { return }
+        let summarized = ConversationStatus.summarized.rawValue
+        var descriptor = FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.statusRaw == summarized && $0.needsSummaryUpdate && !$0.isArchived && $0.summary == "" },
+            sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
+        descriptor.fetchLimit = limit
+        for conversation in (try? context.fetch(descriptor)) ?? [] {
+            guard !Task.isCancelled else { return }
+            conversation.needsSummaryUpdate = false
             await summarize(conversation)
             save()
         }
     }
 
-    /// Re-run after the user renames speakers, so action items use real names.
+    /// Re-run after the user renames speakers or corrects the transcript.
+    /// Pinned or edited sentences and the user's to-do state are kept (SummaryMerge).
     func resummarize(_ conversation: Conversation) async {
         await summarize(conversation)
         save()
     }
 
+    // MARK: Transcript cleanup
+
+    /// Tidies the transcript with the surrounding lines as context (Settings › Transcripts).
+    /// What was heard is kept in `originalText`; lines the user edited or restored are left alone.
+    /// Each result must pass `TranscriptCleanup.accept`, so cleanup can't rewrite a line.
+    func cleanTranscript(of conversation: Conversation) async {
+        let mode = deps.settings.transcriptCleanup
+        guard mode != .asHeard, let cleaner = deps.cleaner, deps.summarizer.isAvailable else { return }
+        let segments = conversation.orderedSegments
+        var bySegment: [Int: TranscriptSegment] = [:]
+        var lines: [TranscriptCleanup.Line] = []
+        for (index, segment) in segments.enumerated() {
+            let heard = segment.cleanedByOpenMic ? (segment.originalText ?? segment.text) : segment.text
+            bySegment[index + 1] = segment
+            lines.append(.init(number: index + 1,
+                               speaker: segment.speakerKey.map(conversation.speakerName(for:)) ?? "Someone",
+                               text: heard))
+        }
+        let hints = recognitionHints(for: conversation)
+        for window in TranscriptCleanup.windows(lines) {
+            guard !Task.isCancelled else { return }
+            let results: [Int: String]
+            do {
+                results = try await cleaner.clean(window, mode: mode, hints: hints)
+            } catch {
+                log.info("Cleanup stopped: \(error.localizedDescription)")
+                return
+            }
+            for line in window.lines {
+                guard let segment = bySegment[line.number], !segment.isUserEdited, !segment.keepAsHeard,
+                      let result = results[line.number] else { continue }
+                if let cleaned = TranscriptCleanup.accept(original: line.text, cleaned: result, mode: mode) {
+                    segment.originalText = line.text
+                    segment.text = cleaned
+                    segment.cleanedByOpenMic = true
+                } else if segment.cleanedByOpenMic {
+                    segment.text = line.text          // a redo in a stricter mode: back to what was heard
+                    segment.originalText = nil
+                    segment.cleanedByOpenMic = false
+                }
+            }
+        }
+    }
+
+    /// Older conversations whose transcript hasn't been cleaned and checked yet.
+    func accuracyRedoCount() -> Int {
+        (try? context.fetchCount(accuracyRedoDescriptor())) ?? 0
+    }
+
+    /// Cleans up and re-summarizes older conversations, newest first. Pins, edits and to-dos are kept.
+    func redoAccuracy(progress: (Int, Int) -> Void) async {
+        let conversations = ((try? context.fetch(accuracyRedoDescriptor())) ?? []).filter { !$0.segments.isEmpty }
+        for (index, conversation) in conversations.enumerated() {
+            guard !Task.isCancelled, deps.summarizer.isAvailable else { return }
+            progress(index + 1, conversations.count)
+            await cleanTranscript(of: conversation)
+            await summarize(conversation)
+            save()
+        }
+    }
+
+    private func accuracyRedoDescriptor() -> FetchDescriptor<Conversation> {
+        let summarized = ConversationStatus.summarized.rawValue
+        return FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.statusRaw == summarized && !$0.isArchived && $0.summaryCheckedAt == nil },
+            sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
+    }
+
+    /// Conversations summarized before meeting minutes / the Gist that still have a transcript.
+    func olderSummaryCount() -> Int {
+        (try? context.fetchCount(olderSummariesDescriptor())) ?? 0
+    }
+
+    /// Rewrites older summaries in the new formats, newest first. Pins, edits and to-dos are kept.
+    func updateOlderSummaries(progress: (Int, Int) -> Void) async {
+        let conversations = (try? context.fetch(olderSummariesDescriptor())) ?? []
+        for (index, conversation) in conversations.enumerated() {
+            guard !Task.isCancelled, deps.summarizer.isAvailable else { return }
+            progress(index + 1, conversations.count)
+            await summarize(conversation)
+            save()
+        }
+    }
+
+    private func olderSummariesDescriptor() -> FetchDescriptor<Conversation> {
+        let summarized = ConversationStatus.summarized.rawValue
+        return FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.statusRaw == summarized && $0.kindRaw == nil && !$0.isArchived },
+            sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
+    }
+
+    /// The user picked a type from the badge: keep it and rewrite the summary in that format.
+    func setKind(_ kind: ConversationKind, for conversation: Conversation) async {
+        conversation.kind = kind
+        conversation.kindIsUserSet = true
+        conversation.kindReason = "you chose"
+        await resummarize(conversation)
+    }
+
+    /// Meeting or everyday: the calendar first (opt-in), then length, speakers, phrases and place.
+    /// A type the user picked is kept.
+    private func classify(_ conversation: Conversation) -> SummaryContext {
+        let event = deps.calendar?.event(overlapping: conversation.startedAt, conversation.endedAt)
+        if let event {
+            conversation.calendarTitle = event.title
+            conversation.calendarAttendees = event.attendees
+            conversation.calendarLocation = event.location
+            conversation.calendarStart = event.start
+            conversation.calendarEnd = event.end
+        }
+        if !conversation.kindIsUserSet {
+            let lines = conversation.orderedSegments
+            let result = ConversationKindDetector.detect(
+                start: conversation.startedAt, end: conversation.endedAt,
+                speakerCount: conversation.speakerKeys.count,
+                transcript: lines.map(\.text).joined(separator: " "),
+                placeName: conversation.placeName, event: event)
+            conversation.kind = result.kind
+            conversation.kindReason = result.reason
+        }
+        let kind = conversation.kind ?? .everyday
+        return SummaryContext(kind: kind,
+                              calendarTitle: kind == .meeting ? conversation.calendarTitle : nil,
+                              attendees: kind == .meeting ? conversation.calendarAttendees : [],
+                              nextMeeting: kind == .meeting ? event?.nextOccurrence : nil,
+                              ownerName: ownerName)
+    }
+
+    /// The user's first name from Settings, if set.
+    /// People the user added (Add Person). A coworker owning a to-do counts as work context.
+    private var peopleBook: PeopleBook {
+        guard let data = deps.settings.defaults.data(forKey: SettingsKey.peopleBook),
+              let book = try? JSONDecoder().decode(PeopleBook.self, from: data) else { return PeopleBook() }
+        return book
+    }
+
+    private var dismissedTasks: DismissedTasks {
+        guard let data = deps.settings.defaults.data(forKey: SettingsKey.dismissedTasks),
+              let list = try? JSONDecoder().decode(DismissedTasks.self, from: data) else { return DismissedTasks() }
+        return list
+    }
+
+    private var ownerName: String? {
+        let name = deps.settings.defaults.string(forKey: SettingsKey.ownerName)?.trimmingCharacters(in: .whitespaces) ?? ""
+        return name.isEmpty ? nil : name
+    }
+
     private func summarize(_ conversation: Conversation) async {
         if deps.summarizer.isAvailable {
             do {
-                let digest = try await deps.summarizer.digest(for: conversation.labeledTranscript)
-                conversation.title = digest.title
-                conversation.summary = digest.summary
-                conversation.keyPoints = digest.keyPoints
-                conversation.actionItems = digest.actionItems
-                conversation.topics = digest.topics
+                let numbered = NumberedTranscript(lines: conversation.transcriptLines, speakerName: conversation.speakerName(for:))
+                var context = classify(conversation)
+                context.checkAgainstTranscript = deps.settings.checkSummaries
+                let digest = try await deps.summarizer.digest(for: numbered.text, date: conversation.startedAt, context: context)
+                apply(digest, from: numbered, to: conversation, nextMeeting: context.nextMeeting)
+                conversation.summaryCheckedAt = digest.check == nil ? nil : deps.now()
+                conversation.summaryCorrections = digest.check.map { $0.corrections + $0.removed } ?? 0
+                if lastError.map(Self.isSummaryAvailabilityError) == true { lastError = nil }   // it works now
             } catch {
                 // Keep the transcript searchable even when summaries fail.
-                report((error as? OpenMicError) ?? .intelligenceUnavailable(error.localizedDescription))
+                let problem = (error as? OpenMicError) ?? .intelligenceUnavailable(error.localizedDescription)
+                report(problem)
                 applyFallbackTitle(to: conversation)
+                // Summarize it later, once Apple Intelligence is ready (not for content it declined).
+                if Self.isSummaryAvailabilityError(problem) { conversation.needsSummaryUpdate = true }
             }
         } else {
+            if let reason = deps.summarizer.unavailableError { report(reason) }
             applyFallbackTitle(to: conversation)
+            conversation.needsSummaryUpdate = true
         }
-        index(conversation)
+        await indexInBackground(conversation)
         conversation.status = .summarized
+    }
+
+    private func apply(_ digest: SummaryDigest, from numbered: NumberedTranscript, to conversation: Conversation,
+                       nextMeeting: Date? = nil) {
+        conversation.backfillSourcedItems()     // older conversations: keep the user's state when merging
+        let ownerName = ownerName
+        let people = peopleBook
+        let workContext = TaskTagRules.isWorkContext(placeName: conversation.placeName,
+                                                     hasCalendarEvent: conversation.calendarTitle != nil)
+        func sourced(_ line: SourcedLine) -> SourcedText {
+            SourcedText(text: OwnerVoice.rewrite(line.text, ownerName: ownerName), sourceIDs: numbered.sourceIDs(for: line.lines))
+        }
+        conversation.title = digest.title
+        // Lists of 3+ things become bullets in code, whatever the model wrote.
+        conversation.summaryItems = SummaryMerge.mergeTexts(existing: conversation.summaryItems, fresh: SummaryCleanup.expandLists(digest.summary.map {
+            var item = sourced($0)
+            item.group = $0.group
+            item.label = $0.label
+            return item
+        }))
+        conversation.keyPointItems = SummaryMerge.mergeTexts(existing: conversation.keyPointItems, fresh: digest.keyPoints.map(sourced))
+        var notes = digest.notes
+        // A repeating calendar meeting gives the next date when nobody said it.
+        if let next = nextMeeting, !notes.contains(where: { $0.section == .nextMeeting }) {
+            notes.append(SourcedLine(text: next.formatted(.dateTime.weekday(.abbreviated).month().day().hour().minute()),
+                                     section: .nextMeeting, date: next))
+        }
+        let freshNotes = notes.map {
+            var item = sourced($0)
+            item.section = $0.section
+            item.category = $0.category
+            item.date = $0.date
+            return item
+        }
+        // "Worth remembering" shouldn't repeat what the gist already says.
+        let remember = SummaryCleanup.removeRepeats(freshNotes.filter { $0.section == .remember }, of: conversation.summaryItems)
+        conversation.noteItems = SummaryMerge.mergeTexts(existing: conversation.noteItems,
+                                                         fresh: freshNotes.filter { $0.section != .remember || remember.contains($0) })
+        // Skip anything like a to-do the user already marked "Not a to-do".
+        let dismissed = dismissedTasks
+        let actionItems = digest.actionItems.filter { !dismissed.matches($0.task) }
+        conversation.taskItems = SummaryMerge.mergeTasks(existing: conversation.taskItems, fresh: actionItems.map {
+            // The owner's own first name means "Me". Raw labels like "Speaker 2" are kept as written,
+            // so naming that speaker later moves the to-do to them; until then it shows as Unassigned.
+            let owner = TaskOwner.normalize($0.owner, ownerName: ownerName) == TaskOwner.me ? TaskOwner.me : $0.owner
+            return TaskItem(task: OwnerVoice.rewrite($0.task, ownerName: ownerName), owner: owner, sourceIDs: numbered.sourceIDs(for: $0.lines),
+                            dueDate: $0.dueDate,
+                            tags: TaskTagRules.adjust($0.tags, kind: conversation.kind,
+                                                      isWorkContext: workContext || people.isCoworker(owner)))
+        })
+        conversation.topics = digest.topics
+        conversation.needsSummaryUpdate = false
+        conversation.syncMirrors()
+        pushReminders(for: conversation)
+    }
+
+    // MARK: Editing (the transcript is the source of truth)
+
+    /// Corrects a transcript line. Keeps what speech recognition heard, learns
+    /// repeated corrections as vocabulary, and flags the summary as out of date.
+    func editSegment(_ segment: TranscriptSegment, text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != segment.text, let conversation = segment.conversation else { return }
+        var vocabulary = deps.settings.personalVocabulary
+        vocabulary.learn(from: segment.text, to: trimmed)
+        deps.settings.personalVocabulary = vocabulary
+        if segment.originalText == nil { segment.originalText = segment.text }
+        segment.cleanedByOpenMic = false     // now the user's edit; what was heard stays in originalText
+        segment.text = trimmed
+        if segment.originalText == trimmed { segment.originalText = nil }
+        transcriptChanged(conversation)
+    }
+
+    /// Restores what speech recognition originally heard.
+    func revertSegment(_ segment: TranscriptSegment) {
+        guard let original = segment.originalText, let conversation = segment.conversation else { return }
+        segment.text = original
+        segment.originalText = nil
+        if segment.cleanedByOpenMic { segment.keepAsHeard = true }    // don't clean it up again
+        segment.cleanedByOpenMic = false
+        transcriptChanged(conversation)
+    }
+
+    /// Fixes who said a line (diarization mistakes).
+    func reassignSpeaker(of segment: TranscriptSegment, to key: String) {
+        guard segment.speakerKey != key, let conversation = segment.conversation else { return }
+        segment.speakerKey = key
+        transcriptChanged(conversation)
+    }
+
+    /// Saves direct edits to summary items and to-dos (no regeneration needed).
+    func commitEdits(to conversation: Conversation) {
+        conversation.syncMirrors()
+        pushReminders(for: conversation)
+        indexSummary(conversation)
+        save()
+    }
+
+    /// Changes one to-do (complete, reassign, snooze, delete…) and syncs it everywhere.
+    func updateTask(_ id: UUID, in conversation: Conversation, _ change: (inout TaskItem) -> Void) {
+        guard let index = conversation.taskItems.firstIndex(where: { $0.id == id }) else { return }
+        var item = conversation.taskItems[index]
+        let wasDone = item.isDone
+        change(&item)
+        if item.isDone != wasDone { item.completedAt = item.isDone ? deps.now() : nil }
+        conversation.taskItems[index] = item
+        commitEdits(to: conversation)
+    }
+
+    // MARK: Upgrades
+
+    /// Conversations summarized by an earlier build only have plain summary fields;
+    /// give them editable, source-linked items so their to-dos show up everywhere.
+    /// Runs once per app launch (it used to run on every return to the app, which
+    /// re-read every conversation on the main thread and made scrolling stutter).
+    private var didUpgradeThisLaunch = false
+
+    func upgradeLegacySummaries() async {
+        guard !didUpgradeThisLaunch else { return }
+        didUpgradeThisLaunch = true
+        let summarized = ConversationStatus.summarized.rawValue
+        let all = (try? context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == summarized }))) ?? []
+        var changed = false
+        for conversation in all where conversation.taskItems.isEmpty && conversation.summaryItems.isEmpty
+            && (!conversation.actionItems.isEmpty || !conversation.summary.isEmpty) {
+            conversation.backfillSourcedItems()
+            changed = true
+        }
+        // Summaries became searchable in this build.
+        for conversation in all where !conversation.chunks.contains(where: { $0.kind == .summary }) {
+            indexSummary(conversation)
+            changed = true
+        }
+        // Conversations that lost their passages (older builds skipped a chunk when the
+        // embedding model returned nothing), so Ask searched 0 conversations.
+        for conversation in all where !conversation.isArchived && !conversation.segments.isEmpty
+            && !conversation.chunks.contains(where: { $0.kind == .transcript }) {
+            await indexInBackground(conversation)
+            changed = true
+        }
+        // Add vectors to keyword-only chunks once the embedding model is available.
+        let keywordOnly = (try? context.fetch(FetchDescriptor<MemoryChunk>(predicate: #Predicate { $0.embeddingModel == "" }))) ?? []
+        let vectors = await Self.embedOffMain(keywordOnly.map(\.text), with: deps.embedder)
+        for (chunk, vector) in zip(keywordOnly, vectors) where !vector.isEmpty && !chunk.isDeleted {
+            chunk.embeddingInt8 = Data(VectorMath.quantize(vector))
+            chunk.embeddingModel = deps.embedder.modelID
+            changed = true
+        }
+        // Earlier summaries called the owner "Me" ("Me is reminded…"); say "you".
+        let voiceKey = "ownerVoiceV1"
+        if !deps.settings.defaults.bool(forKey: voiceKey) {
+            for conversation in all where Self.applyOwnerVoice(to: conversation) {
+                indexSummary(conversation)
+                changed = true
+            }
+            deps.settings.defaults.set(true, forKey: voiceKey)
+        }
+        // Compact older Float32 vectors to int8 (4× smaller, same ranking).
+        let compactedKey = "compactIndexV1"
+        if !deps.settings.defaults.bool(forKey: compactedKey) {
+            for chunk in (try? context.fetch(FetchDescriptor<MemoryChunk>())) ?? []
+            where chunk.embeddingInt8.isEmpty && !chunk.embeddingData.isEmpty {
+                chunk.embeddingInt8 = Data(VectorMath.quantize(VectorMath.decode([UInt8](chunk.embeddingData))))
+                chunk.embeddingData = Data()
+                changed = true
+            }
+            deps.settings.defaults.set(true, forKey: compactedKey)
+        }
+        if changed { save() }
+    }
+
+    // MARK: Talk time
+
+    private func recordTalkTime(of conversations: [Conversation]) {
+        var ledger = deps.settings.talkTimeLedger
+        for conversation in conversations {
+            ledger.record(conversation.id, start: conversation.startedAt, duration: conversation.duration)
+        }
+        deps.settings.talkTimeLedger = ledger
+    }
+
+    /// First launch with the ledger: count conversations already on this iPhone.
+    func seedTalkTimeIfNeeded() {
+        guard !deps.settings.talkTimeLedger.isSeeded else { return }
+        let summarized = ConversationStatus.summarized.rawValue
+        let existing = (try? context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == summarized }))) ?? []
+        recordTalkTime(of: existing)
+        var ledger = deps.settings.talkTimeLedger
+        ledger.isSeeded = true
+        deps.settings.talkTimeLedger = ledger
+    }
+
+    // MARK: Reminders
+
+    /// Mirrors this conversation's to-dos into Reminders (only "Me" items are kept there).
+    private func pushReminders(for conversation: Conversation) {
+        guard let reminders = deps.reminders, reminders.isEnabled else { return }
+        let notes = "From \"\(conversation.title)\" · \(conversation.startedAt.formatted(date: .abbreviated, time: .shortened))"
+        var items = conversation.taskItems
+        var changed = false
+        for index in items.indices {
+            guard items[index].isMine || items[index].reminderID != nil else { continue }
+            let id = reminders.push(items[index], notes: notes)
+            if id != items[index].reminderID {
+                items[index].reminderID = id
+                changed = true
+            }
+        }
+        if changed { conversation.taskItems = items }
+    }
+
+    /// After turning sync on: push every conversation.
+    func syncAllReminders() {
+        for conversation in (try? context.fetch(FetchDescriptor<Conversation>())) ?? [] {
+            pushReminders(for: conversation)
+        }
+        save()
+    }
+
+    /// Picks up to-dos completed (or reopened) in the Reminders app.
+    private var lastReminderPull: Date?
+
+    func pullReminderChanges() {
+        guard let reminders = deps.reminders, reminders.isEnabled else { return }
+        // Reads every conversation: at most every 5 minutes, not on every return to the app.
+        if let lastReminderPull, deps.now().timeIntervalSince(lastReminderPull) < 5 * 60 { return }
+        lastReminderPull = deps.now()
+        var dirty = false
+        for conversation in (try? context.fetch(FetchDescriptor<Conversation>())) ?? [] {
+            var items = conversation.taskItems
+            var changed = false
+            for index in items.indices {
+                guard let reminderID = items[index].reminderID, !items[index].isDeleted else { continue }
+                guard let completed = reminders.isCompleted(reminderID: reminderID) else {
+                    items[index].reminderID = nil      // deleted in Reminders: stop syncing, keep the to-do
+                    changed = true
+                    continue
+                }
+                if completed != items[index].isDone {
+                    items[index].setDone(completed, at: deps.now())
+                    changed = true
+                }
+            }
+            if changed {
+                conversation.taskItems = items
+                conversation.syncMirrors()
+                dirty = true
+            }
+        }
+        if dirty { save() }
+    }
+
+    private func transcriptChanged(_ conversation: Conversation) {
+        conversation.needsSummaryUpdate = !conversation.summaryItems.isEmpty || !conversation.summary.isEmpty
+        index(conversation)       // Ask uses the corrected text right away
+        save()
     }
 
     private func applyFallbackTitle(to conversation: Conversation) {
@@ -215,38 +931,270 @@ final class ConversationProcessor {
     // MARK: Speakers
 
     /// Runs on the whole conversation so "Speaker 2" means the same person throughout.
-    /// Failure is non-fatal: the conversation keeps going without labels.
+    /// Failure is non-fatal: the conversation keeps going without labels, and
+    /// `speakerIssue` records why so the People row can say so and offer a retry.
     private func labelSpeakers(in conversation: Conversation) async {
+        var issue: SpeakerIssue?
+        var heardAudio = false
         do {
-            let (samples, offsets) = try deps.audioStore.loadSamples(of: conversation.audioClips)
-            guard !samples.isEmpty, samples.count < Self.maxDiarizationSamples else { return }
-            let turns = try await deps.diarizer.diarize(samples: samples)
-            guard !turns.isEmpty else { return }
-            for segment in conversation.segments {
-                guard let clip = conversation.audioClips.first(where: {
-                    segment.startedAt >= $0.startedAt.addingTimeInterval(-0.5) && segment.startedAt <= $0.endedAt
-                }), let offset = offsets[clip.fileName] else { continue }
-                let start = offset + segment.startedAt.timeIntervalSince(clip.startedAt)
-                let end = offset + segment.endedAt.timeIntervalSince(clip.startedAt)
-                segment.speakerKey = SpeakerTurns.speaker(from: start, to: end, in: turns)
+            // Windows of ≤10 minutes keep memory flat however long the conversation is;
+            // voices are matched across windows so "Speaker 2" stays the same person.
+            let clips = conversation.audioClips.sorted { $0.startedAt < $1.startedAt }
+            let windows = SpeakerWindows.plan(clips.map { (id: $0, duration: $0.endedAt.timeIntervalSince($0.startedAt)) },
+                                              maxDuration: Self.diarizationWindow)
+            var stitcher = SpeakerWindows.Stitcher()
+            defer { recognizeSpeakers(in: conversation, voices: stitcher.speakerVoices) }
+            for window in windows {
+                // Reading up to 10 min of audio takes a moment: do it off the main thread
+                // so scrolling and taps stay responsive while a conversation is processed.
+                let store = deps.audioStore
+                let (samples, offsets) = try await Task.detached(priority: .utility) {
+                    try store.loadSamples(of: window)
+                }.value
+                guard !samples.isEmpty else { continue }
+                heardAudio = true
+                let diarized = try await deps.diarizer.diarizeWithVoices(samples: samples)
+                guard !diarized.turns.isEmpty else { continue }
+                let turns = stitcher.add(diarized.turns, voices: diarized.voices)
+                let names = Set(window.map(\.fileName))
+                for segment in conversation.segments {
+                    guard let clip = window.first(where: {
+                        segment.startedAt >= $0.startedAt.addingTimeInterval(-0.5) && segment.startedAt <= $0.endedAt
+                    }), names.contains(clip.fileName), let offset = offsets[clip.fileName] else { continue }
+                    let start = offset + segment.startedAt.timeIntervalSince(clip.startedAt)
+                    let end = offset + segment.endedAt.timeIntervalSince(clip.startedAt)
+                    segment.speakerKey = SpeakerTurns.speaker(from: start, to: end, in: turns)
+                }
             }
+            if !heardAudio { issue = .noAudio }
+        } catch OpenMicError.diarizationUnavailable {
+            log.error("Diarization models unavailable")
+            issue = .modelsUnavailable
         } catch {
             log.error("Diarization failed: \(error.localizedDescription)")
+            issue = .failed
         }
+        let labeled = conversation.segments.contains { $0.speakerKey != nil }
+        conversation.speakerIssue = labeled ? nil : (issue ?? .noVoices)
+    }
+
+    /// "Find Speakers Again": separates voices again while the audio is still held,
+    /// keeping any names already given. Returns the issue left, if any.
+    @discardableResult
+    func findSpeakersAgain(in conversation: Conversation) async -> SpeakerIssue? {
+        guard !conversation.isGone else { return nil }
+        await labelSpeakers(in: conversation)
+        if conversation.speakerIssue == nil {
+            if !deps.settings.keepAudio, !deps.settings.voiceLearning { deleteAudio(of: conversation) }
+            transcriptChanged(conversation)     // offers "Update summary" with who said what
+        } else {
+            save()
+        }
+        return conversation.speakerIssue
+    }
+
+    /// Gives a paragraph (or line) to a person chosen by name, reusing their key in
+    /// this conversation or adding one. `name: nil` makes a new, unnamed speaker.
+    @discardableResult
+    func assignSpeaker(_ segments: [TranscriptSegment], toName name: String?, in conversation: Conversation) -> String {
+        let keys = Array(Set(conversation.segments.compactMap(\.speakerKey)))
+        let key = SpeakerAssignment.key(for: name, names: conversation.speakerNames, existingKeys: keys)
+        if let name, conversation.speakerNames[key] == nil { conversation.speakerNames[key] = name }
+        for segment in segments { segment.speakerKey = key }
+        conversation.speakerIssue = nil
+        transcriptChanged(conversation)
+        return key
+    }
+
+    // MARK: Voices ("Me" and people you chose to remember)
+
+    /// Names speakers whose voice matches you ("Me") or someone you remembered with
+    /// their consent. Fairly-sure matches become suggestions ("Maya?") for you to confirm.
+    /// Very close matches refine that profile. Other voices are compared in memory only.
+    private func recognizeSpeakers(in conversation: Conversation, voices: [String: [Float]]) {
+        guard let store = deps.voiceProfiles, !voices.isEmpty else { return }
+        let owner = store.load().flatMap { $0.isUsable ? $0 : nil }
+        var people = deps.settings.recognizeOthers ? store.loadPeople() : []
+        guard owner != nil || !people.isEmpty else { return }
+        let present = Set(conversation.segments.compactMap(\.speakerKey))
+        let matches = VoiceMatcher.assign(speakers: voices.filter { present.contains($0.key) }, owner: owner,
+                                          people: people, taken: conversation.speakerNames)
+        var ownerProfile = owner
+        var peopleChanged = false
+        for (key, match) in matches {
+            if match.isSuggestion {
+                conversation.speakerSuggestions[key] = match.name
+                continue
+            }
+            conversation.speakerNames[key] = match.name
+            log.info("Recognized a voice (score \(match.score, format: .fixed(precision: 2)))")
+            guard match.score >= VoiceProfile.learnThreshold, let voice = voices[key] else { continue }
+            if let id = match.personID, let index = people.firstIndex(where: { $0.id == id }) {
+                people[index].profile.add(voice, at: deps.now())
+                peopleChanged = true
+            } else if match.personID == nil {
+                ownerProfile?.add(voice, at: deps.now())
+            }
+        }
+        if let ownerProfile, ownerProfile != owner { try? store.save(ownerProfile) }
+        if peopleChanged { try? store.savePeople(people) }
+    }
+
+    /// Sets up the profile from a ~30 s reading. Uses the longest talker in the
+    /// recording, so a short background voice doesn't become "you".
+    func enrollOwnerVoice(samples: [Float]) async throws -> VoiceProfile {
+        guard let store = deps.voiceProfiles else { throw OpenMicError.diarizationUnavailable }
+        guard let voice = try await dominantVoice(in: samples) else { throw OpenMicError.voiceNotHeard }
+        let profile = VoiceProfile(voice: voice, at: deps.now())
+        try store.save(profile)
+        return profile
+    }
+
+    /// Learns from the user marking a speaker as "Me". Returns whether the profile was updated.
+    @discardableResult
+    func learnOwnerVoice(from conversation: Conversation, speakerKey key: String) async -> Bool {
+        guard let store = deps.voiceProfiles, let voice = await voice(of: key, in: conversation) else { return false }
+        var profile = store.load() ?? VoiceProfile(voice: [])
+        profile.add(voice, at: deps.now())
+        do { try store.save(profile) } catch { return false }
+        return true
+    }
+
+    enum RememberResult: Equatable { case remembered, updated, noAudio }
+
+    /// Remembers (or refines) a person's voice. Call only after the user confirmed
+    /// that person agreed to be recognized. Without audio, nothing is stored.
+    func rememberVoice(of name: String, from conversation: Conversation, speakerKey key: String) async -> RememberResult {
+        guard let store = deps.voiceProfiles, let voice = await voice(of: key, in: conversation) else { return .noAudio }
+        var people = store.loadPeople()
+        let result: RememberResult
+        if let index = people.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            people[index].profile.add(voice, at: deps.now())
+            result = .updated
+        } else {
+            people.append(KnownVoice(name: name, profile: VoiceProfile(voice: voice, at: deps.now()), consentedAt: deps.now()))
+            result = .remembered
+        }
+        do { try store.savePeople(people) } catch { return .noAudio }
+        return result
+    }
+
+    /// One speaker's average voice, from this conversation's audio (only while it still
+    /// exists). Uses that speaker's lines only, capped at 2 minutes.
+    private func voice(of key: String, in conversation: Conversation) async -> [Float]? {
+        let lines = conversation.segments.filter { $0.speakerKey == key }
+        let clips = conversation.audioClips.filter { clip in
+            lines.contains { $0.startedAt >= clip.startedAt.addingTimeInterval(-0.5) && $0.startedAt <= clip.endedAt }
+        }.sorted { $0.startedAt < $1.startedAt }
+        guard !clips.isEmpty else { return nil }
+        do {
+            var window: [AudioClipRef] = []
+            var length: TimeInterval = 0
+            for clip in clips where length < 120 {
+                window.append(clip)
+                length += clip.endedAt.timeIntervalSince(clip.startedAt)
+            }
+            let (all, offsets) = try deps.audioStore.loadSamples(of: window)
+            var samples: [Float] = []
+            for line in lines {
+                guard let clip = window.first(where: {
+                    line.startedAt >= $0.startedAt.addingTimeInterval(-0.5) && line.startedAt <= $0.endedAt
+                }), let offset = offsets[clip.fileName] else { continue }
+                let rate = AudioFormat.sampleRate
+                let from = max(0, Int((offset + line.startedAt.timeIntervalSince(clip.startedAt)) * rate))
+                let to = min(all.count, Int((offset + line.endedAt.timeIntervalSince(clip.startedAt)) * rate))
+                if from < to { samples.append(contentsOf: all[from..<to]) }
+            }
+            guard samples.count >= Int(AudioFormat.sampleRate * 3) else { return nil }   // too little to learn from
+            return try await dominantVoice(in: samples)
+        } catch {
+            log.error("Couldn't read a voice: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    private func dominantVoice(in samples: [Float]) async throws -> [Float]? {
+        let result = try await deps.diarizer.diarizeWithVoices(samples: samples)
+        let talk = Dictionary(result.turns.map { ($0.speakerKey, $0.end - $0.start) }, uniquingKeysWith: +)
+        guard let main = talk.max(by: { $0.value < $1.value })?.key, let voice = result.voices[main], !voice.isEmpty else {
+            return nil
+        }
+        return voice
     }
 
     // MARK: Index
 
+    /// For a single edited conversation (user-initiated, small).
     private func index(_ conversation: Conversation) {
-        conversation.chunks.forEach { context.delete($0) }
         let chunks = Chunker.chunks(from: conversation.transcriptLines, speakerName: conversation.speakerName(for:))
-        for chunk in chunks {
-            guard let vector = deps.embedder.embed(chunk.text) else { continue }
+        insertChunks(chunks, vectors: chunks.map { deps.embedder.embed($0.text) ?? [] }, into: conversation)
+    }
+
+    /// Same as `index`, but the embeddings (the slow part) run off the main thread,
+    /// so processing a long conversation doesn't freeze the UI.
+    private func indexInBackground(_ conversation: Conversation) async {
+        let chunks = Chunker.chunks(from: conversation.transcriptLines, speakerName: conversation.speakerName(for:))
+        let vectors = await Self.embedOffMain(chunks.map(\.text), with: deps.embedder)
+        insertChunks(chunks, vectors: vectors, into: conversation)
+    }
+
+    private func insertChunks(_ chunks: [TextChunk], vectors: [[Float]], into conversation: Conversation) {
+        conversation.chunks.filter { $0.kind == .transcript }.forEach { context.delete($0) }
+        for (chunk, vector) in zip(chunks, vectors) {
+            // Store the chunk even without a vector: Ask falls back to keyword matching.
             let memory = MemoryChunk(startedAt: chunk.start, text: chunk.text,
-                                     embedding: vector, embeddingModel: deps.embedder.modelID)
+                                     embedding: vector, embeddingModel: vector.isEmpty ? "" : deps.embedder.modelID)
             memory.conversation = conversation
             context.insert(memory)
         }
+        indexSummary(conversation)
+    }
+
+    nonisolated static func embedOffMain(_ texts: [String], with embedder: EmbeddingProviding) async -> [[Float]] {
+        guard !texts.isEmpty else { return [] }
+        return await Task.detached(priority: .utility) { texts.map { embedder.embed($0) ?? [] } }.value
+    }
+
+    /// One searchable chunk with the summary, key points and to-dos. It outlives the
+    /// transcript when retention archives the conversation.
+    func indexSummary(_ conversation: Conversation) {
+        conversation.chunks.filter { $0.kind == .summary }.forEach { context.delete($0) }
+        let text = Self.summaryText(conversation)
+        guard !text.isEmpty else { return }
+        let vector = deps.embedder.embed(text) ?? []   // keyword-only if no vector
+        let memory = MemoryChunk(startedAt: conversation.startedAt, text: text, embedding: vector,
+                                 embeddingModel: vector.isEmpty ? "" : deps.embedder.modelID, kind: .summary)
+        memory.conversation = conversation
+        context.insert(memory)
+    }
+
+    /// Rewrites "Me …" in generated text to "You …". Returns whether anything changed.
+    private static func applyOwnerVoice(to conversation: Conversation) -> Bool {
+        func fix(_ items: [SourcedText]) -> [SourcedText] {
+            items.map { var item = $0; item.text = OwnerVoice.rewrite(item.text); return item }
+        }
+        let summary = fix(conversation.summaryItems), keyPoints = fix(conversation.keyPointItems)
+        let tasks = conversation.taskItems.map { var item = $0; item.task = OwnerVoice.rewrite(item.task); return item }
+        guard summary != conversation.summaryItems || keyPoints != conversation.keyPointItems
+                || tasks != conversation.taskItems else { return false }
+        conversation.summaryItems = summary
+        conversation.keyPointItems = keyPoints
+        conversation.taskItems = tasks
+        conversation.syncMirrors()
+        return true
+    }
+
+    static func summaryText(_ conversation: Conversation) -> String {
+        guard !conversation.summary.isEmpty || !conversation.keyPoints.isEmpty || !conversation.actionItems.isEmpty else { return "" }
+        var parts = ["Summary of \"\(conversation.title)\": \(conversation.summary)"]
+        if !conversation.keyPoints.isEmpty { parts.append("Key points: " + conversation.keyPoints.joined(separator: "; ")) }
+        for section in SummarySection.allCases where section != .decision && section != .remember {   // those are the key points
+            let notes = conversation.notes(section)
+            if !notes.isEmpty { parts.append("\(section.title): " + notes.map(\.text).joined(separator: "; ")) }
+        }
+        let tasks = conversation.visibleTasks.map { "\($0.owner): \($0.task)\($0.isDone ? " (done)" : "")" }
+        if !tasks.isEmpty { parts.append("To-dos: " + tasks.joined(separator: "; ")) }
+        return parts.joined(separator: "\n")
     }
 
     // MARK: Location
@@ -257,20 +1205,54 @@ final class ConversationProcessor {
             guard let fix = await location.fixForConversation() else { return }
             conversation.latitude = fix.latitude
             conversation.longitude = fix.longitude
-            conversation.placeName = await location.placeName(for: fix)
+            conversation.geocodedName = await location.placeName(for: fix)
+            conversation.placeName = conversation.geocodedName
             save()
         }
     }
 
     // MARK: Retention
 
+    /// Deletes audio held only for voice learning once it's older than 24 h, or right
+    /// away when voice learning is off. "Keep audio recordings" keeps everything.
+    func expireLearningAudio() {
+        guard !deps.settings.keepAudio else { return }
+        let cutoff = deps.settings.voiceLearning ? deps.now().addingTimeInterval(-Self.voiceLearningHold) : .distantFuture
+        let summarized = ConversationStatus.summarized.rawValue
+        let held = (try? context.fetch(FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.statusRaw == summarized && $0.endedAt < cutoff }))) ?? []
+        var changed = false
+        let retryCutoff = deps.now().addingTimeInterval(-Self.voiceLearningHold)
+        for conversation in held where !conversation.audioClips.isEmpty {
+            // Held for "Find Speakers Again" after a failed split: 24 h, like voice learning.
+            if conversation.speakerIssue?.holdsAudio == true, conversation.endedAt >= retryCutoff { continue }
+            deleteAudio(of: conversation)
+            changed = true
+        }
+        if changed { save() }
+    }
+
     func purge(olderThanDays days: Int) {
         guard days > 0, let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: deps.now()) else { return }
-        let old = (try? context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.endedAt < cutoff }))) ?? []
+        let old = (try? context.fetch(FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.endedAt < cutoff && !$0.isArchived }))) ?? []
         for conversation in old {
             if conversation === currentConversation { currentConversation = nil }
             deleteAudio(of: conversation)
-            context.delete(conversation)   // per-object delete so cascade rules apply
+            // Keep what was learned (summary, key points, to-dos); drop the transcript.
+            guard conversation.status == .summarized,
+                  !conversation.summary.isEmpty || !conversation.actionItems.isEmpty || !conversation.keyPoints.isEmpty else {
+                context.delete(conversation)   // nothing worth keeping
+                continue
+            }
+            if conversation.summaryItems.isEmpty { conversation.backfillSourcedItems() }
+            conversation.segments.forEach { context.delete($0) }
+            conversation.chunks.filter { $0.kind == .transcript }.forEach { context.delete($0) }
+            if !conversation.chunks.contains(where: { $0.kind == .summary }) { indexSummary(conversation) }
+            conversation.isArchived = true
+        }
+        for gap in (try? context.fetch(FetchDescriptor<ListeningGap>(predicate: #Predicate { $0.endedAt < cutoff }))) ?? [] {
+            context.delete(gap)
         }
         save()
     }
@@ -281,6 +1263,8 @@ final class ConversationProcessor {
         for item in (try? context.fetch(FetchDescriptor<PendingAudio>())) ?? [] { context.delete(item) }
         save()
         deps.audioStore.deleteAll()
+        deps.voiceProfiles?.delete()
+        deps.voiceProfiles?.deletePeople()
         refreshPendingCount()
     }
 
@@ -291,14 +1275,19 @@ final class ConversationProcessor {
         conversation.audioClips = []
     }
 
-    private func hasPendingAudio(for conversationID: UUID, excluding excluded: UUID? = nil) -> Bool {
+    private func hasPendingAudio(for conversationID: UUID, excluding excluded: [UUID] = []) -> Bool {
         let items = (try? context.fetch(FetchDescriptor<PendingAudio>(
             predicate: #Predicate { $0.conversationID == conversationID }))) ?? []
-        return items.contains { $0.id != excluded }
+        let skip = Set(excluded)
+        return items.contains { !skip.contains($0.id) && !$0.isDeleted }
     }
 
     private func refreshPendingCount() {
-        pendingCount = (try? context.fetchCount(FetchDescriptor<PendingAudio>())) ?? 0
+        let clips = (try? context.fetch(FetchDescriptor<PendingAudio>())) ?? []
+        pendingCount = clips.filter { $0.failedAt == nil }.count
+        waitingConversations = workList().count
+        let failed = ConversationStatus.failed.rawValue
+        failedCount = (try? context.fetchCount(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == failed }))) ?? 0
     }
 
     private func save() {

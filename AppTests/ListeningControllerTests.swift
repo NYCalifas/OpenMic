@@ -48,6 +48,69 @@ struct ListeningControllerTests {
         #expect(capture.startCalls == 2)
     }
 
+    @Test func appThatKeepsTheMicIsCheckedUntilFreeAndLeavesAGapMarker() async {
+        let clock = Box(Date(timeIntervalSince1970: 1_800_000_000))
+        let gaps = Box<[ListeningGapRecord]>([])
+        let controller = ListeningController(capture: capture, permissions: permissions, notifications: notifications,
+                                             settings: settings, isOnCall: { true }, now: { clock.value }, sleep: { _ in })
+        controller.onGap = { gaps.value.append($0) }
+        await controller.start()
+        #expect(notifications.stoppedAlertArmed)              // "Listening stopped" safety net armed
+        capture.failuresBeforeSuccess = 2                       // mic still busy for two checks
+        capture.emit(.interruptionBegan)                        // no "ended" ever arrives
+        clock.value = clock.value.addingTimeInterval(17)
+        for _ in 0..<500 where !controller.isListening { await Task.yield() }
+        #expect(controller.isListening)                         // resumed without a tap
+        #expect(notifications.paused.isEmpty)
+        #expect(gaps.value.count == 1 && gaps.value.first?.cause == .call && gaps.value.first?.duration == 17)
+    }
+
+    @Test func micChoiceIsRememberedAndFallsBackWithoutAirPods() async {
+        let controller = makeController()
+        await controller.start()
+        controller.switchMic(to: .airPods)
+        #expect(capture.micChoice == .airPods)
+        #expect(settings.micChoice == .airPods)
+        #expect(controller.activeMic == .airPods)
+        capture.airPodsConnected = false                 // AirPods taken out
+        controller.refreshActiveMic()
+        #expect(controller.activeMic == .iPhone)
+        #expect(controller.micChoice == .airPods)        // comes back when they reconnect
+        let relaunched = makeController()
+        #expect(relaunched.micChoice == .airPods)
+    }
+
+    @Test func gapLabelsSayWhy() async {
+        let clock = Box(Date(timeIntervalSince1970: 1_800_000_000))
+        let gaps = Box<[ListeningGapRecord]>([])
+        let controller = ListeningController(capture: capture, permissions: permissions, notifications: notifications,
+                                             settings: settings, now: { clock.value }, sleep: { _ in })
+        controller.onGap = { gaps.value.append($0) }
+        await controller.start()
+        capture.emit(.micMuted)
+        capture.emit(.interruptionBegan)
+        clock.value = clock.value.addingTimeInterval(30)
+        capture.emit(.interruptionEnded(shouldResume: true))
+        capture.emit(.interruptionBegan)                       // plain interruption, not on a call
+        clock.value = clock.value.addingTimeInterval(30)
+        capture.emit(.interruptionEnded(shouldResume: true))
+        #expect(gaps.value.map(\.cause) == [.micMuted, .otherApp])
+        #expect(gaps.value.first?.label().hasSuffix("(Mic muted)") == true)
+    }
+
+    @Test func userStopIsNotAGap() async {
+        let gaps = Box<[ListeningGapRecord]>([])
+        let controller = makeController()
+        controller.onGap = { gaps.value.append($0) }
+        await controller.start()
+        controller.stop()
+        await controller.start()
+        #expect(gaps.value.isEmpty)
+        controller.stop()
+        #expect(!notifications.stoppedAlertArmed)
+        #expect(settings.listeningHeartbeat == nil)
+    }
+
     @Test func failedRestartRetriesThenNotifies() async throws {
         let controller = makeController()
         await controller.start()
@@ -95,5 +158,25 @@ struct ListeningControllerTests {
         let segment = CapturedSegment(fileName: "a.m4a", startedAt: .now, endedAt: .now)
         capture.emit(.segment(segment))
         #expect(received.values == [segment])
+    }
+
+    @Test func dictationPausesCaptureWithoutChangingIntent() async {
+        let controller = makeController()
+        await controller.start()
+        controller.suspendForDictation()
+        #expect(!capture.isRunning)
+        #expect(settings.wantsListening)
+        capture.emit(.routeChanged)                      // session change from dictation is ignored
+        #expect(!capture.isRunning)
+        controller.resumeAfterDictation()
+        #expect(capture.isRunning)
+        #expect(controller.isListening)
+    }
+
+    @Test func dictationWhenNotListeningLeavesMicOff() async {
+        let controller = makeController()
+        controller.suspendForDictation()
+        controller.resumeAfterDictation()
+        #expect(!capture.isRunning)
     }
 }

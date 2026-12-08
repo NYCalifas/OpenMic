@@ -1,6 +1,11 @@
 included:
   - App
   - AppTests
+  - Shared
+  - Widgets
+  - WatchApp
+  - WatchWidgets
+  - WatchShared
   - Packages/OpenMicCore/Sources
   - Packages/OpenMicCore/Tests
 excluded:

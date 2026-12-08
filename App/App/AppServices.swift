@@ -19,6 +19,8 @@ struct AppServices {
     var permissions: PermissionsProviding
     var background: BackgroundProcessingScheduling
     var settings: SettingsStore
+    var reminders: RemindersSyncing?
+    var calendar: CalendarProviding?
 
     static func live(settings: SettingsStore = SettingsStore()) -> AppServices {
         let store = FileAudioStore()
@@ -35,6 +37,8 @@ struct AppServices {
             notifications: NotificationService(),
             permissions: SystemPermissions(),
             background: BackgroundTaskScheduler(identifier: RecordingCoordinator.processingTaskID),
-            settings: settings)
+            settings: settings,
+            reminders: RemindersSyncService(settings: settings),
+            calendar: CalendarService(settings: settings))
     }
 }

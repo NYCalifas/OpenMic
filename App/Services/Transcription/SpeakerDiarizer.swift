@@ -54,12 +54,27 @@ actor FluidAudioDiarizer: SpeakerDiarizing {
     }
 
     func diarize(samples: [Float]) async throws -> [SpeakerTurn] {
+        try await diarizeWithVoices(samples: samples).turns
+    }
+
+    func diarizeWithVoices(samples: [Float]) async throws -> (turns: [SpeakerTurn], voices: [String: [Float]]) {
         if prepared == nil { try await prepare() }
-        guard let prepared, !samples.isEmpty else { return [] }
+        guard let prepared, !samples.isEmpty else { return ([], [:]) }
         let result = try await prepared.manager.process(audio: samples)
-        return SpeakerTurns.normalize(result.segments.map {
+        let turns = SpeakerTurns.normalize(result.segments.map {
             (id: "\($0.speakerId)", start: Double($0.startTimeSeconds), end: Double($0.endTimeSeconds))
         })
+        // Average each speaker's segment embeddings (keys match `normalize`'s order).
+        var sums: [String: [Float]] = [:]
+        let keyFor = Dictionary(zip(result.segments.sorted { $0.startTimeSeconds < $1.startTimeSeconds }
+                                        .filter { $0.endTimeSeconds > $0.startTimeSeconds }
+                                        .map { "\($0.speakerId)" },
+                                    turns.map(\.speakerKey)), uniquingKeysWith: { first, _ in first })
+        for segment in result.segments {
+            guard let key = keyFor["\(segment.speakerId)"], !segment.embedding.isEmpty else { continue }
+            sums[key] = sums[key].map { zip($0, segment.embedding).map(+) } ?? segment.embedding
+        }
+        return (turns, sums)
     }
 }
 #endif

@@ -51,8 +51,17 @@ public struct ListeningSupervisor: Sendable, Equatable {
 
     public private(set) var state: State = .idle
     public let policy: RetryPolicy
+    /// While another app or a call holds the mic, check this often whether it's free again.
+    public let micCheckInterval: Double
+    /// Give up and ask the user after this many checks (default: 30 minutes).
+    public let micCheckLimit: Int
+    private var micChecks = 0
 
-    public init(policy: RetryPolicy = .microphoneRestart) { self.policy = policy }
+    public init(policy: RetryPolicy = .microphoneRestart, micCheckInterval: Double = 5, micCheckLimit: Int = 360) {
+        self.policy = policy
+        self.micCheckInterval = micCheckInterval
+        self.micCheckLimit = micCheckLimit
+    }
 
     /// Whether the user's intent is to be listening (drives the UI toggle).
     public var wantsListening: Bool { state != .idle }
@@ -85,24 +94,35 @@ public struct ListeningSupervisor: Sendable, Equatable {
             state = .listening
             return [.clearPausedNotification]
 
+        case (.listening, .interruptionBegan), (.recovering, .interruptionBegan):
+            // Some apps never send "interruption ended", so keep checking whether the
+            // mic is free instead of waiting for it.
+            state = .interrupted
+            micChecks = 0
+            return [.scheduleRetry(after: micCheckInterval)]
+
+        case let (.interrupted, .interruptionEnded(shouldResume)):
+            if shouldResume { state = .recovering(attempt: 1) }
+            // Without shouldResume, try anyway; a failed start keeps the checks going.
+            return [.startEngine]
+
+        case (.interrupted, .retryTimerFired), (.interrupted, .appBecameActive):
+            return [.startEngine]
+
+        case (.interrupted, .engineFailed(isPermissionError: false)):
+            micChecks += 1
+            guard micChecks < micCheckLimit else {
+                state = .paused(.interruptionNotResumable)
+                return [.notifyPaused(.interruptionNotResumable)]
+            }
+            return [.scheduleRetry(after: micCheckInterval)]
+
         case let (_, .engineFailed(isPermissionError)):
             if isPermissionError {
                 state = .paused(.permissionDenied)
                 return [.notifyPaused(.permissionDenied)]
             }
             return retry(after: currentAttempt)
-
-        case (.listening, .interruptionBegan), (.recovering, .interruptionBegan):
-            state = .interrupted
-            return []
-
-        case let (.interrupted, .interruptionEnded(shouldResume)):
-            if shouldResume {
-                state = .recovering(attempt: 1)
-                return [.startEngine]
-            }
-            state = .paused(.interruptionNotResumable)
-            return [.notifyPaused(.interruptionNotResumable)]
 
         case (.listening, .routeChanged):
             state = .recovering(attempt: 1)

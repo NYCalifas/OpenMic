@@ -1,15 +1,36 @@
+import OpenMicCore
 import SwiftUI
 
-enum AppTab: Hashable { case today, library, places, settings, ask }
+enum AppTab: Hashable { case today, library, places, tasks, ask }
+
+/// Cross-tab navigation (e.g. Today's tiles open To-dos or Library).
+@MainActor
+@Observable
+final class AppRouter {
+    var tab: AppTab = .today
+    /// Library shows only today's conversations until the filter is cleared.
+    var libraryTodayOnly = false
+
+    func openMyTodos() {
+        UserDefaults.standard.set(TaskBoard.List.mine.rawValue, forKey: SettingsKey.tasksList)
+        tab = .tasks
+    }
+
+    func openTodaysConversations() {
+        libraryTodayOnly = true
+        tab = .library
+    }
+}
 
 /// iOS 26/27 navigation: a floating Liquid Glass tab bar that minimises on scroll,
-/// a dedicated Search-role tab for "Ask", and a bottom accessory (like Music's
+/// an "Ask" tab with a chat-style composer, and a bottom accessory (like Music's
 /// mini player) that always shows listening status and a pause control.
 struct RootView: View {
-    @State private var selection: AppTab = .today
+    @State private var router = AppRouter()
+    @Environment(RecordingCoordinator.self) private var coordinator
 
     var body: some View {
-        TabView(selection: $selection) {
+        TabView(selection: $router.tab) {
             Tab("Today", systemImage: "waveform", value: AppTab.today) {
                 TodayView()
             }
@@ -19,10 +40,10 @@ struct RootView: View {
             Tab("Places", systemImage: "map", value: AppTab.places) {
                 PlacesView()
             }
-            Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
-                SettingsView()
+            Tab("To-dos", systemImage: "checklist", value: AppTab.tasks) {
+                TasksView()
             }
-            Tab("Ask", systemImage: "sparkle.magnifyingglass", value: AppTab.ask, role: .search) {
+            Tab("Ask", systemImage: "sparkle.magnifyingglass", value: AppTab.ask) {
                 AskView()
             }
         }
@@ -31,6 +52,10 @@ struct RootView: View {
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory {
             ListeningAccessory()
+        }
+        .environment(router)
+        .sheet(item: Binding(get: { coordinator.minutesRequest }, set: { coordinator.minutesRequest = $0 })) { request in
+            MinutesReviewSheet(request: request)
         }
     }
 }
@@ -52,6 +77,14 @@ struct ListeningAccessory: View {
                 }
             }
             Spacer()
+            if coordinator.isRecording {
+                // Which mic is in use: plain secondary text, no chip (press and hold to change).
+                Text(coordinator.activeMic.title)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .contentTransition(.opacity)
+                    .accessibilityLabel("Microphone: \(coordinator.activeMic.title)")
+            }
             Button {
                 Task { await coordinator.toggleRecording() }
             } label: {
@@ -61,6 +94,32 @@ struct ListeningAccessory: View {
             .accessibilityLabel(coordinator.isRecording ? "Pause listening" : "Start listening")
         }
         .padding(.horizontal)
+        .contentShape(.contextMenuPreview, Capsule())
+        .contextMenu { menu }
+        .accessibilityHint("Press and hold for microphone options")
+    }
+
+    /// Press-and-hold menu: pause/resume, then the mic choice.
+    @ViewBuilder private var menu: some View {
+        Button(coordinator.isRecording ? "Pause Listening" : "Start Listening",
+               systemImage: coordinator.isRecording ? "pause.fill" : "mic.fill") {
+            Task { await coordinator.toggleRecording() }
+        }
+        Section("Microphone") {
+            ForEach(MicChoice.allCases, id: \.self) { choice in
+                Button {
+                    coordinator.switchMic(to: choice)
+                } label: {
+                    Label {
+                        Text(choice == .airPods ? (coordinator.route.headsetName ?? choice.title) : choice.title)
+                        Text(choice == .airPods && !coordinator.route.headsetConnected ? "Not connected" : choice.detail)
+                    } icon: {
+                        Image(systemName: coordinator.micChoice == choice ? "checkmark" : choice.symbol)
+                    }
+                }
+                .disabled(choice == .airPods && !coordinator.route.headsetConnected && coordinator.micChoice != .airPods)
+            }
+        }
     }
 
     private var statusTitle: String {

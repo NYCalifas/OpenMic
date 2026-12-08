@@ -26,6 +26,7 @@ final class AudioCaptureEngine: AudioCapturing {
     private var engine = AVAudioEngine()
     private let processor: CaptureProcessor
     private var observers: [NSObjectProtocol] = []
+    private var micChoice: MicChoice = .iPhone
 
     init(store: AudioStoring) {
         processor = CaptureProcessor(store: store)
@@ -44,12 +45,43 @@ final class AudioCaptureEngine: AudioCapturing {
         } catch {
             throw OpenMicError.microphoneUnavailable
         }
+        try startEngine()
+    }
 
+    func setMicChoice(_ choice: MicChoice) {
+        guard choice != micChoice else { return }
+        micChoice = choice
+        guard isRunning else { return }
+        // Switch live: keep the session active (it can't be re-activated from the
+        // background), rebuild the tap for the new input's format.
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        isRunning = false
+        processor.flush()
+        do {
+            try configureSession()
+            try startEngine()
+        } catch {
+            log.error("Mic switch failed: \(error.localizedDescription)")
+            onEvent?(.routeChanged)          // supervisor restarts capture
+        }
+    }
+
+    var activeMic: MicChoice {
+        let bluetooth: Set<AVAudioSession.Port> = [.bluetoothHFP, .bluetoothLE]
+        return AVAudioSession.sharedInstance().currentRoute.inputs.contains { bluetooth.contains($0.portType) } ? .airPods : .iPhone
+    }
+
+    private func startEngine() throws {
         let input = engine.inputNode
         let inputFormat = input.outputFormat(forBus: 0)
         guard inputFormat.sampleRate > 0 else { throw OpenMicError.microphoneUnavailable }
         try processor.configure(inputFormat: inputFormat)
 
+        // A second tap on the same bus is a fatal AVAudioEngine assertion. After an
+        // interruption the old tap can still be installed, so always clear it first.
+        if engine.isRunning { engine.stop() }
+        input.removeTap(onBus: 0)
         input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat, block: Self.tapBlock(for: processor))
         engine.prepare()
         do {
@@ -86,11 +118,18 @@ final class AudioCaptureEngine: AudioCapturing {
     private func configureSession() throws {
         let session = AVAudioSession.sharedInstance()
         // playAndRecord + mixWithOthers: never silence the user's music or podcasts.
-        try session.setCategory(.playAndRecord, mode: .default,
-                                options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP])
+        // iPhone: built-in mic, AirPods only for sound out (A2DP keeps music quality).
+        // AirPods: their mic (HFP), in full bandwidth where supported (iOS 26+, H2 AirPods).
+        let options: AVAudioSession.CategoryOptions = micChoice == .airPods
+            ? [.mixWithOthers, .defaultToSpeaker, .allowBluetoothHFP, .bluetoothHighQualityRecording]
+            : [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP]
+        try session.setCategory(.playAndRecord, mode: .default, options: options)
         try session.setPreferredSampleRate(AudioFormat.sampleRate)  // a hint; hardware may ignore it
         try session.setPreferredIOBufferDuration(0.1)               // larger buffers = fewer wake-ups
         try session.setActive(true)
+        let wanted: Set<AVAudioSession.Port> = micChoice == .airPods ? [.bluetoothHFP, .bluetoothLE] : [.builtInMic]
+        let preferred = session.availableInputs?.first { wanted.contains($0.portType) }
+        try? session.setPreferredInput(preferred)   // nil = system default (AirPods gone → iPhone)
     }
 
     // MARK: Session notifications → events
@@ -103,12 +142,20 @@ final class AudioCaptureEngine: AudioCapturing {
                                             object: session, queue: .main) { [weak self] note in
             let typeRaw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             let optionsRaw = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            let reasonRaw = note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt
             MainActor.assumeIsolated {
                 guard let self, let typeRaw, let type = AVAudioSession.InterruptionType(rawValue: typeRaw) else { return }
                 switch type {
                 case .began:
+                    // iOS has stopped the engine; release the tap too so the
+                    // automatic restart can install a fresh one.
+                    self.engine.inputNode.removeTap(onBus: 0)
+                    self.engine.stop()
                     self.processor.flush()
                     self.isRunning = false
+                    if reasonRaw.flatMap(AVAudioSession.InterruptionReason.init(rawValue:)) == .builtInMicMuted {
+                        self.onEvent?(.micMuted)
+                    }
                     self.onEvent?(.interruptionBegan)
                 case .ended:
                     let resume = AVAudioSession.InterruptionOptions(rawValue: optionsRaw).contains(.shouldResume)
@@ -128,6 +175,7 @@ final class AudioCaptureEngine: AudioCapturing {
                 let reason = reasonRaw.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
                 guard reason == .newDeviceAvailable || reason == .oldDeviceUnavailable else { return }
                 self.stop()
+                if reason == .oldDeviceUnavailable { self.onEvent?(.headsetDisconnected) }
                 self.onEvent?(.routeChanged)
             }
         })
@@ -136,6 +184,7 @@ final class AudioCaptureEngine: AudioCapturing {
                                             object: session, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                self.engine.inputNode.removeTap(onBus: 0)
                 self.isRunning = false
                 self.processor.flush()
                 self.onEvent?(.mediaServicesReset)
@@ -153,7 +202,8 @@ final class AudioCaptureEngine: AudioCapturing {
 private final class CaptureProcessor: @unchecked Sendable {
     var deliver: (@Sendable (CaptureEvent) -> Void)?
     /// Longest single file. Long monologues are split so transcription stays bounded.
-    let maxSegmentDuration: TimeInterval = 300
+    /// Clips close (and become safe to process) at least every 60 s of speech.
+    let maxSegmentDuration: TimeInterval = 60
     /// Audio kept before the VAD fires so first words aren't clipped.
     let preRollMax: TimeInterval = 0.5
 
@@ -251,7 +301,10 @@ private final class CaptureProcessor: @unchecked Sendable {
     }
 
     private func openFile() {
-        let name = "\(UUID().uuidString).m4a"
+        // ADTS AAC (.aac): a plain stream of self-contained frames, so a file cut off
+        // when iOS closes the app is still readable up to its last frame. (.m4a needs
+        // an index written at close and is unreadable without it.) Same size as .m4a.
+        let name = "\(UUID().uuidString).aac"
         let url = store.url(for: name)
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatMPEG4AAC,

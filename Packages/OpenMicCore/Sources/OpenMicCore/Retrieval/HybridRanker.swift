@@ -29,10 +29,13 @@ public struct HybridRanker: Sendable {
     public func rank<ID>(query: String, queryEmbedding: [Float]?, candidates: [Candidate<ID>]) -> [Scored<ID>] {
         let queryTerms = Self.terms(query)
         let scored = candidates.map { candidate -> Scored<ID> in
-            let semantic = queryEmbedding.map { VectorMath.dot($0, candidate.embedding) } ?? 0
             let keyword: Float = queryTerms.isEmpty ? 0
                 : Float(queryTerms.intersection(Self.terms(candidate.text)).count) / Float(queryTerms.count)
-            let weight = queryEmbedding == nil ? 0 : semanticWeight
+            // Keyword-only when either side has no usable vector (embedding model
+            // unavailable, or a chunk stored before it was), so such chunks still rank.
+            let comparable = queryEmbedding.map { !$0.isEmpty && $0.count == candidate.embedding.count } ?? false
+            let semantic = comparable ? VectorMath.dot(queryEmbedding ?? [], candidate.embedding) : 0
+            let weight = comparable ? semanticWeight : 0
             return Scored(id: candidate.id, score: weight * semantic + (1 - weight) * keyword)
         }
         return Array(scored.filter { $0.score >= minimumScore }

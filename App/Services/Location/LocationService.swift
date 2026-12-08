@@ -34,8 +34,21 @@ final class LocationService: NSObject {
     /// Counted for the battery test.
     private(set) var fixCount = 0
 
-    var isEnabled: Bool { UserDefaults.standard.bool(forKey: SettingsKey.locationTagging) }
+    /// The Places switch (Settings › Location). Stored so views update when it changes.
+    private(set) var isEnabled = UserDefaults.standard.bool(forKey: SettingsKey.locationTagging)
     var canTagInBackground: Bool { authorization == .authorizedAlways }
+    var isAuthorized: Bool { authorization == .authorizedAlways || authorization == .authorizedWhenInUse }
+    var isDenied: Bool { authorization == .denied || authorization == .restricted }
+
+    /// What the user sees: iOS permission plus our own Places switch.
+    var permissionLabel: String {
+        switch authorization {
+        case .authorizedAlways: "Always"
+        case .authorizedWhenInUse: "While Using"
+        case .denied, .restricted: "Off in iOS Settings"
+        default: "Not asked yet"
+        }
+    }
 
     private let manager = CLLocationManager()
     private let log = Logger(subsystem: "app.openmic", category: "location")
@@ -51,11 +64,17 @@ final class LocationService: NSObject {
         if isEnabled { startMonitoring() }
     }
 
+    /// Re-reads the status, e.g. after the user comes back from the Settings app.
+    func refreshAuthorization() { authorization = manager.authorizationStatus }
+
     // MARK: Permission & lifecycle
 
     /// iOS asks "While Using" first, then offers "Always" later on its own schedule.
+    /// If permission was already given (e.g. an earlier install), iOS shows no prompt
+    /// and Places simply turns on; if it was denied, the caller shows Open Settings.
     func enable() {
         UserDefaults.standard.set(true, forKey: SettingsKey.locationTagging)
+        isEnabled = true
         switch authorization {
         case .notDetermined: manager.requestWhenInUseAuthorization()
         case .authorizedWhenInUse: manager.requestAlwaysAuthorization()
@@ -66,6 +85,7 @@ final class LocationService: NSObject {
 
     func disable() {
         UserDefaults.standard.set(false, forKey: SettingsKey.locationTagging)
+        isEnabled = false
         manager.stopMonitoringVisits()
         manager.stopMonitoringSignificantLocationChanges()
     }

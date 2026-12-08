@@ -3,12 +3,18 @@ import SwiftUI
 
 struct LibraryView: View {
     @Environment(\.modelContext) private var context
-    @Query(sort: \Conversation.startedAt, order: .reverse) private var conversations: [Conversation]
+    @Query(sort: \Conversation.startedAt, order: .reverse) private var storedConversations: [Conversation]
+    /// Skips conversations deleted while on screen (reading one crashes SwiftData).
+    private var conversations: [Conversation] { storedConversations.live }
     @State private var filter = ""
     @State private var selection: Conversation?
+    @Environment(AppRouter.self) private var router
 
     private var grouped: [(day: Date, items: [Conversation])] {
-        let visible = filter.isEmpty ? conversations : conversations.filter {
+        let scoped = router.libraryTodayOnly
+            ? conversations.filter { Calendar.current.isDateInToday($0.startedAt) }
+            : conversations
+        let visible = filter.isEmpty ? scoped : scoped.filter {
             $0.title.localizedCaseInsensitiveContains(filter) ||
             $0.summary.localizedCaseInsensitiveContains(filter) ||
             $0.topics.contains { $0.localizedCaseInsensitiveContains(filter) }
@@ -52,6 +58,20 @@ struct LibraryView: View {
                 }
             }
             .navigationTitle("Library")
+            .safeAreaInset(edge: .top) {
+                if router.libraryTodayOnly {
+                    Button {
+                        withAnimation { router.libraryTodayOnly = false }
+                    } label: {
+                        Label("Today only", systemImage: "xmark.circle.fill")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .buttonStyle(.glass)
+                    .accessibilityHint("Show all conversations")
+                    .padding(.bottom, 4)
+                }
+            }
+            .settingsButton()
             .searchable(text: $filter, prompt: "Filter by title or topic")
         } detail: {
             if let selection {
@@ -67,8 +87,16 @@ struct ConversationRow: View {
     let conversation: Conversation
 
     var body: some View {
+        if conversation.isGone { EmptyView() } else { content }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(conversation.title).font(.headline)
+            HStack(alignment: .firstTextBaseline) {
+                Text(conversation.title).font(.headline)
+                Spacer(minLength: 4)
+                QueueBadge(conversation: conversation)
+            }
             HStack(spacing: 6) {
                 Text(conversation.startedAt, format: .dateTime.hour().minute())
                 Text("·")

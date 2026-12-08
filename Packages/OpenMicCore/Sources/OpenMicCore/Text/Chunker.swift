@@ -2,11 +2,14 @@ import Foundation
 
 /// A transcript line as the core sees it (decoupled from SwiftData models).
 public struct TranscriptLine: Sendable, Equatable {
+    /// Segment id, when the line comes from a stored transcript (used for source links).
+    public var id: UUID?
     public var start: Date
     public var text: String
     public var speakerKey: String?
 
-    public init(start: Date, text: String, speakerKey: String? = nil) {
+    public init(id: UUID? = nil, start: Date, text: String, speakerKey: String? = nil) {
+        self.id = id
         self.start = start
         self.text = text
         self.speakerKey = speakerKey
@@ -71,6 +74,27 @@ public enum Chunker {
 
     public static func wordCount(_ text: String) -> Int {
         text.split(whereSeparator: \.isWhitespace).count
+    }
+
+    /// Splits line-based text ("[n] Speaker: …") into slices of whole lines of about
+    /// `maxWords` words, so line numbers and speakers stay intact in every slice.
+    public static func lineSlices(of text: String, maxWords: Int) -> [String] {
+        precondition(maxWords > 0)
+        var slices: [String] = []
+        var current: [Substring] = []
+        var words = 0
+        for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
+            let count = wordCount(String(line))
+            if !current.isEmpty, words + count > maxWords {
+                slices.append(current.joined(separator: "\n"))
+                current = []
+                words = 0
+            }
+            current.append(line)
+            words += count
+        }
+        if !current.isEmpty { slices.append(current.joined(separator: "\n")) }
+        return slices
     }
 
     /// Splits text into slices of at most `maxWords` words (map-reduce summarizing).
