@@ -4,6 +4,19 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added (next build)
+- **Tap a line to hear it** (Harvey approved A + B + C 2026-12-08).
+  - Tap a sentence and choose **Play** (or swipe right on a line in Lines view). Playback starts a moment before the line so the first word isn't clipped.
+  - A floating player follows along: the line being played is highlighted and scrolled into view, with pause, who is speaking and when, progress, speed (1×, 1.5×, 2×) and close.
+  - It stops at the end of the paragraph unless **Keep Playing** is on (in the speed menu).
+  - Listening pauses while audio plays, so OpenMic doesn't record itself, and resumes when you stop.
+  - Play only shows when that line's audio is still kept.
+- **Delete audio after** (Settings › Privacy) replaces the "Keep audio recordings" switch, with the same kind of choices as transcripts: Right away, 7 days, 30 days, 1 year, Never.
+  - Audio is never kept longer than its transcript.
+  - "Use voice to learn who's speaking" still keeps audio for at least 24 hours.
+  - If Keep audio was on, it becomes Never; if it was off, Right away.
+  - Fixed: choosing Never for transcripts was read as 30 days by the cleanup.
+
 ### Fixed (next build)
 - **Conversations stuck on "Waiting"** (Harvey 2026-12-08: a 1-hour meeting and several short ones waited overnight). A conversation is closed in memory. If the app was quit while one was still open, and all of its audio was already transcribed, it kept saying Waiting forever and was never labeled or summarized. Now any waiting conversation that isn't the one being recorded, and has no audio left to transcribe, moves on to speaker labels and a summary on the next run. Very short ones are removed as usual.
 - **Ask answered "You couldn't find…" with unrelated sources** (Harvey 2026-12-08, "What were the outcomes from Juan and Peter's meeting?").
