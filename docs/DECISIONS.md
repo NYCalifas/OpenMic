@@ -4,6 +4,8 @@ Lightweight architecture/product decision records (ADR style): one row per decis
 
 | Date | Area | Decision | Why / alternatives |
 |---|---|---|---|
+| 2026-12-08 | Speakers | After you name someone, relabel the rest of that conversation right away, strong matches only | Harvey: "Yes, as long as it is accurate" |
+| 2026-12-08 | Capture | Short-conversation auto-delete (under 8 words) stays as is; a Settings choice is parked to review later | Harvey: "Let's review this later" |
 | 2026-12-08 | Ask | Drop the "keep the keyboard open after sending" backlog item; the keyboard keeps closing after a question | Harvey 2026-12-08: the item was misread; closing is what he wants |
 | 2026-12-08 | Watch | Build Option B (Watch as backup mic) now | Harvey: "Yes complete this now"; battery test still open |
 | 2026-12-08 | Releases | One `main` branch (short-lived branches, one PR per fix); TestFlight builds only from `main`; Xcode Cloud tests and uploads | Approved by Harvey 2026-12-08. Industry standard; replaces builds from local merges on the Mac. Alternatives: keep long-lived branches, or main with Mac-only builds |

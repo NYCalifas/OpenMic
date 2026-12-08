@@ -30,8 +30,8 @@ Last reviewed against `main`, the CHANGELOG and the timeline on 2026-12-08 (thro
 - **More uses for kept audio.** Mostly covered by PR 10 (open, not merged yet): tap a line to hear it, and the Keep audio switch becomes Settings › Privacy › "Delete audio after" (Right away … Never). Find Speakers Again (build 202612080506) re-runs the voice split, and tagging a line teaches that voice (build 202612080555). Still open:
   - Re-transcribe an old conversation with a better model.
   - Show the storage cost next to the setting (about 12 GB a year at 3 h/day if audio is never deleted).
-  - To confirm with Harvey: after naming someone, should the rest of that conversation's lines be relabeled right away? Today the voice is learned for next time.
-- **Auto-delete short empty conversations: make it a Settings choice (details TBD).** Already built-in, with no setting: a conversation with fewer than 8 words after transcription is deleted with its audio (`ConversationProcessor.minimumWords`). Harvey is leaning toward a Settings toggle and is still deciding the details.
+  - **Approved (Harvey 2026-12-08):** after you name someone, relabel the rest of that conversation right away, as long as it's accurate (strong matches only). Today the voice is only learned for next time. Being built in the app thread.
+- **Auto-delete short empty conversations: a Settings choice? (review later)** Already built-in, with no setting: a conversation with fewer than 8 words after transcription is deleted with its audio (`ConversationProcessor.minimumWords`). Harvey 2026-12-08: review later. Details below are parked until then.
   - Proposed rule, delete only if all of these are true:
     - 19 seconds or shorter.
     - No summary, to-dos or key points.
