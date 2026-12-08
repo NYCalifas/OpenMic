@@ -34,7 +34,8 @@ struct MainView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 switch link.flagStyle {
                 case .topButton: flagButton
-                case .bigButton: backup.recorder.state != .idle ? AnyView(stopButton) : AnyView(pauseButton)
+                case .bigButton:
+                    if backup.recorder.state != .idle { stopButton } else { pauseButton }
                 case .doubleTapOnly: EmptyView()
                 }
             }

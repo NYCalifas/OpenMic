@@ -96,6 +96,9 @@ targets:
     info:
       path: WatchApp/Info.plist
       properties:
+        # XcodeGen otherwise writes 1.0 / 1 here; the Watch app must match the iPhone app's version and build.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UIBackgroundModes: [audio]
         NSMicrophoneUsageDescription: OpenMic records on your Watch only when you tap Record on Watch, as a backup while your iPhone can't listen. Audio goes to your iPhone to be transcribed there.
     dependencies:
