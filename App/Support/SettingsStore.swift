@@ -11,11 +11,17 @@ struct SettingsStore: @unchecked Sendable {
     var processingMode: ProcessingMode {
         ProcessingMode(rawValue: defaults.string(forKey: SettingsKey.processingMode) ?? "") ?? .live
     }
-    var keepAudio: Bool { defaults.bool(forKey: SettingsKey.keepAudio) }
+    /// Settings › Privacy › Delete audio after (upgrades the old "Keep audio recordings" switch).
+    var audioRetention: AudioRetention {
+        AudioRetention.stored(defaults.string(forKey: SettingsKey.audioRetention),
+                              legacyKeepAudio: defaults.bool(forKey: SettingsKey.keepAudio))
+    }
+    /// Audio stays after processing (anything but "Right away").
+    var keepsAudio: Bool { audioRetention != .rightAway }
     var voiceLearning: Bool { defaults.bool(forKey: SettingsKey.voiceLearning) }
+    /// Delete transcripts after: 30 days by default; 0 = Never.
     var retentionDays: Int {
-        let value = defaults.integer(forKey: SettingsKey.retentionDays)
-        return value > 0 ? value : 30
+        defaults.object(forKey: SettingsKey.retentionDays) == nil ? 30 : defaults.integer(forKey: SettingsKey.retentionDays)
     }
     var conversationGap: TimeInterval {
         let value = defaults.double(forKey: SettingsKey.conversationGapSeconds)

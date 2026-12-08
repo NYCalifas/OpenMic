@@ -32,7 +32,7 @@ Mic ─▶ AudioCaptureEngine (16 kHz mono, EnergyVAD gate, 0.5 s pre-roll)
                   2. transcribe in ≤10-min windows (SpeechAnalyzer, on device; ClipTimeline maps times); clip-by-clip fallback
                   3. diarize (FluidAudio, on device) → Speaker 1/2/… → voice matcher (Me, named people)
                   4. clean up the transcript (Foundation Models, ~250-word windows, TranscriptCleanup guardrails)
-                  5. delete audio (unless Keep audio / voice learning)
+                  5. delete audio per "Delete audio after" (AudioRetention; ≥24 h if voice learning; never past its transcript)
                   6. summarize (Foundation Models, on device; ~1,500-word passes) → check cited statements (SummaryCheck)
                   7. chunk (~180 words, speaker-labeled) + embed → MemoryChunk
 Ask ─▶ RecallEngine: date/place pre-filter → HybridRanker (0.7 semantic + 0.3 keyword) → cited answer
@@ -72,7 +72,7 @@ iOS only lets the microphone start in the foreground, so every "paused" path end
 ## Privacy model
 | Data | Where | Retention |
 |---|---|---|
-| Audio clips | App container, `completeUntilFirstUserAuthentication`, excluded from backup | Until diarized, unless *Keep audio* is on |
+| Audio clips | App container, `completeUntilFirstUserAuthentication`, excluded from backup | "Delete audio after" (Right away … Never, `AudioRetention`); never outlives its transcript; ≥24 h with voice learning. Played back by `TranscriptPlayer` while kept |
 | Watch backup-mic clips | Watch app container until the iPhone has them (`transferFile`, device to device), then the iPhone's audio folder | Deleted on the Watch once delivered; on iPhone like other clips. At most 2 h unsent on the Watch |
 | iPhone listening log | UserDefaults (`listeningLog`) | 7 days; decides which Watch clips fill a gap |
 | Transcripts, summaries, embeddings | SwiftData on device | User setting (default 30 days) |

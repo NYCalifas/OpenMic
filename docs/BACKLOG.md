@@ -26,7 +26,7 @@ Ideas and decisions parked for later. Move an item into a PR when it's picked up
 - ~~**Smarter Ask: matching by meaning.**~~ Built 2026-12-08 with a bundled MiniLM model (Harvey chose it over Apple's NLContextualEmbedding and an AI re-check). Still open: an on-device AI re-check of the top 20 passages if answers need it.
 
 ## Capture
-- **Revisit "Keep audio recordings" (Harvey 2026-12-06: backlog, revisit later).** Today keeping audio only lets "This is me" / "Remember voice" learn from older conversations; there is no playback. It costs about 12 GB a year at 3 h/day. Audio never leaves the iPhone and is excluded from backups.
+- ~~**Revisit "Keep audio recordings"**~~ Done 2026-12-08: replaced by "Delete audio after" (Right away / 7 days / 30 days / 1 year / Never) plus tap-to-play in transcripts. About 12 GB a year at 3 h/day if kept forever. Audio never leaves the iPhone and is excluded from backups.
   - Clearer Settings wording that says what it does and what it costs.
   - Features that would make it worthwhile: tap a transcript line to hear it, re-transcribe with a better model, and re-run speaker labels after naming someone.
 - **Auto-delete short empty conversations (Settings toggle with options, details TBD).** Harvey is leaning toward a Settings toggle and is still deciding the details.

@@ -314,6 +314,26 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Next build",
+      "title": "Play lines + audio retention",
+      "detail": [
+        "Tap a line to hear it",
+        "Delete audio after: now…Never"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Next build",
+      "title": "Ask by meaning",
+      "detail": [
+        "Bundled MiniLM model",
+        "Paraphrases match, offline"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
@@ -344,16 +364,6 @@
       ]
     },
     {
-      "stage": "next",
-      "status": "next",
-      "when": "Next build",
-      "title": "Ask by meaning",
-      "detail": [
-        "Bundled MiniLM model",
-        "Paraphrases match, offline"
-      ]
-    },
-    {
       "stage": "roadmap",
       "status": "later",
       "when": "Backlog",
@@ -380,7 +390,7 @@
       "title": "Capture clean-up",
       "detail": [
         "Auto-delete short clips",
-        "Keep audio: playback, re-run"
+        "Re-run old audio"
       ]
     },
     {

@@ -346,6 +346,53 @@ struct ConversationProcessorTests {
         #expect(store.deleted.isEmpty)
     }
 
+    /// "Delete audio after" (2026-12-08): audio is kept for the chosen time, then deleted.
+    @Test func audioIsDeletedAfterTheChosenTime() async throws {
+        transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 5, text: "one two three four five six seven eight nine")]
+        let settings = isolatedSettings([SettingsKey.audioRetention: AudioRetention.week.rawValue])
+        let clock = Box(t0.addingTimeInterval(3_600))
+        let processor = ConversationProcessor(context: container.mainContext, dependencies: .init(
+            transcriber: transcriber, diarizer: diarizer, embedder: FakeEmbedder(), summarizer: summarizer,
+            audioStore: store, location: nil, conditions: FakeConditions(), background: background,
+            settings: settings, reminders: nil, now: { clock.value }))
+        processor.enqueue(segment("a.m4a", at: 0))
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+        #expect(store.deleted.isEmpty)
+        clock.value = t0.addingTimeInterval(6 * 86_400)
+        processor.expireAudio()
+        #expect(store.deleted.isEmpty)                            // inside 7 days
+        clock.value = t0.addingTimeInterval(8 * 86_400)
+        processor.expireAudio()
+        #expect(store.deleted == ["a.m4a"])
+    }
+
+    /// Audio never outlives its transcript: 1 year of audio with 7-day transcripts keeps 7 days.
+    @Test func audioNeverOutlivesTheTranscript() async throws {
+        transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 5, text: "one two three four five six seven eight nine")]
+        let settings = isolatedSettings([SettingsKey.audioRetention: AudioRetention.year.rawValue,
+                                         SettingsKey.retentionDays: 7])
+        let clock = Box(t0.addingTimeInterval(3_600))
+        let processor = ConversationProcessor(context: container.mainContext, dependencies: .init(
+            transcriber: transcriber, diarizer: diarizer, embedder: FakeEmbedder(), summarizer: summarizer,
+            audioStore: store, location: nil, conditions: FakeConditions(), background: background,
+            settings: settings, reminders: nil, now: { clock.value }))
+        processor.enqueue(segment("a.m4a", at: 0))
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+        clock.value = t0.addingTimeInterval(8 * 86_400)
+        processor.expireAudio()
+        #expect(store.deleted == ["a.m4a"])
+    }
+
+    @Test func oldKeepAudioSwitchCarriesOver() {
+        #expect(isolatedSettings([SettingsKey.keepAudio: true]).audioRetention == .never)
+        #expect(isolatedSettings([SettingsKey.keepAudio: false]).audioRetention == .rightAway)
+        #expect(isolatedSettings().audioRetention == .rightAway)
+        #expect(isolatedSettings([SettingsKey.retentionDays: 0]).retentionDays == 0)     // Never stays Never
+        #expect(isolatedSettings().retentionDays == 30)
+    }
+
     @Test func shortConversationsAreDropped() async throws {
         transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 1, text: "ok thanks")]
         let processor = makeProcessor()
