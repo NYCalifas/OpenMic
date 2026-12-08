@@ -20,6 +20,10 @@ struct ConversationDetailView: View {
     @State private var renamingKey: String?
     @State private var voiceNotice: String?
     @AppStorage(SettingsKey.recognizeOthers) private var recognizeOthers = false
+    /// Tap-to-play is off until the user keeps audio (Harvey 2026-12-08): with "Delete audio
+    /// after: Right away" no Play option or hint shows, even while audio is held for voice learning.
+    @AppStorage(SettingsKey.audioRetention) private var audioRetentionRaw = ""
+    @AppStorage(SettingsKey.keepAudio) private var legacyKeepAudio = false
     @State private var isUpdating = false
     @State private var findingSpeakers = false
     /// Learning notices already shown on this screen (so tagging isn't interrupted twice).
@@ -580,8 +584,12 @@ struct ConversationDetailView: View {
         } footer: {
             if !transcript.segments.isEmpty {
                 Text(transcriptStyle == .paragraphs
-                     ? "Tap a sentence to play it, fix what was heard or who said it. Tap a name to change the whole paragraph."
-                     : "Tap a line to fix what was heard, or swipe right to play it. Tap a name to change who said it.")
+                     ? (playEnabled
+                        ? "Tap a sentence to play it, fix what was heard or who said it. Tap a name to change the whole paragraph."
+                        : "Tap a sentence to fix what was heard or who said it. Tap a name to change the whole paragraph.")
+                     : (playEnabled
+                        ? "Tap a line to fix what was heard, or swipe right to play it. Tap a name to change who said it."
+                        : "Tap a line to fix what was heard. Tap a name to change who said it."))
             }
         }
     }
@@ -660,8 +668,14 @@ struct ConversationDetailView: View {
     }
 
     /// Play shows only when this line's audio is still kept.
+    /// True once the user keeps audio for 7 days or longer in Settings › Privacy.
+    private var playEnabled: Bool {
+        AudioRetention.stored(audioRetentionRaw.isEmpty ? nil : audioRetentionRaw,
+                              legacyKeepAudio: legacyKeepAudio) != .rightAway
+    }
+
     private func canPlay(_ segment: TranscriptSegment) -> Bool {
-        !PlaybackPlan.pieces(from: segment.startedAt, to: segment.endedAt, clips: playbackClips).isEmpty
+        playEnabled && !PlaybackPlan.pieces(from: segment.startedAt, to: segment.endedAt, clips: playbackClips).isEmpty
     }
 
     /// Plays from this line on; stops at the end of its paragraph unless Keep Playing is on.
