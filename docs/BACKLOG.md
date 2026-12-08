@@ -23,8 +23,7 @@ Ideas and decisions parked for later. Move an item into a PR when it's picked up
 - **Folded iPhone Duo polish.** On the folded screen, the filter chips sit too close to the status bar, and the location button covers a map pin. Fix the top padding and the button position.
 
 ## Ask
-- **Smarter Ask: matching by meaning.** On iOS 27.2, `NLEmbedding.sentenceEmbedding` returns nil, so Ask currently matches on words only (the keyword fallback added in build 8). Switch the embedder to `NLContextualEmbedding` (on device) so paraphrases match. Chunks stored without a vector get one automatically once the embedder works (`upgradeLegacySummaries`).
-- **Keyboard after sending.** It currently closes after a question so the answer is easy to read. Harvey is testing how this feels. Revisit keeping it open for follow-up questions.
+- ~~**Smarter Ask: matching by meaning.**~~ Built 2026-12-08 with a bundled MiniLM model (Harvey chose it over Apple's NLContextualEmbedding and an AI re-check). Still open: an on-device AI re-check of the top 20 passages if answers need it.
 
 ## Capture
 - ~~**Revisit "Keep audio recordings"**~~ Done 2026-12-08: replaced by "Delete audio after" (Right away / 7 days / 30 days / 1 year / Never) plus tap-to-play in transcripts. About 12 GB a year at 3 h/day if kept forever. Audio never leaves the iPhone and is excluded from backups.

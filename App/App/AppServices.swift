@@ -28,7 +28,8 @@ struct AppServices {
             capture: AudioCaptureEngine(store: store),
             transcriber: AppleSpeechTranscriptionService(),
             diarizer: Diarization.makeDefault(),
-            embedder: AppleSentenceEmbedding(),
+            // Bundled MiniLM (Ask by meaning); Apple's model if the bundle lacks it.
+            embedder: MiniLMEmbedding() ?? AppleSentenceEmbedding(),
             summarizer: FoundationModelsSummarizer(),
             answerer: FoundationModelsRecallAnswerer(),
             audioStore: store,

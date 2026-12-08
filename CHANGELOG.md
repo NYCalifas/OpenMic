@@ -5,6 +5,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Added (next build)
+- **Ask matches by meaning, not just keywords** (Harvey chose the bundled model 2026-12-08). A small search model (MiniLM, about 23 MB) now ships inside the app and runs on the iPhone, offline. Questions find passages that say the same thing in other words ("what did we decide about the launch?" finds "we agreed to ship the beta on Friday"). Apple's built-in sentence model fails to load on iOS 27, so Ask had been matching keywords only. Saved conversations are re-indexed once, in the background.
 - **Tap a line to hear it** (Harvey approved A + B + C 2026-12-08).
   - Tap a sentence and choose **Play** (or swipe right on a line in Lines view). Playback starts a moment before the line so the first word isn't clipped.
   - A floating player follows along: the line being played is highlighted and scrolled into view, with pause, who is speaking and when, progress, speed (1×, 1.5×, 2×) and close.

@@ -4,6 +4,8 @@ Lightweight architecture/product decision records (ADR style): one row per decis
 
 | Date | Area | Decision | Why / alternatives |
 |---|---|---|---|
+| 2026-12-08 | Ask | Match by meaning with a bundled MiniLM model (all-MiniLM-L6-v2, ~23 MB, offline); keep 70% meaning / 30% keywords | Chosen by Harvey over Apple's NLContextualEmbedding (download, tuned for classification, not similarity) and MiniLM + AI re-check (+1-2 s per question). Apple's sentence model fails on iOS 27 |
+| 2026-12-08 | Ask | Keyboard closes after a question is sent (no change); backlog item to keep it open dropped | Harvey doesn't want the keyboard to stay up |
 | 2026-12-08 | Audio | Tap a line to hear it (Play in the sentence menu + floating follow-along player, stops at paragraph end unless Keep Playing; listening pauses) and "Delete audio after" (Right away / 7 / 30 days / 1 year / Never, never longer than the transcript) replaces Keep audio | Approved by Harvey 2026-12-08 (A + B + C). Revisits the 2026-12-06 Keep audio item: playback now gives kept audio a use, and a time limit protects privacy |
 | 2026-12-08 | Releases | One `main` branch (short-lived branches, one PR per fix); TestFlight builds only from `main`; Xcode Cloud tests and uploads | Approved by Harvey 2026-12-08. Industry standard; replaces builds from local merges on the Mac. Alternatives: keep long-lived branches, or main with Mac-only builds |
 | 2026-12-07 | Stability | One Foundation Models request at a time; summaries wait 30 s after launch (crash fix, build 202612072255) | Approved by Harvey 2026-12-07 after 3 launch crashes in FoundationModels on build 202612070530 |
