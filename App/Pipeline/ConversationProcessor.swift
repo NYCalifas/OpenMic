@@ -325,7 +325,9 @@ final class ConversationProcessor {
             return
         }
         await labelSpeakers(in: conversation)
-        if !deps.settings.keepAudio, !deps.settings.voiceLearning { deleteAudio(of: conversation) }
+        // Audio is kept 24 h after a failed split so "Find Speakers Again" can work.
+        let holdForRetry = conversation.speakerIssue?.holdsAudio == true
+        if !deps.settings.keepAudio, !deps.settings.voiceLearning, !holdForRetry { deleteAudio(of: conversation) }
         await cleanTranscript(of: conversation)      // speakers first, so cleanup sees who said what
         await summarize(conversation)
         recordTalkTime(of: [conversation])
@@ -863,8 +865,11 @@ final class ConversationProcessor {
     // MARK: Speakers
 
     /// Runs on the whole conversation so "Speaker 2" means the same person throughout.
-    /// Failure is non-fatal: the conversation keeps going without labels.
+    /// Failure is non-fatal: the conversation keeps going without labels, and
+    /// `speakerIssue` records why so the People row can say so and offer a retry.
     private func labelSpeakers(in conversation: Conversation) async {
+        var issue: SpeakerIssue?
+        var heardAudio = false
         do {
             // Windows of ≤10 minutes keep memory flat however long the conversation is;
             // voices are matched across windows so "Speaker 2" stays the same person.
@@ -881,6 +886,7 @@ final class ConversationProcessor {
                     try store.loadSamples(of: window)
                 }.value
                 guard !samples.isEmpty else { continue }
+                heardAudio = true
                 let diarized = try await deps.diarizer.diarizeWithVoices(samples: samples)
                 guard !diarized.turns.isEmpty else { continue }
                 let turns = stitcher.add(diarized.turns, voices: diarized.voices)
@@ -894,9 +900,44 @@ final class ConversationProcessor {
                     segment.speakerKey = SpeakerTurns.speaker(from: start, to: end, in: turns)
                 }
             }
+            if !heardAudio { issue = .noAudio }
+        } catch OpenMicError.diarizationUnavailable {
+            log.error("Diarization models unavailable")
+            issue = .modelsUnavailable
         } catch {
             log.error("Diarization failed: \(error.localizedDescription)")
+            issue = .failed
         }
+        let labeled = conversation.segments.contains { $0.speakerKey != nil }
+        conversation.speakerIssue = labeled ? nil : (issue ?? .noVoices)
+    }
+
+    /// "Find Speakers Again": separates voices again while the audio is still held,
+    /// keeping any names already given. Returns the issue left, if any.
+    @discardableResult
+    func findSpeakersAgain(in conversation: Conversation) async -> SpeakerIssue? {
+        guard !conversation.isGone else { return nil }
+        await labelSpeakers(in: conversation)
+        if conversation.speakerIssue == nil {
+            if !deps.settings.keepAudio, !deps.settings.voiceLearning { deleteAudio(of: conversation) }
+            transcriptChanged(conversation)     // offers "Update summary" with who said what
+        } else {
+            save()
+        }
+        return conversation.speakerIssue
+    }
+
+    /// Gives a paragraph (or line) to a person chosen by name, reusing their key in
+    /// this conversation or adding one. `name: nil` makes a new, unnamed speaker.
+    @discardableResult
+    func assignSpeaker(_ segments: [TranscriptSegment], toName name: String?, in conversation: Conversation) -> String {
+        let keys = Array(Set(conversation.segments.compactMap(\.speakerKey)))
+        let key = SpeakerAssignment.key(for: name, names: conversation.speakerNames, existingKeys: keys)
+        if let name, conversation.speakerNames[key] == nil { conversation.speakerNames[key] = name }
+        for segment in segments { segment.speakerKey = key }
+        conversation.speakerIssue = nil
+        transcriptChanged(conversation)
+        return key
     }
 
     // MARK: Voices ("Me" and people you chose to remember)
@@ -1115,7 +1156,10 @@ final class ConversationProcessor {
         let held = (try? context.fetch(FetchDescriptor<Conversation>(
             predicate: #Predicate { $0.statusRaw == summarized && $0.endedAt < cutoff }))) ?? []
         var changed = false
+        let retryCutoff = deps.now().addingTimeInterval(-Self.voiceLearningHold)
         for conversation in held where !conversation.audioClips.isEmpty {
+            // Held for "Find Speakers Again" after a failed split: 24 h, like voice learning.
+            if conversation.speakerIssue?.holdsAudio == true, conversation.endedAt >= retryCutoff { continue }
             deleteAudio(of: conversation)
             changed = true
         }
