@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1452 1264" width="1452" height="1264" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif" role="img" aria-label="OpenMic architecture: hardware, models and what each one generates">
-<rect width="1452" height="1264" fill="#FFFFFF"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1452 1552" width="1452" height="1552" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif" role="img" aria-label="OpenMic architecture: hardware, models and what each one generates">
+<rect width="1452" height="1552" fill="#FFFFFF"/>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6B7280"/></marker></defs>
 <text x="32" y="42" font-size="24" font-weight="700" fill="#111827" text-anchor="start">OpenMic architecture: hardware, models and what each one generates</text>
 <text x="32" y="68" font-size="14" font-weight="400" fill="#4B5563" text-anchor="start">Top to bottom: hardware, capture, models, what they generate, and the screens that use it. Updated 2026-12-08.</text>
@@ -24,13 +24,17 @@
 <rect x="24" y="554" width="1404" height="104" rx="12" fill="#FFFFFF"/>
 <text x="36" y="611" font-size="14" font-weight="700" fill="#4B5563" text-anchor="start">Generates</text>
 <rect x="24" y="698" width="1404" height="104" rx="12" fill="#F9FAFB"/>
-<text x="36" y="755" font-size="14" font-weight="700" fill="#4B5563" text-anchor="start">Language models</text>
+<text x="36" y="755" font-size="14" font-weight="700" fill="#4B5563" text-anchor="start">Cleanup</text>
 <rect x="24" y="842" width="1404" height="104" rx="12" fill="#FFFFFF"/>
-<text x="36" y="899" font-size="14" font-weight="700" fill="#4B5563" text-anchor="start">Generates</text>
+<text x="36" y="899" font-size="14" font-weight="700" fill="#4B5563" text-anchor="start">Language models</text>
 <rect x="24" y="986" width="1404" height="104" rx="12" fill="#F9FAFB"/>
-<text x="36" y="1043" font-size="14" font-weight="700" fill="#4B5563" text-anchor="start">Features</text>
+<text x="36" y="1043" font-size="14" font-weight="700" fill="#4B5563" text-anchor="start">Generates</text>
 <rect x="24" y="1130" width="1404" height="104" rx="12" fill="#FFFFFF"/>
-<text x="36" y="1187" font-size="14" font-weight="700" fill="#4B5563" text-anchor="start">Outputs</text>
+<text x="36" y="1187" font-size="14" font-weight="700" fill="#4B5563" text-anchor="start">Checks</text>
+<rect x="24" y="1274" width="1404" height="104" rx="12" fill="#F9FAFB"/>
+<text x="36" y="1331" font-size="14" font-weight="700" fill="#4B5563" text-anchor="start">Features</text>
+<rect x="24" y="1418" width="1404" height="104" rx="12" fill="#FFFFFF"/>
+<text x="36" y="1475" font-size="14" font-weight="700" fill="#4B5563" text-anchor="start">Outputs</text>
 <line x1="321" y1="216" x2="321" y2="276" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
 <text x="329" y="250" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">audio</text>
 <line x1="639" y1="216" x2="639" y2="276" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
@@ -51,27 +55,31 @@
 <text x="647" y="538" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">turns</text>
 <line x1="1275" y1="360" x2="1275" y2="564" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
 <text x="1283" y="466" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">place, type</text>
+<line x1="1170" y1="648" x2="744" y2="852" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="965" y="754" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">type</text>
+<line x1="784" y1="894" x2="812" y2="894" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="480" y1="936" x2="480" y2="996" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="488" y="970" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">generates</text>
+<line x1="1275" y1="936" x2="1275" y2="996" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="1283" y="970" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">vectors</text>
+<line x1="852" y1="1080" x2="744" y2="1284" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="806" y="1186" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">owners</text>
+<line x1="1275" y1="1080" x2="1275" y2="1284" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="1283" y="1186" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">passages</text>
+<line x1="426" y1="1368" x2="534" y2="1428" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="488" y="1402" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">✉︎ on a meeting</text>
+<line x1="466" y1="1470" x2="494" y2="1470" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="784" y1="1470" x2="812" y2="1470" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
 <line x1="426" y1="648" x2="321" y2="708" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
 <text x="382" y="682" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">text</text>
 <line x1="534" y1="648" x2="639" y2="708" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
 <text x="594" y="682" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">who said what</text>
-<line x1="1170" y1="648" x2="744" y2="708" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
-<text x="965" y="682" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">type</text>
-<line x1="784" y1="750" x2="812" y2="750" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
 <line x1="480" y1="792" x2="480" y2="852" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
-<text x="488" y="826" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">generates</text>
-<line x1="1275" y1="792" x2="1275" y2="852" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
-<text x="1283" y="826" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">vectors</text>
-<line x1="321" y1="936" x2="426" y2="996" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
-<line x1="639" y1="936" x2="534" y2="996" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
-<line x1="852" y1="936" x2="744" y2="996" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
-<text x="806" y="970" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">owners</text>
-<line x1="1275" y1="936" x2="1275" y2="996" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
-<text x="1283" y="970" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">passages</text>
-<line x1="426" y1="1080" x2="534" y2="1140" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
-<text x="488" y="1114" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">✉︎ on a meeting</text>
-<line x1="466" y1="1182" x2="494" y2="1182" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
-<line x1="784" y1="1182" x2="812" y2="1182" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="488" y="826" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">cleaned text</text>
+<line x1="321" y1="1080" x2="426" y2="1140" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<line x1="321" y1="1224" x2="321" y2="1284" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="329" y="1258" font-size="12" font-weight="600" fill="#4B5563" text-anchor="start" stroke="#FFFFFF" stroke-width="4" paint-order="stroke">checked</text>
+<line x1="426" y1="1224" x2="534" y2="1284" stroke="#6B7280" stroke-width="1.5" marker-end="url(#arrow)"/>
 <rect x="176" y="132" width="290" height="84" rx="10" fill="#F3F4F6" stroke="#374151" stroke-width="1.75"/>
 <text x="190" y="158" font-size="15" font-weight="700" fill="#111827" text-anchor="start">iPhone mics + AirPods</text>
 <text x="190" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Bottom mic by default</text>
@@ -118,8 +126,8 @@
 <text x="826" y="486" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Named people (consent) / "Maya?"</text>
 <rect x="176" y="564" width="290" height="84" rx="10" fill="#D1FAE5" stroke="#059669" stroke-width="1.75"/>
 <text x="190" y="590" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Transcript</text>
-<text x="190" y="612" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Timestamped lines</text>
-<text x="190" y="630" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Edits kept, original saved</text>
+<text x="190" y="612" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">≤10-min windows, one pass</text>
+<text x="190" y="630" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Timestamped lines</text>
 <rect x="494" y="564" width="290" height="84" rx="10" fill="#D1FAE5" stroke="#059669" stroke-width="1.75"/>
 <text x="508" y="590" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Speaker labels</text>
 <text x="508" y="612" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Me, named people, Speaker 2</text>
@@ -129,55 +137,63 @@
 <text x="1144" y="612" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Time, place, type, gaps</text>
 <text x="1144" y="630" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Watch flags (45 s + 15 s)</text>
 <rect x="176" y="708" width="608" height="84" rx="10" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.75"/>
-<text x="190" y="734" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Apple Foundation Models (on-device LLM)</text>
-<text x="190" y="756" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Guided generation (@Generable structs), map-reduce for long talks</text>
-<text x="190" y="774" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Also answers Ask questions with citations</text>
-<rect x="812" y="708" width="290" height="84" rx="10" fill="#FEF3C7" stroke="#D97706" stroke-width="1.75" stroke-dasharray="6 4"/>
-<text x="826" y="734" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Private Cloud Compute (off)</text>
-<text x="826" y="756" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Not enabled: needs Apple</text>
-<text x="826" y="774" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">entitlement; planned opt-in, text</text>
-<rect x="1130" y="708" width="290" height="84" rx="10" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.75"/>
-<text x="1144" y="734" font-size="15" font-weight="700" fill="#111827" text-anchor="start">NLEmbedding</text>
-<text x="1144" y="756" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Sentence vectors for Ask</text>
-<text x="1144" y="774" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Keyword-only until fixed</text>
-<rect x="176" y="852" width="608" height="84" rx="10" fill="#D1FAE5" stroke="#059669" stroke-width="1.75"/>
-<text x="190" y="878" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Title, summary, key points, to-dos</text>
-<text x="190" y="900" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Format A summary; Meeting minutes or the Gist by type</text>
-<text x="190" y="918" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">To-dos per speaker with due dates; tap any line for its source</text>
-<rect x="812" y="852" width="290" height="84" rx="10" fill="#D1FAE5" stroke="#059669" stroke-width="1.75"/>
-<text x="826" y="878" font-size="15" font-weight="700" fill="#111827" text-anchor="start">People list</text>
-<text x="826" y="900" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">You add: name, relationship</text>
-<text x="826" y="918" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">No voice data (peopleBook)</text>
-<rect x="1130" y="852" width="290" height="84" rx="10" fill="#D1FAE5" stroke="#059669" stroke-width="1.75"/>
-<text x="1144" y="878" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Ask index</text>
-<text x="1144" y="900" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">~180-word chunks + summaries</text>
-<text x="1144" y="918" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">int8 vectors + keywords</text>
-<rect x="176" y="996" width="290" height="84" rx="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.75"/>
-<text x="190" y="1022" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Today + Library</text>
-<text x="190" y="1044" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Tiles, Insights, talk time</text>
-<text x="190" y="1062" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Conversation detail + edit</text>
-<rect x="494" y="996" width="290" height="84" rx="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.75"/>
-<text x="508" y="1022" font-size="15" font-weight="700" fill="#111827" text-anchor="start">To-dos + Reminders</text>
-<text x="508" y="1044" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Mine · Others · Done, by date</text>
-<text x="508" y="1062" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Owner picker, Reminders sync</text>
-<rect x="812" y="996" width="290" height="84" rx="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.75"/>
-<text x="826" y="1022" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Places + Watch</text>
-<text x="826" y="1044" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Map/list of places</text>
-<text x="826" y="1062" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Watch app, Live Activity</text>
-<rect x="1130" y="996" width="290" height="84" rx="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.75"/>
-<text x="1144" y="1022" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Ask</text>
-<text x="1144" y="1044" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Hybrid rank 70% meaning/30% words</text>
-<text x="1144" y="1062" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Date, person, place filters</text>
-<rect x="176" y="1140" width="290" height="84" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.75"/>
-<text x="190" y="1166" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Local notifications</text>
-<text x="190" y="1188" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Minutes ready: Send / Review</text>
-<text x="190" y="1206" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Listening stopped, Resume</text>
-<rect x="494" y="1140" width="290" height="84" rx="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.75"/>
-<text x="508" y="1166" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Email minutes</text>
-<text x="508" y="1188" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Mail compose sheet (MessageUI)</text>
-<text x="508" y="1206" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">or mailto:; you tap Send</text>
-<rect x="812" y="1140" width="290" height="84" rx="10" fill="#F3F4F6" stroke="#374151" stroke-width="1.75"/>
-<text x="826" y="1166" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Your Mail account</text>
-<text x="826" y="1188" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Sends from the iPhone</text>
-<text x="826" y="1206" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">No OpenMic server</text>
+<text x="190" y="734" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Transcript cleanup (on-device LLM)</text>
+<text x="190" y="756" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">~250-word windows; Light = removals only, Smart = ≤35% edits</text>
+<text x="190" y="774" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Heard text kept; "Restore What Was Heard"</text>
+<rect x="176" y="852" width="608" height="84" rx="10" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.75"/>
+<text x="190" y="878" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Apple Foundation Models (on-device LLM)</text>
+<text x="190" y="900" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Guided generation (@Generable), ~1,500-word passes for long talks</text>
+<text x="190" y="918" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Also answers Ask questions with citations</text>
+<rect x="812" y="852" width="290" height="84" rx="10" fill="#FEF3C7" stroke="#D97706" stroke-width="1.75" stroke-dasharray="6 4"/>
+<text x="826" y="878" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Private Cloud Compute (off)</text>
+<text x="826" y="900" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Not enabled: needs Apple</text>
+<text x="826" y="918" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">entitlement; planned opt-in, text</text>
+<rect x="1130" y="852" width="290" height="84" rx="10" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.75"/>
+<text x="1144" y="878" font-size="15" font-weight="700" fill="#111827" text-anchor="start">NLEmbedding</text>
+<text x="1144" y="900" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Sentence vectors for Ask</text>
+<text x="1144" y="918" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Keyword-only until fixed</text>
+<rect x="176" y="996" width="608" height="84" rx="10" fill="#D1FAE5" stroke="#059669" stroke-width="1.75"/>
+<text x="190" y="1022" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Title, summary, key points, to-dos</text>
+<text x="190" y="1044" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Format A summary; Meeting minutes or the Gist by type</text>
+<text x="190" y="1062" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">To-dos per speaker with due dates; tap any line for its source</text>
+<rect x="812" y="996" width="290" height="84" rx="10" fill="#D1FAE5" stroke="#059669" stroke-width="1.75"/>
+<text x="826" y="1022" font-size="15" font-weight="700" fill="#111827" text-anchor="start">People list</text>
+<text x="826" y="1044" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">You add: name, relationship</text>
+<text x="826" y="1062" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">No voice data (peopleBook)</text>
+<rect x="1130" y="996" width="290" height="84" rx="10" fill="#D1FAE5" stroke="#059669" stroke-width="1.75"/>
+<text x="1144" y="1022" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Ask index</text>
+<text x="1144" y="1044" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">~180-word chunks + summaries</text>
+<text x="1144" y="1062" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">int8 vectors + keywords</text>
+<rect x="176" y="1140" width="290" height="84" rx="10" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.75"/>
+<text x="190" y="1166" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Summary check (LLM)</text>
+<text x="190" y="1188" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Each cited statement vs source</text>
+<text x="190" y="1206" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Fix or drop; "N fixed" badge</text>
+<rect x="176" y="1284" width="290" height="84" rx="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.75"/>
+<text x="190" y="1310" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Today + Library</text>
+<text x="190" y="1332" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Tiles, Insights, talk time</text>
+<text x="190" y="1350" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Conversation detail + edit</text>
+<rect x="494" y="1284" width="290" height="84" rx="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.75"/>
+<text x="508" y="1310" font-size="15" font-weight="700" fill="#111827" text-anchor="start">To-dos + Reminders</text>
+<text x="508" y="1332" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Mine · Others · Done, by date</text>
+<text x="508" y="1350" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Owner picker, Reminders sync</text>
+<rect x="812" y="1284" width="290" height="84" rx="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.75"/>
+<text x="826" y="1310" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Places + Watch</text>
+<text x="826" y="1332" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Map/list of places</text>
+<text x="826" y="1350" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Watch app, Live Activity</text>
+<rect x="1130" y="1284" width="290" height="84" rx="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.75"/>
+<text x="1144" y="1310" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Ask</text>
+<text x="1144" y="1332" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Hybrid rank 70% meaning/30% words</text>
+<text x="1144" y="1350" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Date, person, place filters</text>
+<rect x="176" y="1428" width="290" height="84" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.75"/>
+<text x="190" y="1454" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Local notifications</text>
+<text x="190" y="1476" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Minutes ready: Send / Review</text>
+<text x="190" y="1494" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Listening stopped, Resume</text>
+<rect x="494" y="1428" width="290" height="84" rx="10" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.75"/>
+<text x="508" y="1454" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Email minutes</text>
+<text x="508" y="1476" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Mail compose sheet (MessageUI)</text>
+<text x="508" y="1494" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">or mailto:; you tap Send</text>
+<rect x="812" y="1428" width="290" height="84" rx="10" fill="#F3F4F6" stroke="#374151" stroke-width="1.75"/>
+<text x="826" y="1454" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Your Mail account</text>
+<text x="826" y="1476" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Sends from the iPhone</text>
+<text x="826" y="1494" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">No OpenMic server</text>
 </svg>

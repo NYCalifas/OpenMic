@@ -7,8 +7,10 @@
     "Capture",
     "On-device models",
     "Generates",
+    "Cleanup",
     "Language models",
     "Generates",
+    "Checks",
     "Features",
     "Outputs"
   ],
@@ -141,8 +143,8 @@
       "kind": "data",
       "name": "Transcript",
       "lines": [
-        "Timestamped lines",
-        "Edits kept, original saved"
+        "≤10-min windows, one pass",
+        "Timestamped lines"
       ]
     },
     {
@@ -168,20 +170,32 @@
       ]
     },
     {
-      "id": "llm",
+      "id": "cleanup",
       "row": 4,
+      "col": 0,
+      "span": 2,
+      "kind": "model",
+      "name": "Transcript cleanup (on-device LLM)",
+      "lines": [
+        "~250-word windows; Light = removals only, Smart = ≤35% edits",
+        "Heard text kept; \"Restore What Was Heard\""
+      ]
+    },
+    {
+      "id": "llm",
+      "row": 5,
       "col": 0,
       "span": 2,
       "kind": "model",
       "name": "Apple Foundation Models (on-device LLM)",
       "lines": [
-        "Guided generation (@Generable structs), map-reduce for long talks",
+        "Guided generation (@Generable), ~1,500-word passes for long talks",
         "Also answers Ask questions with citations"
       ]
     },
     {
       "id": "pcc",
-      "row": 4,
+      "row": 5,
       "col": 2,
       "kind": "cloud",
       "name": "Private Cloud Compute (off)",
@@ -192,7 +206,7 @@
     },
     {
       "id": "embed",
-      "row": 4,
+      "row": 5,
       "col": 3,
       "kind": "model",
       "name": "NLEmbedding",
@@ -203,7 +217,7 @@
     },
     {
       "id": "summary",
-      "row": 5,
+      "row": 6,
       "col": 0,
       "span": 2,
       "kind": "data",
@@ -215,7 +229,7 @@
     },
     {
       "id": "people",
-      "row": 5,
+      "row": 6,
       "col": 2,
       "kind": "data",
       "name": "People list",
@@ -226,7 +240,7 @@
     },
     {
       "id": "index",
-      "row": 5,
+      "row": 6,
       "col": 3,
       "kind": "data",
       "name": "Ask index",
@@ -236,8 +250,19 @@
       ]
     },
     {
+      "id": "check",
+      "row": 7,
+      "col": 0,
+      "kind": "model",
+      "name": "Summary check (LLM)",
+      "lines": [
+        "Each cited statement vs source",
+        "Fix or drop; \"N fixed\" badge"
+      ]
+    },
+    {
       "id": "f_today",
-      "row": 6,
+      "row": 8,
       "col": 0,
       "kind": "feature",
       "name": "Today + Library",
@@ -248,7 +273,7 @@
     },
     {
       "id": "f_todo",
-      "row": 6,
+      "row": 8,
       "col": 1,
       "kind": "feature",
       "name": "To-dos + Reminders",
@@ -259,7 +284,7 @@
     },
     {
       "id": "f_places",
-      "row": 6,
+      "row": 8,
       "col": 2,
       "kind": "feature",
       "name": "Places + Watch",
@@ -270,7 +295,7 @@
     },
     {
       "id": "f_ask",
-      "row": 6,
+      "row": 8,
       "col": 3,
       "kind": "feature",
       "name": "Ask",
@@ -281,7 +306,7 @@
     },
     {
       "id": "notif",
-      "row": 7,
+      "row": 9,
       "col": 0,
       "kind": "logic",
       "name": "Local notifications",
@@ -292,7 +317,7 @@
     },
     {
       "id": "email",
-      "row": 7,
+      "row": 9,
       "col": 1,
       "kind": "feature",
       "name": "Email minutes",
@@ -303,7 +328,7 @@
     },
     {
       "id": "mailapp",
-      "row": 7,
+      "row": 9,
       "col": 2,
       "kind": "hardware",
       "name": "Your Mail account",
@@ -370,16 +395,6 @@
       "label": "place, type"
     },
     {
-      "from": "transcript",
-      "to": "llm",
-      "label": "text"
-    },
-    {
-      "from": "speakers",
-      "to": "llm",
-      "label": "who said what"
-    },
-    {
       "from": "conv",
       "to": "llm",
       "label": "type"
@@ -398,16 +413,6 @@
       "from": "embed",
       "to": "index",
       "label": "vectors"
-    },
-    {
-      "from": "summary",
-      "to": "f_today",
-      "label": ""
-    },
-    {
-      "from": "summary",
-      "to": "f_todo",
-      "label": ""
     },
     {
       "from": "people",
@@ -432,6 +437,36 @@
     {
       "from": "email",
       "to": "mailapp",
+      "label": ""
+    },
+    {
+      "from": "transcript",
+      "to": "cleanup",
+      "label": "text"
+    },
+    {
+      "from": "speakers",
+      "to": "cleanup",
+      "label": "who said what"
+    },
+    {
+      "from": "cleanup",
+      "to": "llm",
+      "label": "cleaned text"
+    },
+    {
+      "from": "summary",
+      "to": "check",
+      "label": ""
+    },
+    {
+      "from": "check",
+      "to": "f_today",
+      "label": "checked"
+    },
+    {
+      "from": "check",
+      "to": "f_todo",
       "label": ""
     }
   ]

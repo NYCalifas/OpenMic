@@ -1,6 +1,6 @@
 {
   "title": "OpenMic: how it was built, and what's next",
-  "updated": "2026-12-07",
+  "updated": "2026-12-08",
   "notes": "Order matters, spacing doesn't. Add new items in the order they happened. status: shipped | next | later. Run `make diagrams` after editing.",
   "stages": [
     {
@@ -261,6 +261,16 @@
       "detail": [
         "Transcript built in one pass",
         "Saves every 15 s while processing"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Next build",
+      "title": "Accuracy: transcripts + checks",
+      "detail": [
+        "10-min windows, cleanup pass",
+        "Summaries checked vs transcript"
       ]
     },
     {

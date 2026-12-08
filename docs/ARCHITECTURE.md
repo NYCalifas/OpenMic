@@ -28,12 +28,13 @@ Diagram: [architecture/architecture.svg](architecture/architecture.svg) (edit `a
 Mic ─▶ AudioCaptureEngine (16 kHz mono, EnergyVAD gate, 0.5 s pre-roll)
         └▶ AAC clip (24 kbps, file-protected, no backup) ─▶ PendingAudio (SwiftData queue)
              └▶ ConversationProcessor
-                  1. transcribe (SpeechAnalyzer, on device), 3 attempts per clip
-                  2. conversation closes after the silence gap (default 2 min)
-                  3. diarize the whole conversation (FluidAudio, on device) → Speaker 1/2/…
-                  4. delete audio (unless Keep audio)
-                  5. summarize (Foundation Models: on device or PCC; map-reduce for long text)
-                  6. chunk (~180 words, speaker-labeled) + embed → MemoryChunk
+                  1. conversation closes after the silence gap (default 2 min)
+                  2. transcribe in ≤10-min windows (SpeechAnalyzer, on device; ClipTimeline maps times); clip-by-clip fallback
+                  3. diarize (FluidAudio, on device) → Speaker 1/2/… → voice matcher (Me, named people)
+                  4. clean up the transcript (Foundation Models, ~250-word windows, TranscriptCleanup guardrails)
+                  5. delete audio (unless Keep audio / voice learning)
+                  6. summarize (Foundation Models, on device; ~1,500-word passes) → check cited statements (SummaryCheck)
+                  7. chunk (~180 words, speaker-labeled) + embed → MemoryChunk
 Ask ─▶ RecallEngine: date/place pre-filter → HybridRanker (0.7 semantic + 0.3 keyword) → cited answer
 ```
 - **Live mode** processes right after a conversation closes.

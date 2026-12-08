@@ -32,7 +32,8 @@ Reference for what the app does, how each part works, and why it was built that 
 | Battery test | Settings › Battery test results logs battery, uptime, thermal state and interruptions every 15 min; CSV export. Goal ≤ 20% per 12 h, ≥ 95% uptime. | Phase 0 proof that all-day listening is viable. |
 
 ## 4. Transcription
-- Apple `SpeechAnalyzer` / `SpeechTranscriber`, on device, no cost, retried up to 3 times per clip.
+- Apple `SpeechAnalyzer` / `SpeechTranscriber`, on device, no cost.
+- **Continuous transcription:** a conversation's clips are joined into windows of up to 10 min and transcribed in one pass (`transcribe(samples:vocabulary:)`), so sentences aren't cut at clip edges. Core `ClipTimeline` maps times back to the wall clock. Hints = learned words, People names and meeting attendees. If a window fails, it falls back to clip by clip (3 attempts each).
 - **Learned words:** a word corrected twice becomes a transcription hint (contextual strings). Managed in Settings.
 - **Paragraphs view (default):** back-to-back segments from the same speaker are joined into one paragraph (core `TranscriptParagraphs.group`). A new paragraph starts when the speaker changes, after a pause over 10 s, once a paragraph spans 60 s, and at listening gaps. A Paragraphs | Lines switch above the transcript is saved in Settings (`transcriptStyle`).
     - Each sentence is still its own segment: tap it for Edit Line / Revert / Said by… / Copy. A summary jump scrolls to the paragraph and highlights only the source sentences. Tapping the speaker name reassigns the whole paragraph or renames the speaker. Watch flag markers sit above the paragraph that holds the flagged line.
@@ -42,6 +43,11 @@ Reference for what the app does, how each part works, and why it was built that 
     - Today card: "Processing 2 of 4" with a progress bar and "Now: Yesterday 2:35 PM · transcribing"; when idle, "N conversations waiting" plus the failed count. Today cards and Library rows show Now / Next / Waiting · 4th badges.
     - **Try Again:** failed clips are kept (`PendingAudio.failedAt`), not dropped. They retry automatically while charging, at most once an hour. Older failures re-queue any audio still on disk, or re-summarize if a transcript exists.
 
+### Transcript cleanup (after speaker labels, before the summary)
+- The on-device language model reads windows of about 250 words plus 3 lines of context and fixes recognition errors.
+- Guardrails in core `TranscriptCleanup.accept`: **Light** allows only removals (fillers, repeats); **Smart** (default) allows up to 35% word edits and no new numbers. **As heard** turns cleanup off. Setting: Settings › Transcripts.
+- What was heard is kept (`originalText`); cleaned lines show "Cleaned up" with **Restore What Was Heard** (`keepAsHeard`).
+
 ## 5. Speakers: who said what
 - **Diarization:** FluidAudio (Core ML) splits a conversation into Speaker 1, 2, … in 10-min windows and matches voices across windows (about 40 MB memory regardless of length).
 - **Your voice ("Me"):** Settings › Your Voice records a 30 s reading. Matches at cosine ≥ 0.72 are labeled "Me"; ≥ 0.82 also refine the profile. Stored only on the iPhone, no backup.
@@ -50,7 +56,9 @@ Reference for what the app does, how each part works, and why it was built that 
 - Why: speaker attribution is core (to-dos per person), but biometric laws (Illinois BIPA, Texas, Washington) require consent for other people's voiceprints.
 
 ## 6. Summaries and conversation types
-- Apple Foundation Models, **on device only for now** (Settings › Intelligence shows "Summaries & answers: On device"; the PCC switch is hidden until Apple grants the `com.apple.developer.private-cloud-compute` entitlement, and onboarding has no Summaries step), with guided generation into typed structs; long conversations are summarized in parts, then combined.
+- Apple Foundation Models, **on device only for now** (Settings › Intelligence shows "Summaries & answers: On device"; the PCC switch is hidden until Apple grants the `com.apple.developer.private-cloud-compute` entitlement, and onboarding has no Summaries step), with guided generation into typed structs.
+- **Long conversations:** summarized in passes of about 1,500 words (the on-device model has a 4K-token context), cut on whole lines, each carrying a "story so far"; on overflow it retries with smaller slices, then combines.
+- **Checked against the transcript:** each cited statement is checked against its source lines (core `SummaryCheck`); wrong ones are fixed or dropped, never more than half. The summary shows "Checked against transcript · N fixed". Toggle and "Redo older conversations" in Settings › Transcripts.
 - **Generates:** title, summary, key points, to-dos (owner, due date, tag), topics.
 - **To-do rules:** to-dos and promises only for real commitments ("I'll…", "I need to…", "let's…"), accepted requests and concrete errands. Not for wishes, ideas, "maybe someday", descriptions of what's happening now, or TV, music and video lines.
 - **Format A** (default): one idea per line, blank line between topics, bold label with bullets for 2+ related points. Any list of 3+ items becomes bullets in code, not just the prompt. Summaries say "you", never the owner's name.
