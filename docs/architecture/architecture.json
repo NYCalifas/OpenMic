@@ -1,6 +1,6 @@
 {
   "title": "OpenMic architecture: hardware, models and what each one generates",
-  "updated": "2026-12-07",
+  "updated": "2026-12-08",
   "notes": "Grid layout: row = layer (top to bottom), col 0-3, span = columns wide. kind: hardware | logic | model | cloud | data | feature. Run `make diagrams` after editing.",
   "layers": [
     "Hardware",
@@ -184,10 +184,10 @@
       "row": 4,
       "col": 2,
       "kind": "cloud",
-      "name": "Private Cloud Compute",
+      "name": "Private Cloud Compute (off)",
       "lines": [
-        "Opt-in, text only, not stored",
-        "Same API, falls back on device"
+        "Not enabled: needs Apple",
+        "entitlement; planned opt-in, text"
       ]
     },
     {

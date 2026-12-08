@@ -14,7 +14,7 @@ Reference for what the app does, how each part works, and why it was built that 
 - Rollout: Harvey tests on TestFlight first; commercial launch later if it proves useful.
 
 ## 2. Core principles
-- **Hybrid, privacy first.** Audio never leaves the iPhone. All speech, speaker and search models run on device. A cloud language model (Apple Private Cloud Compute) is opt-in and receives text only.
+- **Hybrid, privacy first.** Audio never leaves the iPhone. All speech, speaker and search models run on device. A cloud language model (Apple Private Cloud Compute) is planned as opt-in, text only, but is **not enabled yet**: it needs Apple's managed entitlement, so everything runs on device for now.
 - **Low cost.** Apple's built-in models cost nothing per use, so personal testing costs only the $99/yr developer membership.
 - **The transcript is the source of truth.** Summaries, key points and to-dos link back to the lines they came from. Editing a line or a speaker lets "Update summary" regenerate without losing pins, edits or to-do state.
 - **Choices in Settings.** Where Harvey liked several designs, users pick (with preview images) rather than getting one fixed behavior.
@@ -50,7 +50,7 @@ Reference for what the app does, how each part works, and why it was built that 
 - Why: speaker attribution is core (to-dos per person), but biometric laws (Illinois BIPA, Texas, Washington) require consent for other people's voiceprints.
 
 ## 6. Summaries and conversation types
-- Apple Foundation Models, on device by default (or PCC if opted in), with guided generation into typed structs; long conversations are summarized in parts, then combined.
+- Apple Foundation Models, **on device only for now** (Settings › Intelligence shows "Summaries & answers: On device"; the PCC switch is hidden until Apple grants the `com.apple.developer.private-cloud-compute` entitlement, and onboarding has no Summaries step), with guided generation into typed structs; long conversations are summarized in parts, then combined.
 - **Generates:** title, summary, key points, to-dos (owner, due date, tag), topics.
 - **To-do rules:** to-dos and promises only for real commitments ("I'll…", "I need to…", "let's…"), accepted requests and concrete errands. Not for wishes, ideas, "maybe someday", descriptions of what's happening now, or TV, music and video lines.
 - **Format A** (default): one idea per line, blank line between topics, bold label with bullets for 2+ related points. Any list of 3+ items becomes bullets in code, not just the prompt. Summaries say "you", never the owner's name.
@@ -111,7 +111,7 @@ Reference for what the app does, how each part works, and why it was built that 
 | Voice profiles | App Support, no backup | Until deleted (per person or all) |
 | People list | On device (UserDefaults `peopleBook`), no voice data | Until deleted or "Delete everything" |
 | Location | On device, opt-in | With the conversation |
-| Cloud AI | PCC, opt-in, text only | Not stored by Apple |
+| Cloud AI | Not enabled yet (planned: PCC, opt-in, text only) | Nothing leaves the iPhone today |
 | Emailed minutes | Your Mail app, only when you tap Send | In your mailbox |
 | Consent record | UserDefaults (version + date) | Until the app is deleted |
 

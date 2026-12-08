@@ -25,7 +25,7 @@ KIND = {
     "hardware": {"label": "Hardware", "stroke": "#374151", "fill": "#F3F4F6", "dash": ""},
     "logic": {"label": "App logic", "stroke": "#2563EB", "fill": "#FFFFFF", "dash": ""},
     "model": {"label": "AI model (on device)", "stroke": "#7C3AED", "fill": "#EDE9FE", "dash": ""},
-    "cloud": {"label": "Cloud (opt-in, text only)", "stroke": "#D97706", "fill": "#FEF3C7", "dash": "6 4"},
+    "cloud": {"label": "Cloud (planned, not enabled)", "stroke": "#D97706", "fill": "#FEF3C7", "dash": "6 4"},
     "data": {"label": "Generated data", "stroke": "#059669", "fill": "#D1FAE5", "dash": ""},
     "feature": {"label": "Screen / feature", "stroke": "#1D4ED8", "fill": "#DBEAFE", "dash": ""},
 }

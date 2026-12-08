@@ -4,6 +4,7 @@ Lightweight architecture/product decision records (ADR style): one row per decis
 
 | Date | Area | Decision | Why / alternatives |
 |---|---|---|---|
+| 2026-12-08 | AI providers | Hide the cloud summaries (PCC) switch; summaries and answers run on device only for now | The switch never worked: PCC needs Apple's managed entitlement (Small Business Program, under 2M downloads, request at developer.apple.com/private-cloud-compute), so the app silently stayed on device |
 | 2026-12-07 | Email minutes | Phase 1 built: ✉︎ compose + Minutes ready notification, you always tap Send; auto-send (phase 2) not started | Approved by Harvey 2026-12-07 |
 | 2026-12-07 | Processing queue | Built: one conversation at a time, oldest first, Processing N of M, Now/Next badges, failed clips kept with Try Again | Approved by Harvey 2026-12-07 (was on hold) |
 | 2026-12-06 | To-dos | Review To-dos card (no owner or idea-like), Not a to-do remembered so it isn't re-created; to-dos only for real commitments | Approved by Harvey 2026-12-06 |
