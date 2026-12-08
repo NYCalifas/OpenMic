@@ -4,14 +4,14 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
-### Added (docs)
-- **How OpenMic works** reference (`docs/HOW-IT-WORKS.md`), decision log (`docs/DECISIONS.md`), a build-and-roadmap timeline and an architecture diagram, both generated from JSON with `make diagrams`.
-- Docs stay current: `CLAUDE.md` rules, a PR template checklist, and a CI job that fails when app code changes without docs (skip with the `no-docs` label).
-
 ### Build and release (2026-12-08)
 - **One main branch.** The Watch app, the TestFlight fixes and the foundation work are all on `main` now. TestFlight builds come only from `main`.
 - **Xcode Cloud ready.** `ci_scripts/ci_post_clone.sh` generates the project (with the Watch app) and stamps the build number, so Xcode Cloud can test and upload each push to `main`. See docs/RELEASING.md.
 - **GitHub app tests skip instead of failing** until GitHub's runners have Xcode 27. They post a notice. Core tests and SwiftLint still run.
+
+### Added (docs)
+- **How OpenMic works** reference (`docs/HOW-IT-WORKS.md`), decision log (`docs/DECISIONS.md`), a build-and-roadmap timeline and an architecture diagram, both generated from JSON with `make diagrams`.
+- Docs stay current: `CLAUDE.md` rules, a PR template checklist, and a CI job that fails when app code changes without docs (skip with the `no-docs` label).
 
 ### Fixed (next build)
 - **Conversations stuck on "Waiting"** (Harvey 2026-12-08: a 1-hour meeting and several short ones waited overnight). A conversation is closed in memory. If the app was quit while one was still open, and all of its audio was already transcribed, it kept saying Waiting forever and was never labeled or summarized. Now any waiting conversation that isn't the one being recorded, and has no audio left to transcribe, moves on to speaker labels and a summary on the next run. Very short ones are removed as usual.
