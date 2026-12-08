@@ -253,6 +253,7 @@ final class ConversationProcessor {
     private func workList() -> [ProcessingQueue.Item] {
         let clips = ((try? context.fetch(FetchDescriptor<PendingAudio>())) ?? []).filter { $0.failedAt == nil }
         var ids = Set(clips.map(\.conversationID))
+        releaseOrphanedPending(pendingClips: clips)
         let transcribed = ConversationStatus.transcribed.rawValue
         let ready = (try? context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == transcribed }))) ?? []
         ids.formUnion(ready.filter { $0 !== currentConversation }.map(\.id))
@@ -269,6 +270,33 @@ final class ConversationProcessor {
             }
         }
         return items
+    }
+
+    /// A conversation is closed in memory (`currentConversation`). If the app was quit
+    /// before that happened, it kept "Waiting" (pending) forever with all its audio already
+    /// transcribed, and nothing picked it up again (Harvey 2026-12-08: a 1 h meeting and
+    /// several short ones stuck overnight). Any pending conversation that isn't the open
+    /// one and has no audio left to transcribe moves on to labeling and summarizing.
+    private func releaseOrphanedPending(pendingClips: [PendingAudio]) {
+        let pending = ConversationStatus.pending.rawValue, recording = ConversationStatus.recording.rawValue
+        let stuck = ((try? context.fetch(FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.statusRaw == pending || $0.statusRaw == recording }))) ?? []).live
+        let waitingFor = Set(pendingClips.map(\.conversationID))
+        var changed = false
+        for conversation in stuck where conversation !== currentConversation && !waitingFor.contains(conversation.id) {
+            // Failed clips that weren't retried yet keep it out of the summary for now.
+            let id = conversation.id
+            let failed = (try? context.fetchCount(FetchDescriptor<PendingAudio>(
+                predicate: #Predicate { $0.conversationID == id }))) ?? 0
+            if failed > 0 {
+                conversation.status = .failed
+            } else {
+                conversation.status = .transcribed
+            }
+            changed = true
+            log.info("Released a conversation left waiting after the app closed")
+        }
+        if changed { save() }
     }
 
     private func fetchConversation(_ id: UUID) -> Conversation? {
@@ -753,6 +781,12 @@ final class ConversationProcessor {
         guard segment.speakerKey != key, let conversation = segment.conversation else { return }
         segment.speakerKey = key
         transcriptChanged(conversation)
+    }
+
+    /// A speaker was named: Ask's passages carry names ("Juan: …"), so rebuild them.
+    func speakerNamesChanged(in conversation: Conversation) {
+        index(conversation)
+        save()
     }
 
     /// Saves direct edits to summary items and to-dos (no regeneration needed).

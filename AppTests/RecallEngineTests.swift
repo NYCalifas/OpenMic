@@ -95,4 +95,48 @@ struct RecallEngineTests {
         let result = try await engine(answerer: answerer).ask("and why?", history: [RecallTurn(question: "When is the launch?", answer: "Friday")])
         #expect(result.sources.first?.conversationTitle == "Launch")
     }
+
+    // MARK: Harvey 2026-12-08: "What were the outcomes from Juan and Peter's meeting?"
+
+    @Test func outcomeQuestionsLeadWithTheSummaryOfTheMeetingWithEveryoneNamed() throws {
+        add("Juan: we also talked about the weather", at: now.addingTimeInterval(-3_600), title: "Check-in")
+        add("Peter: feedback points from all the users", at: now.addingTimeInterval(-7_200), title: "Peter only")
+        let context = container.mainContext
+        let conversations = try context.fetch(FetchDescriptor<Conversation>())
+        let meeting = try #require(conversations.first { $0.title == "Check-in" })
+        meeting.speakerNames = ["1": "Juan", "2": "Peter"]
+        conversations.first { $0.title == "Peter only" }?.speakerNames = ["2": "Peter"]
+        let summary = MemoryChunk(startedAt: meeting.startedAt, text: "Summary of \"Check-in\": Juan will send the survey by Friday.",
+                                  embedding: [], embeddingModel: "", kind: .summary)
+        summary.conversation = meeting
+        context.insert(summary)
+        try context.save()
+
+        let (sources, scope) = try engine().retrieve("What were the outcomes from Juan and Peter's meeting?")
+        #expect(scope == "Searched 1 conversation · with Juan and Peter")
+        #expect(sources.first?.text.hasPrefix("Summary of") == true)
+        #expect(Set(sources.map(\.conversationTitle)) == ["Check-in"])
+    }
+
+    @Test func outcomeQuestionWithoutASummarySaysSo() throws {
+        add("Juan: we also talked about the weather", at: now.addingTimeInterval(-3_600), title: "Check-in")
+        try container.mainContext.fetch(FetchDescriptor<Conversation>()).first?.speakerNames = ["1": "Juan"]
+        let (_, scope) = try engine().retrieve("What were the outcomes with Juan?")
+        #expect(scope.hasSuffix("· not summarized yet"))
+    }
+
+    @Test func uncitedAnswerShowsClosestMatches() async throws {
+        add("Maya: the launch moved to Friday", at: now.addingTimeInterval(-3_600), title: "Launch")
+        let result = try await engine(answerer: FakeAnswerer(reply: ("I couldn't find that in your conversations.", []))).ask("launch?")
+        #expect(!result.isCited)
+        #expect(result.sources.count == 1)
+    }
+
+    @Test func emptyAnswerIsNeverShownBlank() async throws {
+        add("Maya: the launch moved to Friday", at: now.addingTimeInterval(-3_600), title: "Launch")
+        let result = try await engine(answerer: FakeAnswerer(reply: ("  ", [1]))).ask("launch?")
+        #expect(result.answer == RecallEngine.notAnswered)
+        #expect(!result.isCited)
+    }
 }
+
