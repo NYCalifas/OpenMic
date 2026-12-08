@@ -519,7 +519,7 @@ struct ConversationDetailView: View {
         let flagged = Set(digests.flatMap(\.lineIDs))
         ForEach(transcript.segments) { segment in
             if let gap = gapBefore(segment) {
-                GapMarker(gap: gap.record)
+                GapMarker(gap: gap.record, filledByWatch: segment.recordedOnWatch)
                     .listRowBackground(Color.clear)
             }
             if let digest = digests.first(where: { $0.lineIDs.first == segment.id }) {
@@ -545,7 +545,7 @@ struct ConversationDetailView: View {
         ForEach(transcript.paragraphs) { paragraph in
             let members = paragraph.segmentIDs.compactMap { byID[$0] }
             if let first = members.first, let gap = gapBefore(first) {
-                GapMarker(gap: gap.record)
+                GapMarker(gap: gap.record, filledByWatch: first.recordedOnWatch)
                     .listRowBackground(Color.clear)
             }
             if let digest = digests.first(where: { digest in
@@ -705,6 +705,7 @@ private struct TranscriptParagraphRow: View {
                 if segments.contains(where: \.isEdited) {
                     Text("Edited").foregroundStyle(.secondary)
                 }
+                if segments.contains(where: \.recordedOnWatch) { WatchSourceBadge() }
             }
             .font(.caption.monospacedDigit())
             Text(text)
@@ -773,6 +774,15 @@ private struct TranscriptParagraphRow: View {
     }
 }
 
+/// "Watch": this line was heard by the Apple Watch backup mic while the iPhone wasn't listening.
+private struct WatchSourceBadge: View {
+    var body: some View {
+        Label("Watch", systemImage: "applewatch")
+            .foregroundStyle(.orange)
+            .accessibilityLabel("Recorded on Apple Watch")
+    }
+}
+
 private struct TranscriptRow: View {
     let segment: TranscriptSegment
     let conversation: Conversation
@@ -790,6 +800,7 @@ private struct TranscriptRow: View {
                 if segment.isEdited {
                     Text("Edited").foregroundStyle(.secondary)
                 }
+                if segment.recordedOnWatch { WatchSourceBadge() }
                 Spacer(minLength: 0)
                 if isHighlighted {
                     Button("Edit", systemImage: "pencil", action: onEdit)
@@ -930,7 +941,9 @@ struct TranscriptSnapshot {
 
     init(conversation: Conversation, gaps: [ListeningGap]) {
         // Read each stored value once: SwiftData property reads aren't free.
-        let rows = conversation.segments.map { (segment: $0, id: $0.id, start: $0.startedAt, end: $0.endedAt, key: $0.speakerKey) }
+        let rows = conversation.segments.map {
+            (segment: $0, id: $0.id, start: $0.startedAt, end: $0.endedAt, key: $0.speakerKey, watch: $0.recordedOnWatch)
+        }
             .sorted { $0.start < $1.start }
         segments = rows.map(\.segment)
         byID = Dictionary(rows.map { ($0.id, $0.segment) }, uniquingKeysWith: { first, _ in first })
@@ -946,6 +959,10 @@ struct TranscriptSnapshot {
                 let previousEnd = rows[index - 1].end.addingTimeInterval(-1)
                 let lineStart = rows[index].start.addingTimeInterval(1)
                 if let pause = pauses.first(where: { $0.start >= previousEnd && $0.end <= lineStart }) {
+                    gapBefore[rows[index].id] = pause.gap
+                } else if rows[index].watch, !rows[index - 1].watch,
+                          let pause = pauses.first(where: { $0.start >= previousEnd && $0.start <= lineStart }) {
+                    // The Watch backup mic filled this pause: mark it where the Watch lines begin.
                     gapBefore[rows[index].id] = pause.gap
                 }
             }

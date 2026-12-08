@@ -1,5 +1,6 @@
 import Foundation
 import OpenMicCore
+import os
 import SwiftData
 
 /// Apple Watch: what the Watch shows and what it can ask the iPhone to do.
@@ -106,6 +107,45 @@ extension RecordingCoordinator {
                                sourceDetail: detail)
         } catch {
             return WatchAnswer(question: question, text: "Ask couldn't search your conversations right now.")
+        }
+    }
+
+    // MARK: Backup mic (Option B)
+
+    /// Notes when the iPhone listens, so Watch clips only fill time it missed.
+    func recordListening(_ isListening: Bool, at date: Date = .now) {
+        var log = settings.listeningLog
+        if isListening { log.started(at: date) } else { log.stopped(at: date) }
+        log.prune(now: date)
+        settings.listeningLog = log
+    }
+
+    /// iOS closed the app while listening: that span ends at the last heartbeat.
+    func closeStaleListeningSpan() {
+        var log = settings.listeningLog
+        guard log.isOpen else { return }
+        log.closeOpenSpan(at: settings.listeningHeartbeat ?? .now)
+        settings.listeningLog = log
+    }
+
+    /// A clip from the Watch backup mic. Used only for time the iPhone wasn't listening
+    /// (one source per moment), then transcribed like any iPhone clip.
+    func receiveWatchClip(_ clip: WatchClip, file: URL) {
+        defer { try? FileManager.default.removeItem(at: file) }
+        let heard = processor.iPhoneSpeech(from: clip.startedAt, to: clip.endedAt)
+        guard settings.listeningLog.shouldKeep(clip, now: .now, iPhoneSpeech: heard) else {
+            Logger(subsystem: "app.openmic", category: "watch")
+                .info("Watch clip skipped: iPhone heard that moment itself")
+            return
+        }
+        guard processor.importWatchClip(clip, from: file) else { return }
+        Task { await processor.processIfAllowed() }
+        // Summarize once clips stop arriving (the Watch sends one about every minute).
+        watchFinishTask?.cancel()
+        watchFinishTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(ConversationProcessor.watchArrivalWindow + 5))
+            guard !Task.isCancelled else { return }
+            await self?.processor.processIfAllowed()
         }
     }
 }

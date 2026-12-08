@@ -7,6 +7,7 @@ import SwiftUI
 /// Apple Watch on iPhone (`WatchFlagStyle`); Double Tap flags in every style.
 struct MainView: View {
     @Environment(WatchLink.self) private var link
+    @Environment(BackupMic.self) private var backup
     @State private var showMicMenu = false
     @State private var flaggedAt: Date?
 
@@ -14,52 +15,26 @@ struct MainView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Circle().fill(statusColor).frame(width: 9, height: 9)
-                    Text(snapshot.statusTitle).font(.title3.weight(.semibold))
-                }
-                if snapshot.isListening, let since = snapshot.since {
-                    Text(since, style: .timer)
-                        .font(.system(size: 34, weight: .light, design: .rounded))
-                        .monospacedDigit()
-                }
-                Text(snapshot.mic).foregroundStyle(.secondary)
-                if link.flagStyle == .doubleTapOnly {
-                    Button(action: flag) {
-                        Label("Double Tap to flag", systemImage: "flag.fill")
-                            .font(.footnote)
-                            .foregroundStyle(.yellow)
+            if backup.recorder.state != .idle {
+                WatchRecordingView()
+                doubleTapHint.frame(maxWidth: .infinity, alignment: .leading)
+                notice
+            } else {
+                TimelineView(.periodic(from: .now, by: 15)) { context in
+                    if let prompt = backup.prompt(now: context.date) {
+                        BackupPromptCard(prompt: prompt)
                     }
-                    .buttonStyle(.plain)
-                    .handGestureShortcut(.primaryAction)
-                    .accessibilityLabel("Flag this moment")
-                    .padding(.top, 2)
                 }
-                if let detail = snapshot.detail {
-                    Text(detail).font(.footnote).foregroundStyle(.orange)
-                }
-                if !link.hasHeardFromPhone {
-                    Text("Open OpenMic on your iPhone to connect.")
-                        .font(.footnote).foregroundStyle(.secondary).padding(.top, 6)
-                }
-                if let notice = link.notice {
-                    Text(notice).font(.footnote).foregroundStyle(.orange).padding(.top, 6)
-                        .task { try? await Task.sleep(for: .seconds(3)); link.notice = nil }
-                }
+                phoneStatus
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .onLongPressGesture { showMicMenu = true }
-            .accessibilityAction(named: "Microphone options") { showMicMenu = true }
         }
-        .navigationTitle("OpenMic")
+        .navigationTitle(backup.recorder.state != .idle ? "Watch mic" : "OpenMic")
         .overlay(alignment: .center) { flagConfirmation }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 switch link.flagStyle {
                 case .topButton: flagButton
-                case .bigButton: pauseButton
+                case .bigButton: backup.recorder.state != .idle ? AnyView(stopButton) : AnyView(pauseButton)
                 case .doubleTapOnly: EmptyView()
                 }
             }
@@ -68,6 +43,8 @@ struct MainView: View {
                     .accessibilityLabel("To-dos")
                 if link.flagStyle == .bigButton {
                     flagButton.controlSize(.large)
+                } else if backup.recorder.state != .idle {
+                    stopButton.controlSize(.large)
                 } else {
                     pauseButton.controlSize(.large)
                 }
@@ -76,6 +53,75 @@ struct MainView: View {
             }
         }
         .sheet(isPresented: $showMicMenu) { MicMenuView() }
+        .onChange(of: backup.startRequested, initial: true) { _, requested in
+            // "Record on Watch" on a notification: that tap opened the app.
+            guard requested else { return }
+            backup.startRequested = false
+            backup.start()
+        }
+    }
+
+    /// The iPhone's listening status (W2).
+    private var phoneStatus: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Circle().fill(statusColor).frame(width: 9, height: 9)
+                Text(snapshot.statusTitle).font(.title3.weight(.semibold))
+            }
+            if snapshot.isListening, let since = snapshot.since {
+                Text(since, style: .timer)
+                    .font(.system(size: 34, weight: .light, design: .rounded))
+                    .monospacedDigit()
+            }
+            Text(snapshot.mic).foregroundStyle(.secondary)
+            doubleTapHint
+            if let detail = snapshot.detail {
+                Text(detail).font(.footnote).foregroundStyle(.orange)
+            }
+            if !link.hasHeardFromPhone {
+                Text("Open OpenMic on your iPhone to connect.")
+                    .font(.footnote).foregroundStyle(.secondary).padding(.top, 6)
+            }
+            notice
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onLongPressGesture { showMicMenu = true }
+        .accessibilityAction(named: "Microphone options") { showMicMenu = true }
+    }
+
+    /// Double Tap flags in every style; with "Double Tap only" this hint carries the gesture.
+    @ViewBuilder private var doubleTapHint: some View {
+        if link.flagStyle == .doubleTapOnly {
+            Button(action: flag) {
+                Label("Double Tap to flag", systemImage: "flag.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.yellow)
+            }
+            .buttonStyle(.plain)
+            .handGestureShortcut(.primaryAction)
+            .accessibilityLabel("Flag this moment")
+            .padding(.top, 2)
+        }
+    }
+
+    @ViewBuilder private var notice: some View {
+        if let notice = link.notice {
+            Text(notice).font(.footnote).foregroundStyle(.orange).padding(.top, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .task(id: notice) { try? await Task.sleep(for: .seconds(3)); link.notice = nil }
+        }
+    }
+
+    /// Stops the Watch backup mic (W9).
+    private var stopButton: some View {
+        Button {
+            backup.stop()
+        } label: {
+            Image(systemName: "stop.fill")
+        }
+        .tint(.red)
+        .accessibilityLabel("Stop recording on Watch")
     }
 
     private var flagButton: some View {
@@ -129,6 +175,7 @@ struct MainView: View {
 /// Press and hold (mockup W3): Pause, then iPhone or AirPods.
 struct MicMenuView: View {
     @Environment(WatchLink.self) private var link
+    @Environment(BackupMic.self) private var backup
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -144,8 +191,30 @@ struct MicMenuView: View {
             .foregroundStyle(snapshot.wantsListening ? .orange : .green)
             micRow(MicChoice.iPhone, available: true, snapshot: snapshot)
             micRow(MicChoice.airPods, available: snapshot.airPodsAvailable, snapshot: snapshot)
+            watchRow(snapshot: snapshot)
         }
         .navigationTitle(snapshot.statusTitle)
+    }
+
+    /// Third row: the Watch's own mic as a backup while the iPhone isn't listening.
+    private func watchRow(snapshot: WatchSnapshot) -> some View {
+        let recording = backup.recorder.state != .idle
+        return Button {
+            if recording { backup.stop() } else { backup.start() }
+            dismiss()
+        } label: {
+            HStack {
+                Image(systemName: "applewatch")
+                VStack(alignment: .leading) {
+                    Text(recording ? "Stop Watch Mic" : "Record on Watch")
+                    Text(recording || !snapshot.isListening ? "Backup when iPhone can't listen" : "iPhone is listening")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if recording { Image(systemName: "record.circle").foregroundStyle(.red) }
+            }
+        }
+        .disabled(!recording && snapshot.isListening)
     }
 
     private func micRow(_ mic: MicChoice, available: Bool, snapshot: WatchSnapshot) -> some View {

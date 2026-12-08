@@ -206,6 +206,8 @@ final class TranscriptSegment {
     var speakerKey: String?
     /// What speech recognition heard, kept when the user corrects the text (for Revert).
     var originalText: String?
+    /// Heard by the Apple Watch backup mic while the iPhone wasn't listening.
+    var recordedOnWatch: Bool = false
     var conversation: Conversation?
 
     var isEdited: Bool { originalText != nil }
@@ -287,6 +289,13 @@ final class ListeningGap {
 
     var record: ListeningGapRecord {
         ListeningGapRecord(start: startedAt, end: endedAt, cause: GapCause(rawValue: causeRaw) ?? .other)
+    }
+}
+
+extension Conversation {
+    /// Late audio (from the Watch backup mic) may still join: not summarized, archived or failed.
+    var acceptsLateAudio: Bool {
+        !isArchived && (status == .recording || status == .pending || status == .transcribed)
     }
 }
 

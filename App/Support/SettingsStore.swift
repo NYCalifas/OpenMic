@@ -51,6 +51,16 @@ struct SettingsStore: @unchecked Sendable {
         nonmutating set { defaults.set(try? JSONEncoder().encode(newValue), forKey: SettingsKey.flagLedger) }
     }
 
+    /// When the iPhone was listening, for the Watch backup mic.
+    var listeningLog: ListeningLog {
+        get {
+            guard let data = defaults.data(forKey: SettingsKey.listeningLog),
+                  let value = try? JSONDecoder().decode(ListeningLog.self, from: data) else { return ListeningLog() }
+            return value
+        }
+        nonmutating set { defaults.set(try? JSONEncoder().encode(newValue), forKey: SettingsKey.listeningLog) }
+    }
+
     var vadSensitivity: Double { defaults.object(forKey: SettingsKey.vadSensitivity) as? Double ?? 0.5 }
 
     var wantsListening: Bool {

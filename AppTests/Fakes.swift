@@ -151,7 +151,9 @@ struct FakeAnswerer: RecallAnswering {
 final class FakeAudioStore: AudioStoring, @unchecked Sendable {
     private(set) var deleted: [String] = []
     private(set) var deletedAll = false
-    func url(for fileName: String) -> URL { URL(filePath: "/fake/\(fileName)") }
+    /// Set to a real folder for tests that move files in (Watch clips).
+    var root: URL?
+    func url(for fileName: String) -> URL { (root ?? URL(filePath: "/fake")).appending(path: fileName) }
     func loadSamples(of clips: [AudioClipRef]) throws -> (samples: [Float], offsets: [String: TimeInterval]) {
         var offsets: [String: TimeInterval] = [:]
         for (index, clip) in clips.sorted(by: { $0.startedAt < $1.startedAt }).enumerated() {

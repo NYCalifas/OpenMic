@@ -76,18 +76,20 @@ Priority: **P1** = first Watch release, **P2** = next, **P3** = later or only if
 | Double-tap / wrist gesture to pause | P3 | 0.5 day | Primary action on the main screen. |
 | Today glance (conversations, talk time) | P3 | 1 day | Read-only version of the iPhone Today tiles. |
 
-### Option B: Watch as backup mic (recommended next, about 1.5–3 weeks on top of A)
-| Item | Priority | Effort | Notes |
+### Option B: Watch as backup mic (BUILT 2026-12-08 except the battery test)
+Harvey: "Yes complete this now" (2026-12-08). Built to mockups W8, W9 and D1.
+| Item | Priority | Status | Notes |
 |---|---|---|---|
-| Watch recorder | P1 | 3 days | `AVAudioEngine` 16 kHz mono AAC, 60 s clips like iPhone, energy VAD to skip silence, orange mic indicator. |
-| "iPhone stopped" prompt (W8) | P1 | 2 days | Haptic plus notification when iPhone stops listening or is out of range; "Record on Watch" button (user tap is required by watchOS). |
-| Recording screen (W9) | P1 | 1 day | Timer, level, clips waiting to sync, Stop. |
-| Clip sync to iPhone | P1 | 2 days | `transferFile` with start time metadata; delete on the Watch after iPhone confirms. |
-| Fill the gap on iPhone (D1) | P1 | 3 days | Place Watch clips in the matching gap marker, transcribe and diarize on iPhone, label the source as "Watch". |
-| Watch option in the mic menu | P2 | 0.5 day | Shown in W3 as a third row. |
-| Interruption recovery | P2 | 1 day | After a call or Siri, buzz and ask for one tap to continue. |
-| Watch battery test | P1 | 1 day | Extend Phase 0 battery logging to the Watch; confirm or replace the 10–15% per hour estimate. |
-| Storage limit on the Watch | P2 | 0.5 day | Cap unsynced audio (for example 2 h), warn when near full. |
+| Watch recorder | P1 | Built | `AVAudioRecorder` 16 kHz mono AAC (24 kbps, ≈ 11 MB/h), 60 s clips like iPhone; silent clips (peak below −45 dBFS) are dropped on the Watch. Audio background mode keeps it recording after the wrist drops. |
+| "iPhone stopped" prompt (W8) | P1 | Built | Card with haptic when the iPhone reports interrupted/recovering/paused, or has been out of reach for 60 s while listening. The iPhone's "Listening paused/stopped" alerts mirrored to the Watch get a "Record on Watch" button. |
+| Recording screen (W9) | P1 | Built | Timer, live level, "N clips waiting to sync", Stop. Double Tap still flags. |
+| Clip sync to iPhone | P1 | Built | `transferFile` with clip metadata; the Watch deletes a clip once delivered and re-sends after relaunch. iPhone stashes it in a WatchInbox first, so nothing is lost if iOS suspends the app. |
+| Fill the gap on iPhone (D1) | P1 | Built | One source per moment: a Watch clip is used only when the iPhone wasn't listening, or was listening but heard no speech then. It joins the nearest unfinished conversation (or starts its own), is transcribed and diarized on iPhone, and lines show a "Watch" label; the pause marker reads "Apple Watch recorded". |
+| Watch option in the mic menu | P2 | Built | Third row in W3: Record on Watch / Stop Watch Mic (enabled while the iPhone isn't listening). |
+| Interruption recovery | P2 | Built | After a call or Siri the Watch keeps what it has, buzzes and shows a "Continue Recording" notification and button (watchOS won't restart the mic by itself). |
+| Watch battery test | P1 | Open | Measure on Harvey's Series 11; confirm or replace the 10–15% per hour estimate. |
+| Storage limit on the Watch | P2 | Built | 2 h of unsent audio (≈ 22 MB): warning at 80%, recording stops at the cap. |
+| Stop when iPhone is back | P2 | Built | When the iPhone reports it's listening again, the Watch stops recording with a haptic. |
 
 ### Option C: second mic all day (P3, about 3–5 weeks on top of B)
 Only if B testing shows clear value. AirPods already pick up the wearer's voice best.

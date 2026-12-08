@@ -187,6 +187,10 @@ public enum WatchWire {
 
     public enum WireError: Error, Equatable { case missingPayload }
 
+    /// A clip's metadata as JSON (the iPhone keeps it beside the audio until imported).
+    public static func encodeClip(_ clip: WatchClip) throws -> Data { try encoder.encode(clip) }
+    public static func decodeClip(_ data: Data) throws -> WatchClip { try decoder.decode(WatchClip.self, from: data) }
+
     private static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .secondsSince1970

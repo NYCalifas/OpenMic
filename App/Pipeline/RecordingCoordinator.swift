@@ -38,6 +38,8 @@ final class RecordingCoordinator {
     private let services: AppServices
     var settings: SettingsStore { services.settings }
     private var closeTimer: Timer?
+    /// Summarizes a Watch backup-mic conversation once its clips stop arriving.
+    @ObservationIgnored var watchFinishTask: Task<Void, Never>?
 
     init(services: AppServices, context: ModelContext) {
         self.services = services
@@ -80,6 +82,7 @@ final class RecordingCoordinator {
         listening.onListeningChanged = { [weak self] isListening, userInitiated in
             guard let self else { return }
             batteryLogger.listeningChanged(isListening, userInitiated: userInitiated)
+            recordListening(isListening)
             if isListening { startCloseTimer() } else { stopCloseTimer() }
             if !isListening, userInitiated {
                 processor.closeConversationIfIdle(force: true)
@@ -107,6 +110,8 @@ final class RecordingCoordinator {
             guard let self else { return WatchReply(error: "OpenMic on iPhone isn't ready yet.") }
             return await handleWatch(command)
         }
+        watchLink.onClip = { [weak self] clip, file in self?.receiveWatchClip(clip, file: file) }
+        closeStaleListeningSpan()
         watchLink.activate()
     }
 

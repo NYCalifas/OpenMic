@@ -92,6 +92,12 @@ targets:
     sources:
       - path: WatchApp
       - path: WatchShared
+    # Backup mic (Option B): keep recording after the wrist drops.
+    info:
+      path: WatchApp/Info.plist
+      properties:
+        UIBackgroundModes: [audio]
+        NSMicrophoneUsageDescription: OpenMic records on your Watch only when you tap Record on Watch, as a backup while your iPhone can't listen. Audio goes to your iPhone to be transcribed there.
     dependencies:
       - package: OpenMicCore
       - target: OpenMicWatchWidgets

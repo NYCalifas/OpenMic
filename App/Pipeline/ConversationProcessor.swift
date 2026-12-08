@@ -96,6 +96,69 @@ final class ConversationProcessor {
         refreshPendingCount()
     }
 
+    /// A clip recorded on the Watch while the iPhone wasn't listening (backup mic). It can
+    /// arrive long after it was recorded, so it joins the nearest unfinished conversation
+    /// by time, or starts its own; it never reopens a summarized one. Returns false if the
+    /// file couldn't be stored.
+    @discardableResult
+    func importWatchClip(_ clip: WatchClip, from file: URL) -> Bool {
+        let destination = deps.audioStore.url(for: clip.fileName)
+        do {
+            if FileManager.default.fileExists(atPath: destination.path) { return true }   // already have it
+            try FileManager.default.moveItem(at: file, to: destination)
+        } catch {
+            log.error("Watch clip not stored: \(error.localizedDescription)")
+            return false
+        }
+        lastWatchClipArrival = deps.now()
+        let gap = deps.settings.conversationGap
+        let lower = clip.startedAt.addingTimeInterval(-gap), upper = clip.endedAt.addingTimeInterval(gap)
+        let nearby = ((try? context.fetch(FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.endedAt >= lower && $0.startedAt <= upper }))) ?? []).live
+        let candidates = nearby.map {
+            LateClipPlacement.Candidate(id: $0.id, start: $0.startedAt, end: $0.endedAt, isOpen: $0.acceptsLateAudio)
+        }
+        let conversation: Conversation
+        if let id = LateClipPlacement.pick(start: clip.startedAt, end: clip.endedAt, candidates: candidates, gap: gap),
+           let match = nearby.first(where: { $0.id == id }) {
+            conversation = match
+        } else {
+            conversation = Conversation(startedAt: clip.startedAt)
+            conversation.endedAt = clip.endedAt
+            context.insert(conversation)
+        }
+        conversation.startedAt = min(conversation.startedAt, clip.startedAt)
+        conversation.endedAt = max(conversation.endedAt, clip.endedAt)
+        conversation.status = .pending
+        conversation.audioClips.append(AudioClipRef(fileName: clip.fileName, startedAt: clip.startedAt, endedAt: clip.endedAt))
+        context.insert(PendingAudio(fileName: clip.fileName, startedAt: clip.startedAt,
+                                    endedAt: clip.endedAt, conversationID: conversation.id))
+        save()
+        refreshPendingCount()
+        return true
+    }
+
+    /// When the iPhone itself captured speech around [start, end] (Watch clips excluded).
+    func iPhoneSpeech(from start: Date, to end: Date) -> [DateInterval] {
+        let lower = start.addingTimeInterval(-3600), upper = end.addingTimeInterval(3600)
+        let nearby = ((try? context.fetch(FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.endedAt >= lower && $0.startedAt <= upper }))) ?? []).live
+        return nearby.flatMap(\.audioClips)
+            .filter { !WatchClip.isWatchFile($0.fileName) && $0.endedAt >= start && $0.startedAt <= end }
+            .map { DateInterval(start: $0.startedAt, end: max($0.endedAt, $0.startedAt)) }
+    }
+
+    /// While the Watch records, a clip arrives about once a minute: hold Watch
+    /// conversations open until clips stop arriving, so they aren't summarized in pieces.
+    static let watchArrivalWindow: TimeInterval = 90
+    private var lastWatchClipArrival: Date?
+
+    private func isWaitingForWatchAudio(_ conversation: Conversation) -> Bool {
+        guard let lastWatchClipArrival,
+              deps.now().timeIntervalSince(lastWatchClipArrival) < Self.watchArrivalWindow else { return false }
+        return conversation.audioClips.contains { WatchClip.isWatchFile($0.fileName) }
+    }
+
     /// Clips whose recording was cut off when iOS closed the app: the file is on disk
     /// but was never queued. Queue them so that speech isn't lost. Call at launch,
     /// before listening starts.
@@ -170,7 +233,8 @@ final class ConversationProcessor {
                 guard let conversation = fetchConversation(id) else { queue.finish(id); continue }
                 queue.start(id, stage: .transcribing)
                 try await transcribeClips(of: conversation)
-                if conversation !== currentConversation, conversation.status == .transcribed {
+                if conversation !== currentConversation, conversation.status == .transcribed,
+                   !isWaitingForWatchAudio(conversation) {
                     queue.setStage(.summarizing)
                     try await finish(conversation)
                 }
@@ -226,6 +290,7 @@ final class ConversationProcessor {
                     let segment = TranscriptSegment(startedAt: item.startedAt.addingTimeInterval(line.start),
                                                     endedAt: item.startedAt.addingTimeInterval(line.end),
                                                     text: line.text)
+                    segment.recordedOnWatch = WatchClip.isWatchFile(item.fileName)
                     segment.conversation = conversation
                     context.insert(segment)
                 }

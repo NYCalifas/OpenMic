@@ -4,6 +4,8 @@ public enum SettingsKey {
     public static let keepAudio = "keepAudio"
     public static let retentionDays = "retentionDays"
     public static let flagLedger = "flagLedger"
+    /// ListeningLog JSON: when the iPhone was listening (Watch clips fill only the rest).
+    public static let listeningLog = "listeningLog"
     /// WatchFlagStyle raw value; Double Tap only when unset.
     public static let watchFlagStyle = "watchFlagStyle"
     /// Bool, set once the Watch reports in; missing = not known yet.
