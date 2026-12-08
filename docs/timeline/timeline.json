@@ -286,7 +286,7 @@
     {
       "stage": "dec6",
       "status": "shipped",
-      "when": "Next build",
+      "when": "Build 202612080555",
       "title": "Learn voices from tags",
       "detail": [
         "Unknown lines matched by voice",
