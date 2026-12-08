@@ -39,9 +39,20 @@ open OpenMic.xcodeproj
 | `App/Features` | SwiftUI screens by feature (Today, Library, Conversation, Ask, Places, Settings, Onboarding, Diagnostics) |
 | `App/DesignSystem` | Shared components (error banner) |
 | `AppTests` | Pipeline, listening and recall tests with fakes and in-memory SwiftData |
-| `docs/` | Architecture and decisions |
+| `docs/` | How it works, architecture, decisions, timeline, backlog, releasing |
+| `scripts/` | Diagram generators (Python, no dependencies) |
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the data flow, recovery design and privacy model.
+## Documentation
+| Doc | What |
+|---|---|
+| [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) | How every feature works and why |
+| [docs/architecture/architecture.svg](docs/architecture/architecture.svg) | Diagram: hardware, models, what each generates, screens |
+| [docs/timeline/timeline.svg](docs/timeline/timeline.svg) | Timeline: what was built in order, then the roadmap |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Decision log |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Data flow, recovery design, privacy model |
+| [docs/BACKLOG.md](docs/BACKLOG.md) · [docs/RELEASING.md](docs/RELEASING.md) | Parked ideas · TestFlight releases |
+
+Docs are updated in the same PR as the code (see [CLAUDE.md](CLAUDE.md)); `make diagrams` regenerates both diagrams from their JSON.
 
 ## Privacy defaults
 - Audio and transcription stay on the iPhone. Audio is deleted after processing unless *Keep audio* is on.

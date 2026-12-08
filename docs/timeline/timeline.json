@@ -1,0 +1,437 @@
+{
+  "title": "OpenMic: how it was built, and what's next",
+  "updated": "2026-12-08",
+  "notes": "Order matters, spacing doesn't. Add new items in the order they happened. status: shipped | next | later. Run `make diagrams` after editing.",
+  "stages": [
+    {
+      "id": "plan",
+      "name": "Plan"
+    },
+    {
+      "id": "prototype",
+      "name": "Prototype"
+    },
+    {
+      "id": "phase1",
+      "name": "Phase 1 foundation"
+    },
+    {
+      "id": "testflight",
+      "name": "TestFlight builds 1-14"
+    },
+    {
+      "id": "dec6",
+      "name": "Watch + summaries"
+    },
+    {
+      "id": "next",
+      "name": "Next (approved)"
+    },
+    {
+      "id": "roadmap",
+      "name": "Roadmap"
+    }
+  ],
+  "items": [
+    {
+      "stage": "plan",
+      "status": "shipped",
+      "when": "Dec 5",
+      "title": "Product & technical plan",
+      "detail": [
+        "Hybrid chosen: audio stays on iPhone",
+        "Text-only cloud AI, opt-in"
+      ]
+    },
+    {
+      "stage": "plan",
+      "status": "shipped",
+      "when": "Dec 5",
+      "title": "Market analysis",
+      "detail": [
+        "Solo pros first, US launch",
+        "Freemium + Pro pricing"
+      ]
+    },
+    {
+      "stage": "prototype",
+      "status": "shipped",
+      "when": "Dec 5",
+      "title": "Working prototype",
+      "detail": [
+        "Capture, transcribe, summarize, Ask",
+        "Interactive UI preview"
+      ]
+    },
+    {
+      "stage": "prototype",
+      "status": "shipped",
+      "when": "Dec 5",
+      "title": "Places + battery test",
+      "detail": [
+        "Location tags on conversations",
+        "Phase 0 battery logging"
+      ]
+    },
+    {
+      "stage": "phase1",
+      "status": "shipped",
+      "when": "Dec 5",
+      "title": "Production foundation",
+      "detail": [
+        "OpenMicCore + 49 tests, CI",
+        "Listening recovery, consent"
+      ]
+    },
+    {
+      "stage": "phase1",
+      "status": "shipped",
+      "when": "Dec 5",
+      "title": "TestFlight pipeline",
+      "detail": [
+        "make testflight",
+        "First upload: 0.2.0"
+      ]
+    },
+    {
+      "stage": "testflight",
+      "status": "shipped",
+      "when": "Build 2",
+      "title": "Edit + To-dos",
+      "detail": [
+        "Transcript is source of truth",
+        "Tap-to-source, To-dos tab, Reminders"
+      ]
+    },
+    {
+      "stage": "testflight",
+      "status": "shipped",
+      "when": "Builds 3-4",
+      "title": "Today tiles + Places",
+      "detail": [
+        "Insights, talk time",
+        "One pin per place, smart names"
+      ]
+    },
+    {
+      "stage": "testflight",
+      "status": "shipped",
+      "when": "Builds 5-8",
+      "title": "Smarter Ask",
+      "detail": [
+        "Speak to ask, date/person filters",
+        "Summaries kept past retention"
+      ]
+    },
+    {
+      "stage": "testflight",
+      "status": "shipped",
+      "when": "Builds 9-10",
+      "title": "Reliable listening",
+      "detail": [
+        "Auto-resume, gap markers",
+        "Mic switch, Live Activity"
+      ]
+    },
+    {
+      "stage": "testflight",
+      "status": "shipped",
+      "when": "Build 11",
+      "title": "Speaker recognition",
+      "detail": [
+        "Your voice labeled \"Me\"",
+        "Remember people, with consent"
+      ]
+    },
+    {
+      "stage": "testflight",
+      "status": "shipped",
+      "when": "Builds 12-14",
+      "title": "Ask suggestions + fixes",
+      "detail": [
+        "Personal suggestions, 3 layouts",
+        "Crash fix, summary status banner"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Dec 6",
+      "title": "Apple Watch companion",
+      "detail": [
+        "Status, pause, mic, to-dos, Ask",
+        "Flag this moment (Double Tap)"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Dec 6",
+      "title": "Uploads via API key",
+      "detail": [
+        "No more Xcode sign-in drops",
+        "Admin App Store Connect key"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Dec 6",
+      "title": "Summaries by type",
+      "detail": [
+        "Easy-to-skim format A",
+        "Meeting minutes + the Gist"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Dec 6",
+      "title": "How-it-works docs",
+      "detail": [
+        "Reference, decisions, timeline",
+        "Updated with every change"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612061936",
+      "title": "To-dos layout A + People",
+      "detail": [
+        "Mine · Others · Done, by date",
+        "People list, Needs an Owner"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612062029",
+      "title": "Transcript paragraphs",
+      "detail": [
+        "Same speaker joined into paragraphs",
+        "Paragraphs | Lines switch"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612062154",
+      "title": "Review To-dos + stricter rules",
+      "detail": [
+        "Review card: owner or idea?",
+        "Not a to-do, real commitments only"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612070530",
+      "title": "Processing queue",
+      "detail": [
+        "Oldest first, \"Processing 2 of 4\"",
+        "Failed clips kept, Try Again"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612070530",
+      "title": "Email minutes phase 1",
+      "detail": [
+        "One-tap email + Minutes ready",
+        "Send / Review First / Not Now"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612072030",
+      "title": "Launch reliability + recovery",
+      "detail": [
+        "Waits for first unlock after restart",
+        "Restores set-aside conversations"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612072331",
+      "title": "Faster long conversations",
+      "detail": [
+        "Transcript built in one pass",
+        "Saves every 15 s while processing"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612080446",
+      "title": "Accuracy: transcripts + checks",
+      "detail": [
+        "10-min windows, cleanup pass",
+        "Summaries checked vs transcript"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612080506",
+      "title": "Name speakers by hand",
+      "detail": [
+        "Reason + Find Speakers Again",
+        "\"Unknown ▾\" menu on every line"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612080555",
+      "title": "Learn voices from tags",
+      "detail": [
+        "Unknown lines matched by voice",
+        "Tagging a line teaches its voice"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Next build",
+      "title": "Ask: outcomes & closest match",
+      "detail": [
+        "Filter to everyone named",
+        "Summary first; Closest matches"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Next build",
+      "title": "Unstick Waiting conversations",
+      "detail": [
+        "Fix: stuck after the app quit",
+        "Orphans move on each queue run"
+      ]
+    },
+    {
+      "stage": "next",
+      "status": "next",
+      "when": "Approved",
+      "title": "Email minutes auto-send",
+      "detail": [
+        "Phase 2: send rules, no tap",
+        "Needs sender + privacy review"
+      ]
+    },
+    {
+      "stage": "next",
+      "status": "next",
+      "when": "Approved",
+      "title": "Share into OpenMic",
+      "detail": [
+        "Import call recordings, audio",
+        "Fills the call gap"
+      ]
+    },
+    {
+      "stage": "next",
+      "status": "next",
+      "when": "Backlog",
+      "title": "Your name in shared minutes",
+      "detail": [
+        "\"Harvey:\" instead of \"you\"",
+        "When minutes are shared"
+      ]
+    },
+    {
+      "stage": "next",
+      "status": "next",
+      "when": "Next build",
+      "title": "Tap a line to hear it",
+      "detail": [
+        "Follow-along player, 1x–2x",
+        "\"Delete audio after\" choices"
+      ]
+    },
+    {
+      "stage": "roadmap",
+      "status": "later",
+      "when": "Backlog",
+      "title": "Ask by meaning",
+      "detail": [
+        "NLContextualEmbedding",
+        "Paraphrases match"
+      ]
+    },
+    {
+      "stage": "roadmap",
+      "status": "later",
+      "when": "Backlog",
+      "title": "Watch as backup mic",
+      "detail": [
+        "Option B: record on Watch",
+        "when iPhone stops"
+      ]
+    },
+    {
+      "stage": "roadmap",
+      "status": "later",
+      "when": "Backlog",
+      "title": "Summary polish",
+      "detail": [
+        "Topic headings for long talks",
+        "Phone call, lecture types"
+      ]
+    },
+    {
+      "stage": "roadmap",
+      "status": "later",
+      "when": "Backlog",
+      "title": "Capture clean-up",
+      "detail": [
+        "Auto-delete short clips",
+        "Re-run old audio"
+      ]
+    },
+    {
+      "stage": "roadmap",
+      "status": "later",
+      "when": "Phase 2",
+      "title": "Bring your own AI",
+      "detail": [
+        "API keys in Keychain",
+        "Sign in with ChatGPT"
+      ]
+    },
+    {
+      "stage": "roadmap",
+      "status": "later",
+      "when": "Pre-launch",
+      "title": "Legal + privacy review",
+      "detail": [
+        "Voiceprint consent (BIPA)",
+        "Privacy policy, labels, icon"
+      ]
+    },
+    {
+      "stage": "roadmap",
+      "status": "later",
+      "when": "Phase 4",
+      "title": "MCP connector",
+      "detail": [
+        "Query your day from",
+        "Claude or ChatGPT apps"
+      ]
+    },
+    {
+      "stage": "roadmap",
+      "status": "later",
+      "when": "Later",
+      "title": "Watch as 2nd mic",
+      "detail": [
+        "Option C, only if B",
+        "shows clear value"
+      ]
+    }
+  ]
+}

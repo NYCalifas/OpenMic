@@ -1,5 +1,5 @@
 # Common tasks. CI runs the same targets.
-.PHONY: bootstrap project build test test-core lint clean archive testflight check-signing
+.PHONY: bootstrap project build test test-core lint clean archive testflight check-signing diagrams docs-check
 
 SCHEME := OpenMic
 DESTINATION ?= platform=iOS Simulator,name=iPhone 18 Pro
@@ -50,6 +50,15 @@ testflight: archive   ## Archive and upload to TestFlight (internal testing)
 
 lint:
 	swiftlint lint
+
+# ---- Docs (docs-as-code; see CLAUDE.md "Keep the docs current") -------------
+diagrams:             ## Regenerate the timeline and architecture SVGs from their JSON
+	python3 scripts/render_timeline.py
+	python3 scripts/render_architecture.py
+
+docs-check:           ## Fails if a diagram SVG is out of date with its JSON (CI runs this)
+	python3 scripts/render_timeline.py --check
+	python3 scripts/render_architecture.py --check
 
 clean:
 	rm -rf OpenMic.xcodeproj DerivedData Packages/OpenMicCore/.build
