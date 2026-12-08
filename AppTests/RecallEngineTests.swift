@@ -68,6 +68,16 @@ struct RecallEngineTests {
         #expect(result.answer.contains("couldn't find"))
     }
 
+    @Test func flagQuestionsSearchOnlyFlaggedMoments() throws {
+        add("budget numbers due Wednesday", at: now.addingTimeInterval(-3_600), title: "Flagged")
+        add("budget numbers for marketing", at: now.addingTimeInterval(-7_200), title: "Other")
+        var flagged = engine()
+        flagged.flags = [FlaggedMoment(at: now.addingTimeInterval(-3_590))]
+        let (sources, scope) = try flagged.retrieve("What did I flag about the budget?")
+        #expect(sources.map(\.conversationTitle) == ["Flagged"])
+        #expect(scope.hasSuffix("· flagged"))
+    }
+
     @Test func personFilterAndScope() throws {
         add("budget review", at: now.addingTimeInterval(-3_600), title: "With Maya")
         add("budget review", at: now.addingTimeInterval(-3_600), title: "With Daniel")

@@ -25,14 +25,18 @@ enum TimelineItem: Identifiable {
 /// "Paused 2:14–2:31 PM (call)": a quiet divider where listening was interrupted.
 struct GapMarker: View {
     let gap: ListeningGapRecord
+    /// The Apple Watch backup mic recorded through this pause.
+    var filledByWatch = false
+
+    private var text: String { filledByWatch ? "iPhone \(gap.label().lowercased()) · Apple Watch recorded" : gap.label() }
 
     var body: some View {
-        Label(gap.label(), systemImage: "pause.circle")
+        Label(text, systemImage: filledByWatch ? "applewatch" : "pause.circle")
             .font(.footnote)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 4)
-            .accessibilityLabel("Listening \(gap.label().lowercased())")
+            .accessibilityLabel(filledByWatch ? text : "Listening \(gap.label().lowercased())")
     }
 }
 
