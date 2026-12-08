@@ -1,15 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 6081 468" width="6081" height="468" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif" role="img" aria-label="OpenMic: how it was built, and what's next">
-<rect width="6081" height="468" fill="#FFFFFF"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 6231 468" width="6231" height="468" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif" role="img" aria-label="OpenMic: how it was built, and what's next">
+<rect width="6231" height="468" fill="#FFFFFF"/>
 <text x="48" y="44" font-size="26" font-weight="700" fill="#111827" text-anchor="start">OpenMic: how it was built, and what's next</text>
 <text x="48" y="72" font-size="15" font-weight="400" fill="#4B5563" text-anchor="start">Earliest on the left, latest on the right. Spacing shows order, not time. Updated 2026-12-08.</text>
-<rect x="5393" y="32" width="16" height="16" rx="4" fill="#2563EB"/>
-<text x="5417" y="45" font-size="14" font-weight="500" fill="#111827" text-anchor="start">Built</text>
-<rect x="5493" y="32" width="16" height="16" rx="4" fill="#D97706"/>
-<text x="5517" y="45" font-size="14" font-weight="500" fill="#111827" text-anchor="start">Next (approved / on hold)</text>
-<rect x="5753" y="32" width="16" height="16" rx="4" fill="#6B7280"/>
-<text x="5777" y="45" font-size="14" font-weight="500" fill="#111827" text-anchor="start">Roadmap / backlog</text>
-<line x1="48" y1="262" x2="6033" y2="262" stroke="#9CA3AF" stroke-width="2"/>
-<path d="M6033 262 l-12 -7 v14 z" fill="#9CA3AF"/>
+<rect x="5543" y="32" width="16" height="16" rx="4" fill="#2563EB"/>
+<text x="5567" y="45" font-size="14" font-weight="500" fill="#111827" text-anchor="start">Built</text>
+<rect x="5643" y="32" width="16" height="16" rx="4" fill="#D97706"/>
+<text x="5667" y="45" font-size="14" font-weight="500" fill="#111827" text-anchor="start">Next (approved / on hold)</text>
+<rect x="5903" y="32" width="16" height="16" rx="4" fill="#6B7280"/>
+<text x="5927" y="45" font-size="14" font-weight="500" fill="#111827" text-anchor="start">Roadmap / backlog</text>
+<line x1="48" y1="262" x2="6183" y2="262" stroke="#9CA3AF" stroke-width="2"/>
+<path d="M6183 262 l-12 -7 v14 z" fill="#9CA3AF"/>
 <rect x="114" y="248" width="288" height="28" rx="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
 <text x="258" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">Plan</text>
 <rect x="414" y="248" width="288" height="28" rx="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
@@ -18,15 +18,15 @@
 <text x="858" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">Phase 1 foundation</text>
 <rect x="1014" y="248" width="888" height="28" rx="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
 <text x="1458" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">TestFlight builds 1-14</text>
-<rect x="1914" y="248" width="2388" height="28" rx="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
-<text x="3108" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">Watch + summaries</text>
-<rect x="4314" y="248" width="438" height="28" rx="14" fill="#FEF3C7" stroke="#D97706" stroke-width="1.5"/>
-<text x="4533" y="267" font-size="13" font-weight="700" fill="#D97706" text-anchor="middle">Next (approved)</text>
-<rect x="4764" y="248" width="1188" height="28" rx="14" fill="#E5E7EB" stroke="#6B7280" stroke-width="1.5"/>
-<text x="5358" y="267" font-size="13" font-weight="700" fill="#6B7280" text-anchor="middle">Roadmap</text>
-<line x1="4308" y1="212" x2="4308" y2="312" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="5 4"/>
-<path d="M4308 253 l9 9 l-9 9 l-9 -9 z" fill="#DC2626"/>
-<text x="4300" y="224" font-size="13" font-weight="700" fill="#DC2626" text-anchor="end">Today</text>
+<rect x="1914" y="248" width="2538" height="28" rx="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
+<text x="3183" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">Watch + summaries</text>
+<rect x="4464" y="248" width="438" height="28" rx="14" fill="#FEF3C7" stroke="#D97706" stroke-width="1.5"/>
+<text x="4683" y="267" font-size="13" font-weight="700" fill="#D97706" text-anchor="middle">Next (approved)</text>
+<rect x="4914" y="248" width="1188" height="28" rx="14" fill="#E5E7EB" stroke="#6B7280" stroke-width="1.5"/>
+<text x="5508" y="267" font-size="13" font-weight="700" fill="#6B7280" text-anchor="middle">Roadmap</text>
+<line x1="4458" y1="212" x2="4458" y2="312" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="5 4"/>
+<path d="M4458 253 l9 9 l-9 9 l-9 -9 z" fill="#DC2626"/>
+<text x="4450" y="224" font-size="13" font-weight="700" fill="#DC2626" text-anchor="end">Today</text>
 <line x1="183" y1="192" x2="183" y2="248" stroke="#2563EB" stroke-width="1.5"/>
 <circle cx="183" cy="248" r="4.5" fill="#2563EB"/>
 <rect x="48" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
@@ -251,92 +251,100 @@
 <text x="4116" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Unstick Waiting conversations</text>
 <text x="4116" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Fix: stuck after the app quit</text>
 <text x="4116" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Orphans move on each queue run</text>
-<line x1="4383" y1="192" x2="4383" y2="248" stroke="#D97706" stroke-width="1.5"/>
-<circle cx="4383" cy="248" r="4.5" fill="#D97706"/>
-<rect x="4248" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
-<rect x="4248" y="96" width="6" height="96" rx="3" fill="#D97706"/>
-<text x="4266" y="118" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">29. Approved</text>
-<text x="4266" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Email minutes auto-send</text>
-<text x="4266" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Phase 2: send rules, no tap</text>
-<text x="4266" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Needs sender + privacy review</text>
+<line x1="4383" y1="192" x2="4383" y2="248" stroke="#2563EB" stroke-width="1.5"/>
+<circle cx="4383" cy="248" r="4.5" fill="#2563EB"/>
+<rect x="4248" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+<rect x="4248" y="96" width="6" height="96" rx="3" fill="#2563EB"/>
+<text x="4266" y="118" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">29. Next build</text>
+<text x="4266" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Play lines + audio retention</text>
+<text x="4266" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Tap a line to hear it</text>
+<text x="4266" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Delete audio after: now…Never</text>
 <line x1="4533" y1="276" x2="4533" y2="332" stroke="#D97706" stroke-width="1.5"/>
 <circle cx="4533" cy="276" r="4.5" fill="#D97706"/>
 <rect x="4398" y="332" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
 <rect x="4398" y="332" width="6" height="96" rx="3" fill="#D97706"/>
 <text x="4416" y="354" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">30. Approved</text>
-<text x="4416" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Share into OpenMic</text>
-<text x="4416" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Import call recordings, audio</text>
-<text x="4416" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Fills the call gap</text>
+<text x="4416" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Email minutes auto-send</text>
+<text x="4416" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Phase 2: send rules, no tap</text>
+<text x="4416" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Needs sender + privacy review</text>
 <line x1="4683" y1="192" x2="4683" y2="248" stroke="#D97706" stroke-width="1.5"/>
 <circle cx="4683" cy="248" r="4.5" fill="#D97706"/>
 <rect x="4548" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
 <rect x="4548" y="96" width="6" height="96" rx="3" fill="#D97706"/>
-<text x="4566" y="118" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">31. Backlog</text>
-<text x="4566" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Your name in shared minutes</text>
-<text x="4566" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">"Harvey:" instead of "you"</text>
-<text x="4566" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">When minutes are shared</text>
-<line x1="4833" y1="276" x2="4833" y2="332" stroke="#6B7280" stroke-width="1.5"/>
-<circle cx="4833" cy="276" r="4.5" fill="#6B7280"/>
-<rect x="4698" y="332" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#6B7280" stroke-width="1.5"/>
-<rect x="4698" y="332" width="6" height="96" rx="3" fill="#6B7280"/>
-<text x="4716" y="354" font-size="12" font-weight="600" fill="#6B7280" text-anchor="start">32. Backlog</text>
-<text x="4716" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Ask by meaning</text>
-<text x="4716" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">NLContextualEmbedding</text>
-<text x="4716" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Paraphrases match</text>
+<text x="4566" y="118" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">31. Approved</text>
+<text x="4566" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Share into OpenMic</text>
+<text x="4566" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Import call recordings, audio</text>
+<text x="4566" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Fills the call gap</text>
+<line x1="4833" y1="276" x2="4833" y2="332" stroke="#D97706" stroke-width="1.5"/>
+<circle cx="4833" cy="276" r="4.5" fill="#D97706"/>
+<rect x="4698" y="332" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
+<rect x="4698" y="332" width="6" height="96" rx="3" fill="#D97706"/>
+<text x="4716" y="354" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">32. Backlog</text>
+<text x="4716" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Your name in shared minutes</text>
+<text x="4716" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">"Harvey:" instead of "you"</text>
+<text x="4716" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">When minutes are shared</text>
 <line x1="4983" y1="192" x2="4983" y2="248" stroke="#6B7280" stroke-width="1.5"/>
 <circle cx="4983" cy="248" r="4.5" fill="#6B7280"/>
 <rect x="4848" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#6B7280" stroke-width="1.5"/>
 <rect x="4848" y="96" width="6" height="96" rx="3" fill="#6B7280"/>
 <text x="4866" y="118" font-size="12" font-weight="600" fill="#6B7280" text-anchor="start">33. Backlog</text>
-<text x="4866" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Watch as backup mic</text>
-<text x="4866" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Option B: record on Watch</text>
-<text x="4866" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">when iPhone stops</text>
+<text x="4866" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Ask by meaning</text>
+<text x="4866" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">NLContextualEmbedding</text>
+<text x="4866" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Paraphrases match</text>
 <line x1="5133" y1="276" x2="5133" y2="332" stroke="#6B7280" stroke-width="1.5"/>
 <circle cx="5133" cy="276" r="4.5" fill="#6B7280"/>
 <rect x="4998" y="332" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#6B7280" stroke-width="1.5"/>
 <rect x="4998" y="332" width="6" height="96" rx="3" fill="#6B7280"/>
 <text x="5016" y="354" font-size="12" font-weight="600" fill="#6B7280" text-anchor="start">34. Backlog</text>
-<text x="5016" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Summary polish</text>
-<text x="5016" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Topic headings for long talks</text>
-<text x="5016" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Phone call, lecture types</text>
+<text x="5016" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Watch as backup mic</text>
+<text x="5016" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Option B: record on Watch</text>
+<text x="5016" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">when iPhone stops</text>
 <line x1="5283" y1="192" x2="5283" y2="248" stroke="#6B7280" stroke-width="1.5"/>
 <circle cx="5283" cy="248" r="4.5" fill="#6B7280"/>
 <rect x="5148" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#6B7280" stroke-width="1.5"/>
 <rect x="5148" y="96" width="6" height="96" rx="3" fill="#6B7280"/>
 <text x="5166" y="118" font-size="12" font-weight="600" fill="#6B7280" text-anchor="start">35. Backlog</text>
-<text x="5166" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Capture clean-up</text>
-<text x="5166" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Auto-delete short clips</text>
-<text x="5166" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Keep audio: playback, re-run</text>
+<text x="5166" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Summary polish</text>
+<text x="5166" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Topic headings for long talks</text>
+<text x="5166" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Phone call, lecture types</text>
 <line x1="5433" y1="276" x2="5433" y2="332" stroke="#6B7280" stroke-width="1.5"/>
 <circle cx="5433" cy="276" r="4.5" fill="#6B7280"/>
 <rect x="5298" y="332" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#6B7280" stroke-width="1.5"/>
 <rect x="5298" y="332" width="6" height="96" rx="3" fill="#6B7280"/>
-<text x="5316" y="354" font-size="12" font-weight="600" fill="#6B7280" text-anchor="start">36. Phase 2</text>
-<text x="5316" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Bring your own AI</text>
-<text x="5316" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">API keys in Keychain</text>
-<text x="5316" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Sign in with ChatGPT</text>
+<text x="5316" y="354" font-size="12" font-weight="600" fill="#6B7280" text-anchor="start">36. Backlog</text>
+<text x="5316" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Capture clean-up</text>
+<text x="5316" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Auto-delete short clips</text>
+<text x="5316" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Re-run old audio</text>
 <line x1="5583" y1="192" x2="5583" y2="248" stroke="#6B7280" stroke-width="1.5"/>
 <circle cx="5583" cy="248" r="4.5" fill="#6B7280"/>
 <rect x="5448" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#6B7280" stroke-width="1.5"/>
 <rect x="5448" y="96" width="6" height="96" rx="3" fill="#6B7280"/>
-<text x="5466" y="118" font-size="12" font-weight="600" fill="#6B7280" text-anchor="start">37. Pre-launch</text>
-<text x="5466" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Legal + privacy review</text>
-<text x="5466" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Voiceprint consent (BIPA)</text>
-<text x="5466" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Privacy policy, labels, icon</text>
+<text x="5466" y="118" font-size="12" font-weight="600" fill="#6B7280" text-anchor="start">37. Phase 2</text>
+<text x="5466" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Bring your own AI</text>
+<text x="5466" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">API keys in Keychain</text>
+<text x="5466" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Sign in with ChatGPT</text>
 <line x1="5733" y1="276" x2="5733" y2="332" stroke="#6B7280" stroke-width="1.5"/>
 <circle cx="5733" cy="276" r="4.5" fill="#6B7280"/>
 <rect x="5598" y="332" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#6B7280" stroke-width="1.5"/>
 <rect x="5598" y="332" width="6" height="96" rx="3" fill="#6B7280"/>
-<text x="5616" y="354" font-size="12" font-weight="600" fill="#6B7280" text-anchor="start">38. Phase 4</text>
-<text x="5616" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">MCP connector</text>
-<text x="5616" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Query your day from</text>
-<text x="5616" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Claude or ChatGPT apps</text>
+<text x="5616" y="354" font-size="12" font-weight="600" fill="#6B7280" text-anchor="start">38. Pre-launch</text>
+<text x="5616" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Legal + privacy review</text>
+<text x="5616" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Voiceprint consent (BIPA)</text>
+<text x="5616" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Privacy policy, labels, icon</text>
 <line x1="5883" y1="192" x2="5883" y2="248" stroke="#6B7280" stroke-width="1.5"/>
 <circle cx="5883" cy="248" r="4.5" fill="#6B7280"/>
 <rect x="5748" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#6B7280" stroke-width="1.5"/>
 <rect x="5748" y="96" width="6" height="96" rx="3" fill="#6B7280"/>
-<text x="5766" y="118" font-size="12" font-weight="600" fill="#6B7280" text-anchor="start">39. Later</text>
-<text x="5766" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Watch as 2nd mic</text>
-<text x="5766" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Option C, only if B</text>
-<text x="5766" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">shows clear value</text>
+<text x="5766" y="118" font-size="12" font-weight="600" fill="#6B7280" text-anchor="start">39. Phase 4</text>
+<text x="5766" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">MCP connector</text>
+<text x="5766" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Query your day from</text>
+<text x="5766" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Claude or ChatGPT apps</text>
+<line x1="6033" y1="276" x2="6033" y2="332" stroke="#6B7280" stroke-width="1.5"/>
+<circle cx="6033" cy="276" r="4.5" fill="#6B7280"/>
+<rect x="5898" y="332" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#6B7280" stroke-width="1.5"/>
+<rect x="5898" y="332" width="6" height="96" rx="3" fill="#6B7280"/>
+<text x="5916" y="354" font-size="12" font-weight="600" fill="#6B7280" text-anchor="start">40. Later</text>
+<text x="5916" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Watch as 2nd mic</text>
+<text x="5916" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Option C, only if B</text>
+<text x="5916" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">shows clear value</text>
 </svg>

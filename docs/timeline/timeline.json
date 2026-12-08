@@ -314,6 +314,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Next build",
+      "title": "Play lines + audio retention",
+      "detail": [
+        "Tap a line to hear it",
+        "Delete audio after: now…Never"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
@@ -380,7 +390,7 @@
       "title": "Capture clean-up",
       "detail": [
         "Auto-delete short clips",
-        "Keep audio: playback, re-run"
+        "Re-run old audio"
       ]
     },
     {

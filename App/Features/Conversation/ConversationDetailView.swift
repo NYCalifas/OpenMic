@@ -34,6 +34,8 @@ struct ConversationDetailView: View {
     @State private var editingSegment: TranscriptSegment?
     /// Tapped sentence in Paragraphs view (shows Edit / Who said this?).
     @State private var selectedSegment: TranscriptSegment?
+    /// Tap-to-play: plays the audio behind lines and follows along.
+    @State private var player = TranscriptPlayer()
     @AppStorage(SettingsKey.transcriptStyle) private var transcriptStyle: TranscriptStyle = .paragraphs
     @State private var editingTask: TaskItem?
     @State private var editingKeyPoint: SourcedText?
@@ -99,11 +101,22 @@ struct ConversationDetailView: View {
                     if let undo = completion.undo {
                         UndoToast(item: undo) { completion.performUndo() }
                             .padding(.bottom, 12)
+                    } else if player.isActive {
+                        PlayerBar(player: player)
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 8)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
                     } else {
                         backButton(proxy)
                     }
                 }
+                .animation(.snappy, value: player.isActive)
             }
+            .onChange(of: player.current?.id) { _, id in
+                guard let id else { return }
+                withAnimation(.snappy) { proxy.scrollTo(scrollTarget(for: id), anchor: .center) }
+            }
+            .onDisappear { player.stop() }
         }
         .navigationTitle(conversation.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -153,6 +166,9 @@ struct ConversationDetailView: View {
                             isPresented: Binding(get: { selectedSegment != nil },
                                                  set: { if !$0 { withAnimation { selectedSegment = nil } } }),
                             titleVisibility: .visible, presenting: selectedSegment) { segment in
+            if canPlay(segment) {
+                Button("Play", systemImage: "play.fill") { play(from: segment) }
+            }
             Button("Edit Line") { editingSegment = segment }
             if segment.isEdited {
                 Button(segment.cleanedByOpenMic ? "Restore What Was Heard" : "Revert to What Was Heard") {
@@ -564,8 +580,8 @@ struct ConversationDetailView: View {
         } footer: {
             if !transcript.segments.isEmpty {
                 Text(transcriptStyle == .paragraphs
-                     ? "Tap a sentence to fix what was heard or who said it. Tap a name to change the whole paragraph."
-                     : "Tap a line to fix what was heard. Tap a name to change who said it.")
+                     ? "Tap a sentence to play it, fix what was heard or who said it. Tap a name to change the whole paragraph."
+                     : "Tap a line to fix what was heard, or swipe right to play it. Tap a name to change who said it.")
             }
         }
     }
@@ -592,7 +608,14 @@ struct ConversationDetailView: View {
                           onAssignName: { assign([segment], toName: $0) },
                           onRename: { renamingKey = $0 })
                 .id(segment.id)
-                .listRowBackground(highlighted.contains(segment.id) ? Color.yellow.opacity(0.18)
+                .swipeActions(edge: .leading) {
+                    if canPlay(segment) {
+                        Button("Play", systemImage: "play.fill") { play(from: segment) }
+                            .tint(.accentColor)
+                    }
+                }
+                .listRowBackground(player.current?.id == segment.id ? Color.accentColor.opacity(0.15)
+                                   : highlighted.contains(segment.id) ? Color.yellow.opacity(0.18)
                                    : flagged.contains(segment.id) ? Color.yellow.opacity(0.12) : nil)
         }
     }
@@ -615,7 +638,7 @@ struct ConversationDetailView: View {
             }
             TranscriptParagraphRow(paragraph: paragraph, segments: members, conversation: conversation,
                                    speakerKeys: transcript.speakerKeys,
-                                   highlighted: highlighted, flagged: flagged, selected: selectedSegment?.id,
+                                   highlighted: highlighted, flagged: flagged, selected: player.current?.id ?? selectedSegment?.id,
                                    peopleNames: peopleNames,
                                    onReassign: { reassign(members, to: $0) },
                                    onAssignName: { assign(members, toName: $0) },
@@ -628,6 +651,41 @@ struct ConversationDetailView: View {
     private func scrollTarget(for segmentID: UUID) -> UUID {
         guard transcriptStyle == .paragraphs else { return segmentID }
         return TranscriptParagraphs.paragraphID(containing: segmentID, in: transcript.paragraphs) ?? segmentID
+    }
+
+    // MARK: Tap-to-play
+
+    private var playbackClips: [PlaybackPlan.Clip] {
+        conversation.audioClips.map { .init(fileName: $0.fileName, startedAt: $0.startedAt, endedAt: $0.endedAt) }
+    }
+
+    /// Play shows only when this line's audio is still kept.
+    private func canPlay(_ segment: TranscriptSegment) -> Bool {
+        !PlaybackPlan.pieces(from: segment.startedAt, to: segment.endedAt, clips: playbackClips).isEmpty
+    }
+
+    /// Plays from this line on; stops at the end of its paragraph unless Keep Playing is on.
+    private func play(from segment: TranscriptSegment) {
+        let segments = transcript.segments
+        guard let start = segments.firstIndex(where: { $0.id == segment.id }) else { return }
+        let clips = playbackClips
+        let lines = segments[start...].map { seg in
+            TranscriptPlayer.Line(id: seg.id,
+                                  speaker: seg.speakerKey.map(conversation.speakerName(for:)) ?? "Unknown",
+                                  startedAt: seg.startedAt,
+                                  pieces: PlaybackPlan.pieces(from: seg.startedAt, to: seg.endedAt, clips: clips))
+        }
+        var paragraphEnd = 1
+        if let pid = TranscriptParagraphs.paragraphID(containing: segment.id, in: transcript.paragraphs),
+           let paragraph = transcript.paragraphs.first(where: { $0.id == pid }),
+           let at = paragraph.segmentIDs.firstIndex(of: segment.id) {
+            paragraphEnd = paragraph.segmentIDs.count - at
+        }
+        selectedSegment = nil
+        player.play(lines, paragraphEnd: paragraphEnd,
+                    audioURL: { coordinator.audioURL(for: $0) },
+                    pauseListening: { coordinator.listening.suspendForDictation() },
+                    resumeListening: { coordinator.listening.resumeAfterDictation() })
     }
 
     /// Your People, for "Who said this?" when a voice wasn't recognized.
