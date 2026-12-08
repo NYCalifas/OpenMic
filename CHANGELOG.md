@@ -15,6 +15,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - **Smarter to-do tags.** "Work" now only comes from a work context: a meeting, a place named Work or an office, or a calendar event. Everyday conversations get Personal, Errand or Follow-up. Tags you set yourself are kept.
 
 ### Changed (next build)
+- **Cloud summaries hidden for now** (Harvey chose 2026-12-08). The Private Cloud Compute switch never worked: Apple has to approve an app first (a managed entitlement), and OpenMic isn't approved, so it silently stayed on device. Settings › Intelligence now just says "On device", and setup no longer asks. The code stays behind a flag (`ModelFactory.cloudChoiceEnabled`) for when Apple approves.
 - **Processing queue, oldest first** (Harvey approved 2026-12-07). OpenMic finishes one conversation at a time, oldest first: it transcribes all of a conversation's clips, then labels speakers and summarizes, before moving on. Yesterday's conversations no longer wait behind today's.
   - The Today card shows "Processing 2 of 4" with a progress bar and "Now: Yesterday 2:35 PM · transcribing". When idle it shows "N conversations waiting".
   - Rows in Today and Library show **Now**, **Next** or **Waiting · 4th**.

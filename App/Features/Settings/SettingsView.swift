@@ -267,19 +267,25 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Picker("Summaries & answers", selection: $provider) {
-                        ForEach(IntelligenceProvider.allCases) { Text($0.title).tag($0) }
+                    if ModelFactory.cloudChoiceEnabled {
+                        Picker("Summaries & answers", selection: $provider) {
+                            ForEach(IntelligenceProvider.allCases) { Text($0.title).tag($0) }
+                        }
+                    } else {
+                        LabeledContent("Summaries & answers", value: ModelFactory.isAvailable ? "On device" : "Unavailable")
                     }
                     LabeledContent("Transcription", value: "On device")
                     LabeledContent("Speaker labels", value: "On device")
-                    LabeledContent("In use now", value: ModelFactory.isAvailable ? ModelFactory.effective.title : "Unavailable")
+                    if ModelFactory.cloudChoiceEnabled {
+                        LabeledContent("In use now", value: ModelFactory.isAvailable ? ModelFactory.effective.title : "Unavailable")
+                    }
                     if let reason = ModelFactory.unavailableReason {
                         Text(reason).font(.footnote).foregroundStyle(.secondary)
                     }
                 } header: {
                     Text("Intelligence")
                 } footer: {
-                    Text(provider == .privateCloud
+                    Text(ModelFactory.cloudChoiceEnabled && provider == .privateCloud
                          ? "Transcript text is processed by Apple Private Cloud Compute for richer summaries. Audio never leaves this iPhone. Apple can't see or keep your data."
                          : "Everything is processed on this iPhone. Works offline.")
                 }

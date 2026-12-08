@@ -168,8 +168,13 @@ enum IntelligenceProvider: String, CaseIterable, Identifiable {
 /// Adding Claude or another server model later = one more case here, backed by a
 /// `LanguageModel` conformance that calls your own backend proxy (never ship API keys).
 enum ModelFactory {
+    /// Off until Apple grants the Private Cloud Compute entitlement
+    /// (com.apple.developer.private-cloud-compute). Harvey chose to hide the switch (2026-12-08).
+    static let cloudChoiceEnabled = false
+
     static var current: IntelligenceProvider {
-        IntelligenceProvider(rawValue: UserDefaults.standard.string(forKey: SettingsKey.intelligenceProvider) ?? "") ?? .onDevice
+        guard cloudChoiceEnabled else { return .onDevice }
+        return IntelligenceProvider(rawValue: UserDefaults.standard.string(forKey: SettingsKey.intelligenceProvider) ?? "") ?? .onDevice
     }
 
     static var effective: IntelligenceProvider {
