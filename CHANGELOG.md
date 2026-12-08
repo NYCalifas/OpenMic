@@ -5,6 +5,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Fixed (next build)
+- **Conversations stuck on "Waiting"** (Harvey 2026-12-08: a 1-hour meeting and several short ones waited overnight). A conversation is closed in memory. If the app was quit while one was still open, and all of its audio was already transcribed, it kept saying Waiting forever and was never labeled or summarized. Now any waiting conversation that isn't the one being recorded, and has no audio left to transcribe, moves on to speaker labels and a summary on the next run. Very short ones are removed as usual.
 - **Ask answered "You couldn't find…" with unrelated sources** (Harvey 2026-12-08, "What were the outcomes from Juan and Peter's meeting?").
   - Ask now finds conversations with everyone you name ("with Juan and Peter"), not just the first name it spots.
   - Questions about outcomes, decisions, next steps or a recap lead with that conversation's summary, key points and to-dos. If the conversation hasn't been summarized yet, the search line says "not summarized yet".
