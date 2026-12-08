@@ -53,6 +53,7 @@ Reference for what the app does, how each part works, and why it was built that 
 - **Your voice ("Me"):** Settings › Your Voice records a 30 s reading. Matches at cosine ≥ 0.72 are labeled "Me"; ≥ 0.82 also refine the profile. Stored only on the iPhone, no backup.
 - **Other people (off by default):** naming a speaker offers "Remember [name]'s voice", saved only after the checkbox "I confirm [name] agreed to be recognized". ≥ 0.72 labels automatically; 0.62–0.72 shows "Maya?" (not used in summaries until confirmed). Forget anyone in Remembered Voices.
 - **Use voice to learn who's speaking** (off by default): holds audio 24 h so "This is me" / "Remember voice" can learn, then deletes it.
+- **When voices can't be separated:** the conversation records why (core `SpeakerIssue`: models unavailable, failed, no audio, no distinct voices). Its audio is held 24 h, and the People row always shows the reason with **Find Speakers Again**. Every paragraph and line has a name menu (unlabeled ones read "Unknown ▾") to give lines to You, a person, or Someone New (opens Who Is This?).
 - Why: speaker attribution is core (to-dos per person), but biometric laws (Illinois BIPA, Texas, Washington) require consent for other people's voiceprints.
 
 ## 6. Summaries and conversation types
