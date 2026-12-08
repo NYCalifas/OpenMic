@@ -344,13 +344,13 @@
       ]
     },
     {
-      "stage": "roadmap",
-      "status": "later",
-      "when": "Backlog",
+      "stage": "next",
+      "status": "next",
+      "when": "Next build",
       "title": "Ask by meaning",
       "detail": [
-        "NLContextualEmbedding",
-        "Paraphrases match"
+        "Bundled MiniLM model",
+        "Paraphrases match, offline"
       ]
     },
     {

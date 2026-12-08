@@ -4,6 +4,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added (next build)
+- **Ask matches by meaning, not just keywords** (Harvey chose the bundled model 2026-12-08). A small search model (MiniLM, about 23 MB) now ships inside the app and runs on the iPhone, offline. Questions find passages that say the same thing in other words ("what did we decide about the launch?" finds "we agreed to ship the beta on Friday"). Apple's built-in sentence model fails to load on iOS 27, so Ask had been matching keywords only. Saved conversations are re-indexed once, in the background.
+
 ### Build and release (2026-12-08)
 - **One main branch.** The Watch app, the TestFlight fixes and the foundation work are all on `main` now. TestFlight builds come only from `main`.
 - **Xcode Cloud ready.** `ci_scripts/ci_post_clone.sh` generates the project (with the Watch app) and stamps the build number, so Xcode Cloud can test and upload each push to `main`. See docs/RELEASING.md.
