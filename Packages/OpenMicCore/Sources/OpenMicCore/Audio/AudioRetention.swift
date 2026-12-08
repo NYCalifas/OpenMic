@@ -30,15 +30,18 @@ public enum AudioRetention: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Rough storage at 3 hours of speech a day (≈ 11 MB/h AAC).
-    public var storageHint: String {
-        switch self {
-        case .rightAway: "Nothing kept"
-        case .week: "About 250 MB"
-        case .month: "About 1 GB"
-        case .year: "About 12 GB"
-        case .never: "About 12 GB a year"
-        }
+    /// About 33 MB of audio a day at 3 hours of talk (≈ 12 GB a year).
+    static let megabytesPerDay = 33.0
+
+    /// Storage at 3 hours a day for how long audio is really kept (capped by the transcript
+    /// setting). Nil for Right away, when no audio is stored.
+    public func storageEstimate(transcriptDays: Int) -> String? {
+        guard self != .rightAway else { return nil }
+        let kept = isCapped(byTranscriptDays: transcriptDays) ? transcriptDays : days
+        guard let kept else { return "About 12 GB a year" }
+        let megabytes = Double(kept) * Self.megabytesPerDay
+        if megabytes < 950 { return "About \(max(50, Int((megabytes / 50).rounded()) * 50)) MB" }
+        return "About \(Int((megabytes / 1_000).rounded())) GB"
     }
 
     /// The saved choice, or the old "Keep audio recordings" switch for people upgrading.

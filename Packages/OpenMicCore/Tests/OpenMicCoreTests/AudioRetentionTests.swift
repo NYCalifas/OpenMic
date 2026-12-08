@@ -41,4 +41,14 @@ struct AudioRetentionTests {
         #expect(across[1].from == 0 && across[1].to == 3)
         #expect(PlaybackPlan.pieces(from: t0.addingTimeInterval(200), to: t0.addingTimeInterval(201), clips: clips).isEmpty)
     }
+
+    @Test func storageEstimateUsesHowLongAudioIsReallyKept() {
+        #expect(AudioRetention.rightAway.storageEstimate(transcriptDays: 30) == nil)
+        #expect(AudioRetention.week.storageEstimate(transcriptDays: 30) == "About 250 MB")
+        #expect(AudioRetention.month.storageEstimate(transcriptDays: 30) == "About 1 GB")
+        #expect(AudioRetention.year.storageEstimate(transcriptDays: 0) == "About 12 GB")
+        #expect(AudioRetention.year.storageEstimate(transcriptDays: 30) == "About 1 GB")     // capped by transcripts
+        #expect(AudioRetention.never.storageEstimate(transcriptDays: 7) == "About 250 MB")
+        #expect(AudioRetention.never.storageEstimate(transcriptDays: 0) == "About 12 GB a year")
+    }
 }

@@ -41,7 +41,11 @@ struct SettingsView: View {
 
     private var privacyFooter: String {
         var text = "Audio lets you tap a line to hear it and helps OpenMic learn voices. "
-            + "\(audioRetention.storageHint) at 3 hours a day. "
+        if let estimate = audioRetention.storageEstimate(transcriptDays: retentionDays) {
+            text += "\(estimate) at 3 hours a day. "
+        } else {
+            text += "No audio is stored. "
+        }
         if audioRetention.isCapped(byTranscriptDays: retentionDays) {
             text += "Audio is deleted with its transcript, so it's kept for \(retentionDays) days. "
         }
