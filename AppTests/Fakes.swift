@@ -104,10 +104,13 @@ final class FakeDiarizer: SpeakerDiarizing, @unchecked Sendable {
     var turns: [SpeakerTurn] = []
     /// Average voice per speaker key; empty = no embeddings (like NoOpDiarizer).
     var voices: [String: [Float]] = [:]
-    func prepare() async throws {}
+    /// Thrown by every call when set (e.g. models not downloaded yet).
+    var error: Error?
+    func prepare() async throws { if let error { throw error } }
     func diarize(samples: [Float]) async throws -> [SpeakerTurn] { turns }
     func diarizeWithVoices(samples: [Float]) async throws -> (turns: [SpeakerTurn], voices: [String: [Float]]) {
-        (turns, voices)
+        if let error { throw error }
+        return (turns, voices)
     }
 }
 

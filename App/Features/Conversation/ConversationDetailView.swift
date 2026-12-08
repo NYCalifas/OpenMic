@@ -21,6 +21,7 @@ struct ConversationDetailView: View {
     @State private var voiceNotice: String?
     @AppStorage(SettingsKey.recognizeOthers) private var recognizeOthers = false
     @State private var isUpdating = false
+    @State private var findingSpeakers = false
 
     // Source links
     @State private var highlighted: Set<UUID> = []
@@ -296,6 +297,12 @@ struct ConversationDetailView: View {
         }
     }
 
+    /// Why there are no speaker labels, if there aren't any.
+    private var speakerIssue: SpeakerIssue? {
+        SpeakerIssue.resolve(stored: conversation.speakerIssue, hasSpeakers: !transcript.speakerKeys.isEmpty,
+                             hasAudio: !conversation.audioClips.isEmpty)
+    }
+
     @ViewBuilder private var peopleSection: some View {
         if !transcript.speakerKeys.isEmpty {
             Section {
@@ -317,6 +324,36 @@ struct ConversationDetailView: View {
             } footer: {
                 Text("Tap a speaker to name them. OpenMic only remembers someone's voice when you confirm they agreed.")
             }
+        } else if !transcript.segments.isEmpty, !conversation.isArchived, [.summarized, .failed].contains(conversation.status),
+                  let issue = speakerIssue {
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(issue.title, systemImage: "exclamationmark.triangle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.orange)
+                    Text(issue.detail)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    if issue.canRetry {
+                        Button(findingSpeakers ? "Finding Speakers…" : "Find Speakers Again") { findSpeakersAgain() }
+                            .buttonStyle(.glass)
+                            .disabled(findingSpeakers)
+                            .padding(.top, 2)
+                    }
+                }
+                .padding(.vertical, 2)
+            } header: {
+                Text("People")
+            }
+        }
+    }
+
+    private func findSpeakersAgain() {
+        findingSpeakers = true
+        Task {
+            let left = await coordinator.findSpeakersAgain(in: conversation)
+            findingSpeakers = false
+            if let left { voiceNotice = left.detail }
         }
     }
 
@@ -545,8 +582,11 @@ struct ConversationDetailView: View {
                           conversation: conversation,
                           speakerKeys: transcript.speakerKeys,
                           isHighlighted: highlighted.contains(segment.id),
+                          peopleNames: peopleNames,
                           onEdit: { editingSegment = segment },
-                          onReassign: { coordinator.reassignSpeaker(of: segment, to: $0) })
+                          onReassign: { coordinator.reassignSpeaker(of: segment, to: $0) },
+                          onAssignName: { assign([segment], toName: $0) },
+                          onRename: { renamingKey = $0 })
                 .id(segment.id)
                 .listRowBackground(highlighted.contains(segment.id) ? Color.yellow.opacity(0.18)
                                    : flagged.contains(segment.id) ? Color.yellow.opacity(0.12) : nil)
@@ -572,7 +612,9 @@ struct ConversationDetailView: View {
             TranscriptParagraphRow(paragraph: paragraph, segments: members, conversation: conversation,
                                    speakerKeys: transcript.speakerKeys,
                                    highlighted: highlighted, flagged: flagged, selected: selectedSegment?.id,
+                                   peopleNames: peopleNames,
                                    onReassign: { key in members.forEach { coordinator.reassignSpeaker(of: $0, to: key) } },
+                                   onAssignName: { assign(members, toName: $0) },
                                    onRename: { renamingKey = $0 })
                 .id(paragraph.id)
         }
@@ -582,6 +624,15 @@ struct ConversationDetailView: View {
     private func scrollTarget(for segmentID: UUID) -> UUID {
         guard transcriptStyle == .paragraphs else { return segmentID }
         return TranscriptParagraphs.paragraphID(containing: segmentID, in: transcript.paragraphs) ?? segmentID
+    }
+
+    /// Your People, for "Who said this?" when a voice wasn't recognized.
+    private var peopleNames: [String] { coordinator.people.people.map(\.name) }
+
+    /// Gives lines to You, a person, or (nil) someone new, who is then named in "Who Is This?".
+    private func assign(_ segments: [TranscriptSegment], toName name: String?) {
+        let key = coordinator.assignSpeaker(segments, toName: name, in: conversation)
+        if name == nil { renamingKey = key }
     }
 
     // MARK: Actions
@@ -708,7 +759,9 @@ private struct TranscriptParagraphRow: View {
     let highlighted: Set<UUID>
     let flagged: Set<UUID>
     let selected: UUID?
+    let peopleNames: [String]
     let onReassign: (String) -> Void
+    let onAssignName: (String?) -> Void
     let onRename: (String) -> Void
 
     var body: some View {
@@ -751,43 +804,10 @@ private struct TranscriptParagraphRow: View {
         return result
     }
 
-    @ViewBuilder private var speakerMenu: some View {
-        let keys = speakerKeys
-        if keys.isEmpty {
-            EmptyView()
-        } else {
-            Menu {
-                Section("Who said this paragraph?") {
-                    ForEach(keys, id: \.self) { key in
-                        Button {
-                            onReassign(key)
-                        } label: {
-                            if key == paragraph.speakerKey {
-                                Label(conversation.speakerName(for: key), systemImage: "checkmark")
-                            } else {
-                                Text(conversation.speakerName(for: key))
-                            }
-                        }
-                    }
-                    Button("Someone else", systemImage: "person.badge.plus") {
-                        let next = (keys.compactMap(Int.init).max() ?? 0) + 1
-                        onReassign(String(next))
-                    }
-                }
-                if let key = paragraph.speakerKey {
-                    Button("Rename Speaker…", systemImage: "pencil") { onRename(key) }
-                }
-            } label: {
-                if let key = paragraph.speakerKey {
-                    Text(conversation.displayName(for: key))
-                        .fontWeight(.semibold)
-                        .foregroundStyle(SpeakerStyle.color(for: key))
-                } else {
-                    Text("Unknown").fontWeight(.semibold).foregroundStyle(.secondary)
-                }
-            }
-            .buttonStyle(.borderless)
-        }
+    private var speakerMenu: some View {
+        SpeakerMenu(conversation: conversation, speakerKeys: speakerKeys, currentKey: paragraph.speakerKey,
+                    peopleNames: peopleNames, question: "Who said this paragraph?",
+                    onReassign: onReassign, onAssignName: onAssignName, onRename: onRename)
     }
 }
 
@@ -805,8 +825,11 @@ private struct TranscriptRow: View {
     let conversation: Conversation
     let speakerKeys: [String]
     let isHighlighted: Bool
+    let peopleNames: [String]
     let onEdit: () -> Void
     let onReassign: (String) -> Void
+    let onAssignName: (String?) -> Void
+    let onRename: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -838,41 +861,72 @@ private struct TranscriptRow: View {
         }
     }
 
-    @ViewBuilder private var speakerMenu: some View {
-        let keys = speakerKeys
-        if keys.isEmpty {
-            EmptyView()
-        } else {
-            Menu {
-                Section("Who said this?") {
-                    ForEach(keys, id: \.self) { key in
-                        Button {
-                            onReassign(key)
-                        } label: {
-                            if key == segment.speakerKey {
-                                Label(conversation.speakerName(for: key), systemImage: "checkmark")
-                            } else {
-                                Text(conversation.speakerName(for: key))
-                            }
+    private var speakerMenu: some View {
+        SpeakerMenu(conversation: conversation, speakerKeys: speakerKeys, currentKey: segment.speakerKey,
+                    peopleNames: peopleNames, question: "Who said this?",
+                    onReassign: onReassign, onAssignName: onAssignName, onRename: onRename)
+    }
+}
+
+/// The speaker name above a paragraph or line. Always shown, so a voice can be named
+/// even when OpenMic couldn't separate voices ("Unknown").
+private struct SpeakerMenu: View {
+    let conversation: Conversation
+    let speakerKeys: [String]
+    let currentKey: String?
+    let peopleNames: [String]
+    let question: String
+    let onReassign: (String) -> Void
+    let onAssignName: (String?) -> Void
+    let onRename: (String) -> Void
+
+    /// You and your People who aren't a speaker in this conversation yet.
+    private var otherNames: [String] {
+        let used = Set(speakerKeys.compactMap { conversation.speakerNames[$0]?.lowercased() })
+        return ([TaskOwner.me] + peopleNames).filter { !used.contains($0.lowercased()) }
+    }
+
+    var body: some View {
+        Menu {
+            Section(question) {
+                ForEach(speakerKeys, id: \.self) { key in
+                    Button {
+                        onReassign(key)
+                    } label: {
+                        if key == currentKey {
+                            Label(title(conversation.speakerName(for: key)), systemImage: "checkmark")
+                        } else {
+                            Text(title(conversation.speakerName(for: key)))
                         }
                     }
-                    Button("Someone else", systemImage: "person.badge.plus") {
-                        let next = (keys.compactMap(Int.init).max() ?? 0) + 1
-                        onReassign(String(next))
-                    }
                 }
-            } label: {
-                if let key = segment.speakerKey {
-                    Text(conversation.displayName(for: key))
-                        .fontWeight(.semibold)
-                        .foregroundStyle(SpeakerStyle.color(for: key))
-                } else {
-                    Text("Unknown").fontWeight(.semibold).foregroundStyle(.secondary)
+                ForEach(otherNames, id: \.self) { name in
+                    Button(title(name)) { onAssignName(name) }
                 }
+                Button("Someone New…", systemImage: "person.badge.plus") { onAssignName(nil) }
             }
-            .buttonStyle(.borderless)
+            if let currentKey {
+                Button("Rename Speaker…", systemImage: "pencil") { onRename(currentKey) }
+            }
+        } label: {
+            if let currentKey {
+                Text(conversation.displayName(for: currentKey))
+                    .fontWeight(.semibold)
+                    .foregroundStyle(SpeakerStyle.color(for: currentKey))
+            } else {
+                HStack(spacing: 2) {
+                    Text("Unknown").fontWeight(.semibold)
+                    Image(systemName: "chevron.down").imageScale(.small)
+                }
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Unknown speaker")
+                .accessibilityHint("Say who said this")
+            }
         }
+        .buttonStyle(.borderless)
     }
+
+    private func title(_ name: String) -> String { name == TaskOwner.me ? "You" : name }
 }
 
 // MARK: - Summary sentence links
