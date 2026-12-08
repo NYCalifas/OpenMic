@@ -1,0 +1,10 @@
+// Signing defaults, shared by everyone. Personal values go in Config/Local.xcconfig
+// (gitignored); copy Config/Local.xcconfig.example to start.
+
+// Your Apple Developer Team ID (10 characters, developer.apple.com › Account › Membership).
+DEVELOPMENT_TEAM =
+
+// Must be unique across the App Store and match the App Store Connect app record.
+OPENMIC_BUNDLE_ID = app.openmic.OpenMic
+
+#include? "Local.xcconfig"

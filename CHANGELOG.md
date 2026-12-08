@@ -1,0 +1,176 @@
+# Changelog
+
+All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning: [SemVer](https://semver.org/).
+
+## [Unreleased]
+
+### Fixed (next build)
+- **Couldn't name speakers when voices weren't separated** (Harvey chose "Build both as shown" 2026-12-08). If splitting voices failed (for example, the voice models hadn't downloaded yet) or found nobody, no line got a speaker. The People row and the name menus then disappeared, with no sign why. Now:
+  - The People row always shows, says why (models not downloaded, something went wrong, audio already deleted, or no separate voices), and offers **Find Speakers Again** when the audio is still there. After a failed split, the audio is held for 24 hours so you can retry.
+  - Every paragraph and line has a name to tap. Unlabeled ones show a grey **Unknown ▾**. The menu lists the speakers in the conversation, You and your People, plus **Someone New…**, which opens Who Is This?.
+- **Opening a long conversation, and going back to Library, took seconds.** The transcript re-sorted every line and searched for listening pauses again for each line and each paragraph, so the work grew with the square of the length (a 27-minute conversation meant hundreds of thousands of steps). It's now worked out once per update. Speaker lists no longer re-sort the transcript either. While a long conversation is transcribed, OpenMic saves every 15 seconds instead of after every clip, so open screens aren't reloaded hundreds of times.
+- **Crash a few seconds after opening the app** (TestFlight build 202612070530, iOS 27.3 beta, 3 crashes in a row on 2026-12-07). The crash was inside Apple's on-device AI (Foundation Models) while launch-time summary retries could overlap other AI work. Now only one AI request runs at a time across the app, summaries wait until 30 seconds after launch, and each request checks that Apple Intelligence is still ready before it starts. Ask answers don't wait for the launch delay.
+- **Conversations that disappeared after a restart come back.** On launch, OpenMic looks for a database an earlier build set aside (default.corrupt-<time>.store) and copies its conversations back: transcripts, summaries, to-dos, search passages and places, plus audio still waiting to be transcribed. It skips anything already there and removes the duplicates made from leftover audio. Each set-aside file is used once and never deleted.
+- **Setup shown again after restarting the iPhone.** Places can wake OpenMic before the first unlock after a restart, when iOS still keeps the app's files locked. OpenMic read "setup not done" and showed the intro again, and took the locked database for a broken one and set it aside. Now the app waits for the first unlock before opening its data, and a locked database is never set aside. When a database really is broken, its journal files (-wal, -shm) are moved with it, so the backup is complete.
+- **Sluggish scrolling and missed taps while processing.** Reading up to 10 minutes of audio for speaker labels, and building the search index, ran on the main (screen) thread. Both now run in the background. The one-time upgrade of older summaries ran on every return to the app; now it runs once per launch, with its search work in the background. Reminders changes are checked at most every 5 minutes instead of on every return to the app.
+- **Setup steps show what iOS already allows.** iOS only shows a permission prompt once per app; if you allowed it before, there's nothing to show. The Places step now works like the other steps: "Allowed" (with While Using or Always), "Turned off" with Open Settings, or Turn On Places. Notifications show "Allowed" if already allowed. Every step updates when you come back from the Settings app. Settings › Location now says "Off in iOS Settings" or "Not asked yet" instead of always "While Using".
+- **Old to-dos stuck after fixing the transcript.** "Update Summary" kept a to-do the new summary no longer mentions whenever it had a due date, because the summarizer's own due date was treated as something you set. Now only to-dos you touched stay: checked off, edited, snoozed or deleted. A due date you pick in Edit To-do counts as an edit. A stale to-do already synced to Reminders is removed from Reminders too.
+- **Smarter to-do tags.** "Work" now only comes from a work context: a meeting, a place named Work or an office, or a calendar event. Everyday conversations get Personal, Errand or Follow-up. Tags you set yourself are kept.
+
+### Changed (next build)
+- **More accurate transcripts and summaries** (Harvey chose "All three" 2026-12-08).
+  - **One continuous transcript.** A conversation's clips are joined (up to 10 minutes at a time) and transcribed in one pass, so sentences that cross a clip edge stay whole and the recognizer keeps earlier context. Names from People, calendar attendees and your past corrections are recognition hints. If that isn't possible, it falls back to clip by clip.
+  - **Transcript cleanup** (Settings › Transcripts: As heard / Light / Smart, default Smart). After speaker labels, the on-device model reads ~250 words at a time with the lines before them and fixes punctuation, fillers and repeats (Light), and clearly misheard words (Smart). Guardrails reject anything that strays from what was heard (Light: only removals; Smart: a few word changes, no new numbers). What was heard is kept: tap a sentence to see it and Restore What Was Heard. Lines you edited or restored are left alone. Paragraphs show "Cleaned up".
+  - **Summaries checked against the transcript** (Settings › Transcripts, on by default). Slices are sized for the on-device model (~1,500 words instead of 3,500, which overflowed it), split on whole lines, and carry a "story so far". Each summary sentence, note and to-do is then checked against the lines it cites: wrong details (like who will do something) are fixed and unsupported sentences dropped, never more than half. The summary shows "Checked against transcript · N fixed".
+  - **Redo older conversations** (Settings › Transcripts) cleans up and re-checks earlier conversations; edits, pins and to-dos are kept.
+- **Cloud summaries hidden for now** (Harvey chose 2026-12-08). The Private Cloud Compute switch never worked: Apple has to approve an app first (a managed entitlement), and OpenMic isn't approved, so it silently stayed on device. Settings › Intelligence now just says "On device", and setup no longer asks. The code stays behind a flag (`ModelFactory.cloudChoiceEnabled`) for when Apple approves.
+- **Processing queue, oldest first** (Harvey approved 2026-12-07). OpenMic finishes one conversation at a time, oldest first: it transcribes all of a conversation's clips, then labels speakers and summarizes, before moving on. Yesterday's conversations no longer wait behind today's.
+  - The Today card shows "Processing 2 of 4" with a progress bar and "Now: Yesterday 2:35 PM · transcribing". When idle it shows "N conversations waiting".
+  - Rows in Today and Library show **Now**, **Next** or **Waiting · 4th**.
+  - **Try Again** on conversations that couldn't be transcribed. Their clips are now kept for a retry instead of being dropped, and they also retry by themselves while charging, at most once an hour. Older failed conversations retry from any audio still on the iPhone.
+- **Review To-dos** (Harvey approved 2026-12-06). The yellow card now reads "N to-dos to review". It covers to-dos with no owner and ones that sound like an idea rather than a task, which get a "Sounds like an idea, not a task" warning.
+  - Each item gets three one-tap choices: **It's mine**, **Assign…** (People or Add Person) and **Not a to-do**. Swipe left also works.
+  - **Not a to-do** removes the item (with Undo) and remembers it. Future summaries skip to-dos with 60% or more word overlap. It's also in the To-dos list's swipe and long-press menus. "Delete everything" clears this memory.
+- **Stricter to-do rules.** Summaries only create to-dos for real commitments ("I'll…", "I need to…", "let's…"), accepted requests and concrete errands. Wishes, ideas, "maybe someday", descriptions of what's happening right now, and TV, music or video lines are left out.
+- **Transcript in paragraphs** (Harvey approved 2026-12-06). Back-to-back lines ("segments") from the same speaker now read as one paragraph, with the speaker's name and start time shown once. A new paragraph starts when the speaker changes, after a pause of more than 10 seconds, every minute in long monologues, and after a listening gap.
+  - Tap a sentence to edit it, revert it, say who said it, or copy it. Each sentence is still its own segment, so source links, edits and Update Summary work as before.
+  - Tapping a summary line scrolls to the paragraph and highlights only the source sentences.
+  - Tap a paragraph's speaker name to change who said the whole paragraph, or to rename the speaker.
+  - A Paragraphs | Lines switch above the transcript brings back the old one-line-per-segment view, and it's remembered.
+- **My To-dos has three tabs: Mine · Others · Done** (Harvey picked layout A). Each to-do is in exactly one tab, so the counts no longer overlap.
+  - Upcoming is gone. Each tab is grouped by date (Overdue, Today, Tomorrow, Next 7 Days, Later, No Date). A snoozed to-do stays in its tab under its snooze date instead of disappearing.
+  - Others shows to-dos owned by people you've named. Tab counts follow the tag filter.
+  - To-dos nobody owns yet ("Speaker 2", "Unknown") show as **Unassigned**. A yellow "N to-dos need an owner" card opens a list where you assign each one.
+- **Cleaner owner picker** (Edit To-do, Reassign): Me, your People (with "Lana · Wife"), Unassigned, and Add Person…. Raw labels like "You", "Speaker" and "Unknown" no longer show; "You" counts as Me.
+- **Easier-to-skim summaries:** one idea per line, a blank line between topics, and a bold label such as "Decisions" with bullets when 2+ points belong together. Every line still taps through to where it was said, and edits and pins are kept. Share uses the same layout. Older conversations show one sentence per line; "Update summary" gives them the new layout.
+
+### Added (next build)
+- **Apple Watch backup mic** (Option B, Harvey approved 2026-12-08). When your iPhone stops listening (a call, another app took the mic, iOS closed OpenMic, or it's out of range), your Watch offers **Record on Watch**.
+  - The Watch records in 1-minute clips and sends them to the iPhone, now or when it's back in range. The Watch keeps a clip until the iPhone has it.
+  - Your iPhone transcribes and labels speakers as usual. Watch lines show a small "Watch" label, and the pause reads "iPhone paused … · Apple Watch recorded", so the conversation has no hole.
+  - One source per moment: Watch audio is used only when the iPhone wasn't listening, or was listening but heard no speech then. Nothing is transcribed twice.
+  - When the iPhone is listening again, the Watch stops by itself. After a call or Siri, tap Continue (watchOS won't restart the mic on its own).
+  - Silent clips are skipped. Up to 2 hours of unsent audio is kept on the Watch.
+  - Also: "Record on Watch" in the Watch's press-and-hold mic menu, and on the iPhone's "Listening paused/stopped" alerts when they show on the Watch.
+- **Email meeting minutes, phase 1** (Harvey approved 2026-12-07). Works with any address: Microsoft 365, Gmail or other.
+  - **✉︎ on any meeting:** opens a ready-to-send email in Mail with the minutes in standard order: when and where, attendees, purpose, discussion, decisions, action items with owner and due date, open questions, next meeting. If Mail isn't set up, it falls back to your default mail app with plain text.
+  - **"Minutes ready" notification** (Send = Ask, the default): once a meeting is summarized, a notification offers Send, Review First or Not Now. Send opens the email; Review First shows exactly what will be sent. iOS doesn't let apps send mail on their own, so you always tap Send. It only comes after you add a work email, and with "Only meetings on my calendar" on (the default), only for meetings matched to your calendar.
+  - **Settings › Meeting Minutes:** work email, Ask or Never, only calendar meetings, and what to include: action items and decisions, discussion, your name instead of "you" (on by default, using Settings › Your Voice › first name), and the full transcript (off).
+  - After you send, the meeting shows "Minutes emailed · time". Auto-send (phase 2, option C) still needs a sender service or Microsoft/Google sign-in plus a privacy review; it's shown as "Coming later".
+- **People** (Add Person, or Settings › Other People › People): a name, a relationship (Spouse, Partner, Family, Friend, Coworker, Other) and an optional label such as "Wife". People appear in the owner picker and as quick picks in "Who Is This?". A coworker owning a to-do counts as work context for the Work tag.
+  - "Offer to recognize their voice" only turns on Remember voice the next time you name them. Their voice is still saved only after the consent checkbox. People hold no voice data and are removed by "Delete everything".
+- **Summaries by conversation type.** Meetings get standard minutes: when, where, attendees, purpose, discussion, decisions, action items, open questions and the next meeting. Everyday conversations get "the Gist": what it was about, what's worth remembering (people, places, recommendations, dates), promises and things to follow up on.
+  - OpenMic picks the type from your calendar (opt-in, Settings › Summaries › "Use Calendar to spot meetings"), the length (around 15, 30 or 60 min), how many people spoke, meeting phrases and the place.
+  - Tap the type badge on a conversation to change it; the summary is rewritten in that format and your pins and edits are kept.
+  - Edit summary now groups lines by section (Decisions, Worth remembering, …).
+
+### Added (build 11)
+- **Your voice ("Me"):** Settings › Your Voice records a 30-second reading. New conversations then label you as "Me" automatically, so your to-dos are attributed to you.
+  - Tapping a speaker and choosing "This is me" teaches OpenMic more, while that conversation's audio still exists ("Keep audio recordings" on).
+  - Very close automatic matches also refine your voice over time (colds, rooms, AirPods).
+  - The profile is stored only on this iPhone, excluded from backups, and removed by "Delete My Voice" or "Delete everything".
+- **Recognize people you name (off by default):** Settings › Other People › "Recognize people I name".
+  - When you name a speaker, "Remember [name]'s voice" appears. It saves only after you check "I confirm [name] agreed to be recognized".
+  - Future conversations label remembered people automatically. When OpenMic is fairly but not fully sure, the speaker shows as "Maya?"; tap to confirm. Suggestions aren't used in summaries until confirmed.
+  - Settings › Remembered Voices lists each person with the date they agreed, and lets you forget them one by one.
+- **Use voice to learn who's speaking** (Settings › Learning Voices, off by default): holds each conversation's audio on the iPhone for 24 hours so "This is me" and "Remember voice" can learn from it, then deletes it. Without it (and without Keep audio recordings), audio is still deleted right after transcription.
+- Naming a speaker now opens a "Who Is This?" sheet instead of an alert.
+
+### Changed (build 14)
+- When summaries can't run, the Today banner now says why and what to do: Apple Intelligence is off (with the Settings path), still downloading, the iPhone's language isn't supported, the iPhone can't run it, or Apple's safety filter declined that conversation. It no longer says "will try again automatically" when it can't.
+- Conversations saved without a summary (Apple Intelligence off, downloading or busy) are summarized automatically once it's available, and the banner clears.
+
+### Fixed (build 13)
+- Crash on the Today screen (9 TestFlight crash reports, builds 8–12): a card could redraw a conversation that OpenMic had just deleted for being too short. Every screen that lists conversations now skips deleted ones, and an open conversation shows "Conversation Removed".
+- Each TestFlight upload keeps its crash symbols (build/dSYMs/<build>) so older crash reports stay readable.
+
+### Added (build 12)
+- **Ask suggestions from your own conversations:** suggested questions are built on this iPhone from the last 7 days (named people, open to-dos, places, topics). Generic questions remain as a fallback.
+  - Three layouts, picked in Settings › Ask › Suggestions with a preview of each: **Smarter list** (default, with a "why" line and Shuffle), **Grouped rows** and **By recent conversation**.
+
+### Changed (build 12)
+- **Send after pause** (Settings › Ask): choose how long a pause sends a spoken question: Fast (1 s, the new default), Normal (1.5 s, the old timing) or Relaxed (2.5 s). Nothing said for 8 s still cancels.
+
+### Changed (build 11)
+- Gap markers say why listening paused: "(Phone call)" for Phone, FaceTime and VoIP calls, "(AirPods disconnected)", "(Mic muted)" or "(Another app)".
+
+### Fixed (build 10)
+- Crash when another app (for example a voice assistant or dictation) took the mic while listening. Auto-resume restarted the mic while the old audio tap was still installed. The tap is now released when the interruption begins and cleared before every start.
+
+### Added (build 9)
+- **Auto-resume:** when a call, Siri or another app (e.g. a voice assistant) takes the mic, OpenMic checks every 5 s and resumes on its own as soon as the mic is free. It asks for a tap only after 30 minutes.
+- **Gap markers:** "Paused 2:14–2:31 PM (call)" on Today and inside a conversation's transcript, for any pause you didn't ask for (call, another app, audio device change, iOS closing the app).
+- **"Listening stopped" alert:** a safety-net notification that fires if listening has been off for 3 minutes without you stopping it, including when iOS closes OpenMic.
+
+- **Mic switch (iPhone or AirPods):**
+  - The listening bar shows the mic in use as plain grey text. Press and hold the bar to pause or switch mics.
+  - The Live Activity puts the same buttons on the Lock Screen and in the Dynamic Island.
+  - Control Center gets an "OpenMic Mic" control.
+  - AirPods use full-bandwidth recording where supported. Capture falls back to the iPhone mic when AirPods disconnect.
+
+### Changed (build 9)
+- Speaker labeling runs in 10-minute windows and matches voices across them, so memory stays about 40 MB however long a conversation runs (was about 230 MB per hour, capped at 1 hour).
+- Audio is written as crash-safe ADTS AAC and saved every 60 s. Clips cut off when iOS closes the app are recovered at the next launch.
+
+### Fixed (build 8)
+- Ask: passages are stored even when the on-device embedding model returns nothing, and ranked by keywords. Launch re-indexes conversations that had no passages, so key points like "A party for Alex is scheduled at 4:30" are searchable ("Searched 0 conversations" bug).
+- Summaries say "You" instead of "Me" ("You are reminded to do laundry"); existing summaries are rewritten once.
+### Added
+- **Transcript editing (the transcript is the source of truth):** tap a line to fix it, tap a name to change who said it. The original text is kept with Revert. An "Update summary" banner regenerates the summary while keeping pins, edits and to-do state.
+- **Source links:** summary sentences (subtle dotted underline), key points and to-dos jump to the lines they came from, highlight them with an inline Edit button, and offer "Back to summary".
+- **Direct edits:** pin or edit summary sentences and key points; edit, reassign, tag, date or delete to-dos.
+- **Learned words:** a word corrected twice becomes a transcription hint (SpeechAnalyzer contextual strings). Manage in Settings.
+- **To-dos tab:** smart lists (Mine, Waiting, Upcoming, Done), group by date, person, conversation or place, tag filter, swipe to complete, snooze, reassign or delete.
+- AI-extracted due dates and suggested tags (Work, Personal, Follow-up, Errand).
+- Reminders-style completion: the circle checks with a light haptic, the row slides into Done after about a second, with an Undo toast.
+- **Apple Reminders sync** (opt-in): your own to-dos go to an "OpenMic" list; completion syncs both ways.
+- Today's tiles are tappable: **Conversations today** opens Library filtered to today, **My open to-dos** opens To-dos › Mine, and **Talk time today** opens Insights. Insights shows today and all-time talk time, a 7- or 30-day chart, and time by person or place.
+- **Smarter Ask:**
+  - Searches summaries, key points and to-dos too.
+  - Built-in lookups for to-dos, counts, people and talk time cover every stored conversation.
+  - Understands "last Tuesday", "in March", "2 weeks ago", "last month" and "past 10 days".
+  - Filters by person ("What did Maya say…").
+  - Follow-up questions keep context.
+  - Shows what was searched ("Searched 12 conversations · last week").
+- **Retention keeps what matters:** old transcripts are removed on schedule, but summaries, key points and to-dos stay searchable.
+- **Compact search index:** int8 embeddings, about 4× smaller and faster. Existing indexes are converted once.
+- **Speak to ask** (Settings › Ask, off by default): tapping the Ask field starts on-device dictation with live text. The question sends itself about 1.5 s after you stop talking. Cancel or switch to the keyboard at any time. Background listening pauses while you ask. In typing mode, a mic button dictates once.
+- **Places redesign:** each pin is one Place, grouping conversations within about 100 m. Pins show a count badge and grow with activity.
+  - Names are picked automatically: Home or Work from when you talk there, Gym from the place name, otherwise the point of interest or address. Renaming a place applies to every conversation there.
+  - Zoomed out, nearby places cluster ("3 places · 87"). You can filter by time (Today, Week, Month, All) and by person, and switch between Map and List. List ranks places.
+  - A place's sheet groups its conversations by day and has search. From there you can rename the place, change its area size, merge it with a nearby place, or move a conversation to a new place. Everything stays on device.
+- All-time talk time is kept in a small ledger that survives the 30-day cleanup.
+### Fixed
+- "My to-dos" showed 0: it only counted today's conversations, and to-dos from earlier builds weren't converted. It now counts all your open to-dos. Older conversations are upgraded at launch (with dates read from the to-do text), and renaming a speaker moves their to-dos to the new name, so naming yourself "Me" makes them yours.
+### Changed
+- Settings moved from the tab bar to a gear button on Today, Library, Places and To-dos.
+- Ask is now a chat-style thread. The question field is pinned at the bottom in a Liquid Glass bar above the keyboard and tab bar (TestFlight feedback).
+### Added
+- TestFlight pipeline: `make archive` / `make testflight`, automatic signing through Config/Signing.xcconfig plus a gitignored Local.xcconfig, ExportOptions, export compliance key, placeholder app icon, and docs/RELEASING.md.
+### Fixed
+- Onboarding hung or crashed on the speech permission step (Swift 6 isolation). Permission prompts now time out with Try Again, and speech can be skipped.
+- Main-actor closures ran on background queues: audio tap, background task handler, expiration handler.
+
+## [0.2.0] - Phase 1 foundation
+### Added
+- **OpenMicCore** Swift package with 49 unit tests, run on Linux in CI.
+- **Listening recovery:** a state machine handles calls, Siri, route changes, media-services resets and iOS closing the app. Restarts use backoff, and a "Resume Listening" notification action appears when the app can't restart on its own.
+- Listening intent is saved and restored on the next launch.
+- **Onboarding and consent:** welcome, privacy, consent acknowledgements, microphone, speech, notifications, optional Places, and AI provider steps. Consent is recorded with version and date.
+- `OpenMicError` with plain-language messages and recovery actions, plus an in-app error banner.
+- Dependency injection (`AppServices`) and app tests with fakes for the pipeline, listening and recall.
+- XcodeGen project, SwiftLint, Makefile, GitHub Actions CI, and docs.
+
+### Changed
+- `RecordingCoordinator` is split into `ListeningController` and `ConversationProcessor`.
+- Transcription failures retry up to 3 times per clip without blocking other clips.
+- Summary failures keep the transcript searchable with a fallback title.
+- The data store recovers from corruption instead of crashing at launch.
+- Swift 6 language mode.
+
+### Fixed
+- The VAD hangover could end a frame late because of floating-point drift.
+- A place query such as "at the office" could match "Office Annex" over "Office".
+
+## [0.1.0] - Prototype
+- Initial prototype: background listening, on-device transcription, diarization, summaries, recall, Places and battery test logging.
