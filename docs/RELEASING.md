@@ -23,11 +23,19 @@ Builds are archived on a Mac with Xcode 27 and uploaded with `make testflight` (
 6. **Internal testing group.** Open the app › TestFlight › Internal Testing › **+**. Name the group "Team", add yourself, and turn on *Automatic distribution*.
 7. **On your iPhone,** install the **TestFlight** app from the App Store and sign in with the same Apple ID.
 
+## Branches (Harvey decided 2026-12-08)
+- `main` is the only long-lived branch and is always releasable. Each change goes on a short-lived branch from `main` and merges back through its own PR.
+- TestFlight builds come only from `main`, never from a local merge. Each upload is tagged `build-<build number>`.
+
 ## Every release
 
+**Xcode Cloud (default once set up):** every push to `main` archives and uploads to TestFlight (internal). `ci_scripts/ci_post_clone.sh` installs XcodeGen, sets the build number to the UTC timestamp, and generates the project, so the Watch app and widgets are embedded.
+
+**From the Mac (fallback):**
 ```sh
 git checkout main && git pull
 make testflight          # archive (Release) + upload; build number = UTC timestamp
+git tag build-<number> && git push origin build-<number>
 ```
 - Processing takes 5–30 minutes. You get an email, and the build appears in TestFlight on your phone.
 - Internal testers don't need App Review. External testers (up to 10,000 people) need a one-time Beta App Review plus a "What to Test" note.
@@ -54,5 +62,16 @@ Uploads no longer depend on the Xcode › Settings › Accounts sign-in, which k
 - A TestFlight build has the same bundle ID as the build Xcode installs on your iPhone. Installing from TestFlight replaces that build and keeps its data.
 - Until you tap Install in TestFlight, your current phone install is untouched.
 
-## Later: Xcode Cloud
-Xcode Cloud has the newest Xcode on day one, and 25 compute hours a month are included with the membership. To set it up: Xcode › Product › Xcode Cloud › Create Workflow › *Archive + TestFlight (Internal)* on pushes to `main`. A `ci_scripts/ci_post_clone.sh` that runs `brew install xcodegen && xcodegen generate` is needed because the project is generated.
+## Xcode Cloud setup (one time, in Xcode on the Mac)
+Xcode Cloud has the newest Xcode on day one, and 25 compute hours a month are included with the membership. GitHub's runners don't have Xcode 27 yet, so Xcode Cloud runs the app tests and uploads.
+1. Open the project (`make project`, then open OpenMic.xcodeproj). Go to Product › Xcode Cloud › Create Workflow, and pick the OpenMic app.
+2. Grant access to the GitHub repository when asked.
+3. Edit the default workflow:
+   - **Start condition:** Branch changes on `main`.
+   - **Environment:** latest Xcode 27. Add the variable `DEVELOPMENT_TEAM` = your Team ID (not secret).
+   - **Actions:** Test (iOS Simulator, scheme OpenMic) and Archive (iOS, Distribution: TestFlight internal testing only).
+   - **Post-actions:** TestFlight Internal Testing › group "Team".
+4. Add a second workflow, "PR checks", that starts on pull request changes into `main` and has only the Test action.
+5. Save and start a build. The first build takes longer while it resolves packages.
+
+The GitHub "App build and tests" job skips with a notice until GitHub's runner image has Xcode 27. Core tests and SwiftLint still run on GitHub.

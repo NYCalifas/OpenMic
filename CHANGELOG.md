@@ -4,6 +4,11 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Build and release (2026-12-08)
+- **One main branch.** The Watch app, the TestFlight fixes and the foundation work are all on `main` now. TestFlight builds come only from `main`.
+- **Xcode Cloud ready.** `ci_scripts/ci_post_clone.sh` generates the project (with the Watch app) and stamps the build number, so Xcode Cloud can test and upload each push to `main`. See docs/RELEASING.md.
+- **GitHub app tests skip instead of failing** until GitHub's runners have Xcode 27. They post a notice. Core tests and SwiftLint still run.
+
 ### Fixed (next build)
 - **Couldn't name speakers when voices weren't separated** (Harvey chose "Build both as shown" 2026-12-08). If splitting voices failed (for example, the voice models hadn't downloaded yet) or found nobody, no line got a speaker. The People row and the name menus then disappeared, with no sign why. Now:
   - The People row always shows, says why (models not downloaded, something went wrong, audio already deleted, or no separate voices), and offers **Find Speakers Again** when the audio is still there. After a failed split, the audio is held for 24 hours so you can retry.
