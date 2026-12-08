@@ -266,6 +266,16 @@
     {
       "stage": "dec6",
       "status": "shipped",
+      "when": "Build 202612080402",
+      "title": "Watch as backup mic",
+      "detail": [
+        "Option B: Watch records",
+        "when the iPhone stops"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
       "when": "Build 202612080446",
       "title": "Accuracy: transcripts + checks",
       "detail": [
@@ -340,7 +350,7 @@
       "title": "Your name in shared minutes",
       "detail": [
         "\"Harvey:\" instead of \"you\"",
-        "When minutes are shared"
+        "in Share (email does it)"
       ]
     },
     {
@@ -351,16 +361,6 @@
       "detail": [
         "NLContextualEmbedding",
         "Paraphrases match"
-      ]
-    },
-    {
-      "stage": "roadmap",
-      "status": "later",
-      "when": "Backlog",
-      "title": "Watch as backup mic",
-      "detail": [
-        "Option B: record on Watch",
-        "when iPhone stops"
       ]
     },
     {
@@ -379,8 +379,8 @@
       "when": "Backlog",
       "title": "Capture clean-up",
       "detail": [
-        "Auto-delete short clips",
-        "Keep audio: playback, re-run"
+        "Auto-delete short: a setting",
+        "Re-transcribe old audio"
       ]
     },
     {

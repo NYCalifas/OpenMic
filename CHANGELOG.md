@@ -10,6 +10,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - **GitHub app tests skip instead of failing** until GitHub's runners have Xcode 27. They post a notice. Core tests and SwiftLint still run.
 
 ### Added (docs)
+- Backlog reviewed against what's built (2026-12-08): built items marked or removed, the Ask keyboard item dropped, the Watch section and timeline brought up to date.
 - **How OpenMic works** reference (`docs/HOW-IT-WORKS.md`), decision log (`docs/DECISIONS.md`), a build-and-roadmap timeline and an architecture diagram, both generated from JSON with `make diagrams`.
 - Docs stay current: `CLAUDE.md` rules, a PR template checklist, and a CI job that fails when app code changes without docs (skip with the `no-docs` label).
 
@@ -83,6 +84,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   - OpenMic picks the type from your calendar (opt-in, Settings › Summaries › "Use Calendar to spot meetings"), the length (around 15, 30 or 60 min), how many people spoke, meeting phrases and the place.
   - Tap the type badge on a conversation to change it; the summary is rewritten in that format and your pins and edits are kept.
   - Edit summary now groups lines by section (Decisions, Worth remembering, …).
+
+### Added (Apple Watch, build 202612060335)
+- **Apple Watch companion** (Option A, Harvey approved 2026-12-06): listening status and timer, Pause, press and hold to switch mic, To-dos › Mine with complete and Undo, quick Ask by voice, and complications. The iPhone does all the processing.
+- **Flag this moment:** Double Tap on the Watch (or a top-right or center button, chosen in iPhone Settings › Apple Watch) saves the 45 s before and 15 s after. The iPhone highlights those lines, adds a flagged key point, suggests a to-do and lets Ask filter "flagged". Watches without Double Tap fall back to the top-right button.
 
 ### Added (build 11)
 - **Your voice ("Me"):** Settings › Your Voice records a 30-second reading. New conversations then label you as "Me" automatically, so your to-dos are attributed to you.

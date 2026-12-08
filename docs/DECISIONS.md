@@ -4,6 +4,8 @@ Lightweight architecture/product decision records (ADR style): one row per decis
 
 | Date | Area | Decision | Why / alternatives |
 |---|---|---|---|
+| 2026-12-08 | Ask | Drop the "keep the keyboard open after sending" backlog item; the keyboard keeps closing after a question | Harvey 2026-12-08: the item was misread; closing is what he wants |
+| 2026-12-08 | Watch | Build Option B (Watch as backup mic) now | Harvey: "Yes complete this now"; battery test still open |
 | 2026-12-08 | Releases | One `main` branch (short-lived branches, one PR per fix); TestFlight builds only from `main`; Xcode Cloud tests and uploads | Approved by Harvey 2026-12-08. Industry standard; replaces builds from local merges on the Mac. Alternatives: keep long-lived branches, or main with Mac-only builds |
 | 2026-12-07 | Stability | One Foundation Models request at a time; summaries wait 30 s after launch (crash fix, build 202612072255) | Approved by Harvey 2026-12-07 after 3 launch crashes in FoundationModels on build 202612070530 |
 | 2026-12-08 | Speakers | Unknown lines are labeled only by a strong voice match (no positional guessing), and naming a line teaches that voice (Me, or a remembered person with consent) | Requested by Harvey 2026-12-08; consent rule for other people's voiceprints still applies |

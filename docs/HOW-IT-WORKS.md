@@ -104,10 +104,12 @@ Reference for what the app does, how each part works, and why it was built that 
 - One pin per place within ~100 m. Names: your custom name, then Home/Work inferred after 4+ visits, then Gym from the place name, then the point of interest or address.
 - Map clusters when zoomed out; filters (Today/Week/Month/All, person); Map/List toggle; merge, split, area size.
 
-## 10. Apple Watch companion (Option A)
+## 10. Apple Watch companion (Options A and B)
 - Status and timer, Pause, mic switch, To-dos › Mine, voice Ask, complications. Talks to the iPhone over WatchConnectivity; the iPhone does all processing.
 - **Flag this moment:** Double Tap (default; top-right or center button as Settings choices) saves 45 s before and 15 s after. The iPhone highlights those lines, adds a flagged key point, suggests a to-do and lets Ask filter "flagged".
-- watchOS limits: the Watch mic starts only from a tap, can't auto-resume after a call, and can't stream in the background. Recording on the Watch is Option B (backlog).
+- **Backup mic (Option B):** when the iPhone stops listening (a call, another app took the mic, iOS closed OpenMic, or out of range), the Watch offers "Record on Watch". It records 60 s clips and sends them to the iPhone, which transcribes and labels them like its own. One source per moment: a Watch clip is used only when the iPhone wasn't listening or heard no speech then. Watch lines show a "Watch" label; the Watch stops when the iPhone listens again; up to 2 h of unsent audio is kept on the Watch.
+- watchOS limits: the Watch mic starts only from a tap, can't auto-resume after a call (tap Continue), and can't stream in the background (clips are sent as files).
+- Not built yet: a Watch Control Center control, a Smart Stack widget and a Today glance (see BACKLOG).
 
 ## 11. Settings and privacy
 ### Launch and setup
