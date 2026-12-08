@@ -266,7 +266,7 @@
     {
       "stage": "dec6",
       "status": "shipped",
-      "when": "Next build",
+      "when": "Build 202612080446",
       "title": "Accuracy: transcripts + checks",
       "detail": [
         "10-min windows, cleanup pass",
