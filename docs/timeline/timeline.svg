@@ -223,7 +223,7 @@
 <circle cx="3783" cy="248" r="4.5" fill="#2563EB"/>
 <rect x="3648" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
 <rect x="3648" y="96" width="6" height="96" rx="3" fill="#2563EB"/>
-<text x="3666" y="118" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">25. Next build</text>
+<text x="3666" y="118" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">25. Build 202612080506</text>
 <text x="3666" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Name speakers by hand</text>
 <text x="3666" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Reason + Find Speakers Again</text>
 <text x="3666" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">"Unknown ▾" menu on every line</text>
