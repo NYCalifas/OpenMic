@@ -27,7 +27,7 @@ Last reviewed against `main`, the CHANGELOG and the timeline on 2026-12-08 (thro
 - **Smarter Ask: matching by meaning.** On iOS 27.2, `NLEmbedding.sentenceEmbedding` returns nil, so Ask currently matches on words only (the keyword fallback added in build 8). Switch the embedder to `NLContextualEmbedding` (on device) so paraphrases match. Chunks stored without a vector get one automatically once the embedder works (`upgradeLegacySummaries`).
 
 ## Capture
-- **More uses for kept audio.** Mostly covered by PR 10 (open, not merged yet): tap a line to hear it, and the Keep audio switch becomes Settings › Privacy › "Delete audio after" (Right away … Never). Find Speakers Again (build 202612080506) re-runs the voice split, and tagging a line teaches that voice (build 202612080555). Still open:
+- **More uses for kept audio.** Mostly done (PR 10, merged 2026-12-08): tap a line to hear it, and the Keep audio switch became Settings › Privacy › "Delete audio after" (Right away … Never). Find Speakers Again (build 202612080506) re-runs the voice split, and tagging a line teaches that voice (build 202612080555). Still open:
   - Re-transcribe an old conversation with a better model.
   - Show the storage cost next to the setting (about 12 GB a year at 3 h/day if audio is never deleted).
   - **Approved (Harvey 2026-12-08):** after you name someone, relabel the rest of that conversation right away, as long as it's accurate (strong matches only). Today the voice is only learned for next time. Being built in the app thread.

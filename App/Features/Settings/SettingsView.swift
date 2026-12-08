@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(RecordingCoordinator.self) private var coordinator
     @AppStorage(SettingsKey.processingMode) private var mode: ProcessingMode = .live
     @AppStorage(SettingsKey.keepAudio) private var keepAudio = false
+    @AppStorage(SettingsKey.audioRetention) private var audioRetentionRaw = ""
     @AppStorage(SettingsKey.retentionDays) private var retentionDays = 30
     @AppStorage(SettingsKey.conversationGapSeconds) private var gap = 120.0
     @AppStorage(SettingsKey.vadSensitivity) private var sensitivity = 0.5
@@ -33,6 +34,27 @@ struct SettingsView: View {
     @State private var settingUpVoice = false
     @State private var confirmDeleteVoice = false
     @Environment(\.dismiss) private var dismiss
+
+    private var audioRetention: AudioRetention {
+        AudioRetention.stored(audioRetentionRaw.isEmpty ? nil : audioRetentionRaw, legacyKeepAudio: keepAudio)
+    }
+
+    private var privacyFooter: String {
+        var text = "Audio lets you tap a line to hear it and helps OpenMic learn voices. "
+        if let estimate = audioRetention.storageEstimate(transcriptDays: retentionDays) {
+            text += "\(estimate) at 3 hours a day. "
+        } else {
+            text += "No audio is stored. "
+        }
+        if audioRetention.isCapped(byTranscriptDays: retentionDays) {
+            text += "Audio is deleted with its transcript, so it's kept for \(retentionDays) days. "
+        }
+        if voiceLearning, audioRetention == .rightAway {
+            text += "While learning voices, audio is kept for 24 hours. "
+        }
+        return text + "Old transcripts are removed on schedule, but summaries, key points and to-dos stay so Ask can still find them. "
+            + "Everything stays on this iPhone and isn't backed up."
+    }
 
     var body: some View {
         NavigationStack {
@@ -312,10 +334,14 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("Keep audio recordings", isOn: Binding(
-                        get: { keepAudio },
-                        set: { keepAudio = $0; coordinator.expireLearningAudio() }))
-                    Picker("Delete transcripts after", selection: $retentionDays) {
+                    Picker("Delete audio after", selection: Binding(
+                        get: { audioRetention },
+                        set: { audioRetentionRaw = $0.rawValue; coordinator.expireAudio() })) {
+                        ForEach(AudioRetention.allCases) { Text($0.title).tag($0) }
+                    }
+                    Picker("Delete transcripts after", selection: Binding(
+                        get: { retentionDays },
+                        set: { retentionDays = $0; coordinator.expireAudio() })) {
                         Text("7 days").tag(7)
                         Text("30 days").tag(30)
                         Text("1 year").tag(365)
@@ -325,10 +351,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Privacy")
                 } footer: {
-                    Text("""
-                        Audio is deleted right after it's transcribed unless you keep it (or after 24 hours while learning voices). Old transcripts are removed on \
-                        schedule, but summaries, key points and to-dos stay so Ask can still find them. Everything stays on this iPhone.
-                        """)
+                    Text(privacyFooter)
                 }
 
                 Section {

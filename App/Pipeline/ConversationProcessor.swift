@@ -421,7 +421,7 @@ final class ConversationProcessor {
         await labelSpeakers(in: conversation)
         // Audio is kept 24 h after a failed split so "Find Speakers Again" can work.
         let holdForRetry = conversation.speakerIssue?.holdsAudio == true
-        if !deps.settings.keepAudio, !deps.settings.voiceLearning, !holdForRetry { deleteAudio(of: conversation) }
+        if !deps.settings.keepsAudio, !deps.settings.voiceLearning, !holdForRetry { deleteAudio(of: conversation) }
         await cleanTranscript(of: conversation)      // speakers first, so cleanup sees who said what
         await summarize(conversation)
         recordTalkTime(of: [conversation])
@@ -1071,7 +1071,7 @@ final class ConversationProcessor {
         guard !conversation.isGone else { return nil }
         await labelSpeakers(in: conversation)
         if conversation.speakerIssue == nil {
-            if !deps.settings.keepAudio, !deps.settings.voiceLearning { deleteAudio(of: conversation) }
+            if !deps.settings.keepsAudio, !deps.settings.voiceLearning { deleteAudio(of: conversation) }
             transcriptChanged(conversation)     // offers "Update summary" with who said what
         } else {
             save()
@@ -1299,24 +1299,28 @@ final class ConversationProcessor {
 
     // MARK: Retention
 
-    /// Deletes audio held only for voice learning once it's older than 24 h, or right
-    /// away when voice learning is off. "Keep audio recordings" keeps everything.
-    func expireLearningAudio() {
-        guard !deps.settings.keepAudio else { return }
-        let cutoff = deps.settings.voiceLearning ? deps.now().addingTimeInterval(-Self.voiceLearningHold) : .distantFuture
+    /// Deletes audio past "Delete audio after" (Settings › Privacy). Audio never outlives
+    /// its transcript; voice learning and "Find Speakers Again" keep it at least 24 h.
+    func expireAudio() {
+        let settings = deps.settings
         let summarized = ConversationStatus.summarized.rawValue
-        let held = (try? context.fetch(FetchDescriptor<Conversation>(
-            predicate: #Predicate { $0.statusRaw == summarized && $0.endedAt < cutoff }))) ?? []
+        let done = ((try? context.fetch(FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.statusRaw == summarized }))) ?? []).filter { !$0.audioClips.isEmpty }
         var changed = false
-        let retryCutoff = deps.now().addingTimeInterval(-Self.voiceLearningHold)
-        for conversation in held where !conversation.audioClips.isEmpty {
-            // Held for "Find Speakers Again" after a failed split: 24 h, like voice learning.
-            if conversation.speakerIssue?.holdsAudio == true, conversation.endedAt >= retryCutoff { continue }
+        for conversation in done {
+            let needsDay = settings.voiceLearning || conversation.speakerIssue?.holdsAudio == true
+            guard let hold = settings.audioRetention.hold(transcriptDays: settings.retentionDays,
+                                                          minimumHold: needsDay ? Self.voiceLearningHold : 0)
+            else { continue }                                   // kept forever
+            guard conversation.endedAt < deps.now().addingTimeInterval(-hold) else { continue }
             deleteAudio(of: conversation)
             changed = true
         }
         if changed { save() }
     }
+
+    /// Old name, kept for callers that changed voice learning.
+    func expireLearningAudio() { expireAudio() }
 
     func purge(olderThanDays days: Int) {
         guard days > 0, let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: deps.now()) else { return }

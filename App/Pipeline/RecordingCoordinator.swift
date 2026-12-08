@@ -272,7 +272,14 @@ final class RecordingCoordinator {
     }
     func purge(olderThanDays days: Int) { processor.purge(olderThanDays: days) }
     /// Call after "Use voice to learn who's speaking" or "Keep audio" changes.
-    func expireLearningAudio() { processor.expireLearningAudio() }
+    func expireLearningAudio() { processor.expireAudio() }
+    func expireAudio() { processor.expireAudio() }
+
+    /// A clip's file while it's still on this iPhone (for tap-to-play).
+    func audioURL(for fileName: String) -> URL? {
+        let url = services.audioStore.url(for: fileName)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
 
     // MARK: "Not a to-do"
 
@@ -373,7 +380,7 @@ final class RecordingCoordinator {
     func sceneBecameActive() {
         listening.appBecameActive()
         processor.purge(olderThanDays: services.settings.retentionDays)
-        processor.expireLearningAudio()
+        processor.expireAudio()
         processor.pullReminderChanges()
         refreshPlaces()
         processor.seedTalkTimeIfNeeded()

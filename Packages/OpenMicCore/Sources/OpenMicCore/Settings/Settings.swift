@@ -2,6 +2,8 @@
 public enum SettingsKey {
     public static let processingMode = "processingMode"
     public static let keepAudio = "keepAudio"
+    /// Settings › Privacy › Delete audio after (AudioRetention raw value). Replaces keepAudio.
+    public static let audioRetention = "audioRetention"
     public static let retentionDays = "retentionDays"
     public static let flagLedger = "flagLedger"
     /// ListeningLog JSON: when the iPhone was listening (Watch clips fill only the rest).

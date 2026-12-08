@@ -4,6 +4,19 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added (next build)
+- **Tap a line to hear it** (Harvey approved A + B + C 2026-12-08).
+  - Tap a sentence and choose **Play** (or swipe right on a line in Lines view). Playback starts a moment before the line so the first word isn't clipped.
+  - A floating player follows along: the line being played is highlighted and scrolled into view, with pause, who is speaking and when, progress, speed (1×, 1.5×, 2×) and close.
+  - It stops at the end of the paragraph unless **Keep Playing** is on (in the speed menu).
+  - Listening pauses while audio plays, so OpenMic doesn't record itself, and resumes when you stop.
+  - Play only shows when that line's audio is still kept.
+- **Delete audio after** (Settings › Privacy) replaces the "Keep audio recordings" switch, with the same kind of choices as transcripts: Right away, 7 days, 30 days, 1 year, Never.
+  - Audio is never kept longer than its transcript.
+  - "Use voice to learn who's speaking" still keeps audio for at least 24 hours.
+  - If Keep audio was on, it becomes Never; if it was off, Right away.
+  - Fixed: choosing Never for transcripts was read as 30 days by the cleanup.
+
 ### Build and release (2026-12-08)
 - **One main branch.** The Watch app, the TestFlight fixes and the foundation work are all on `main` now. TestFlight builds come only from `main`.
 - **Xcode Cloud ready.** `ci_scripts/ci_post_clone.sh` generates the project (with the Watch app) and stamps the build number, so Xcode Cloud can test and upload each push to `main`. See docs/RELEASING.md.

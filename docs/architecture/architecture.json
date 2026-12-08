@@ -89,7 +89,7 @@
       "name": "On-device storage",
       "lines": [
         "SwiftData; opens after first unlock",
-        "No backup; audio deleted after use"
+        "No backup; \"Delete audio after\""
       ]
     },
     {
@@ -336,6 +336,17 @@
         "Sends from the iPhone",
         "No OpenMic server"
       ]
+    },
+    {
+      "id": "player",
+      "row": 4,
+      "col": 3,
+      "kind": "feature",
+      "name": "Line playback",
+      "lines": [
+        "TranscriptPlayer (AVAudioPlayer)",
+        "Kept clips; 1x / 1.5x / 2x"
+      ]
     }
   ],
   "edges": [
@@ -468,6 +479,11 @@
       "from": "check",
       "to": "f_todo",
       "label": ""
+    },
+    {
+      "from": "conv",
+      "to": "player",
+      "label": "lines + kept clips"
     }
   ]
 }
