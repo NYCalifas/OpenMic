@@ -783,6 +783,12 @@ final class ConversationProcessor {
         transcriptChanged(conversation)
     }
 
+    /// A speaker was named: Ask's passages carry names ("Juan: …"), so rebuild them.
+    func speakerNamesChanged(in conversation: Conversation) {
+        index(conversation)
+        save()
+    }
+
     /// Saves direct edits to summary items and to-dos (no regeneration needed).
     func commitEdits(to conversation: Conversation) {
         conversation.syncMirrors()

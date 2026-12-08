@@ -116,14 +116,51 @@ public enum DateHint {
 
 /// Finds a person named in a question ("What did Maya say…").
 public enum PersonHint {
+    /// The first named person in the question (longest name first).
     public static func match(in query: String, names: Set<String>) -> String? {
-        let words = Set(query.lowercased().split { !$0.isLetter && $0 != "'" }.map { $0.replacingOccurrences(of: "'s", with: "") })
+        candidates(in: query, names: names).first
+    }
+
+    /// Everyone named in the question, in the order they're mentioned
+    /// ("Juan and Peter's meeting" → Juan, Peter).
+    public static func matches(in query: String, names: Set<String>) -> [String] {
+        let words = query.lowercased().split { !$0.isLetter && $0 != "'" && $0 != "’" }
+            .map { $0.replacingOccurrences(of: "'s", with: "").replacingOccurrences(of: "’s", with: "") }
+        func position(_ name: String) -> Int {
+            let first = name.lowercased().split(separator: " ").first.map(String.init) ?? ""
+            return words.firstIndex(of: first) ?? .max
+        }
+        var seenFirstNames = Set<String>()
+        return candidates(in: query, names: names)
+            .filter { seenFirstNames.insert($0.lowercased().split(separator: " ").first.map(String.init) ?? $0).inserted }
+            .sorted { position($0) < position($1) }
+    }
+
+    /// Names whose first name appears in the question, longest name first.
+    static func candidates(in query: String, names: Set<String>) -> [String] {
+        let words = Set(query.lowercased().split { !$0.isLetter && $0 != "'" && $0 != "’" }
+            .map { $0.replacingOccurrences(of: "'s", with: "").replacingOccurrences(of: "’s", with: "") })
         return names.filter { $0.lowercased() != "me" && !$0.hasPrefix("Speaker ") }
-            .sorted { $0.count > $1.count }
-            .first { name in
+            .sorted { $0.count == $1.count ? $0 < $1 : $0.count > $1.count }
+            .filter { name in
                 let parts = name.lowercased().split(separator: " ").map(String.init)
                 return parts.first.map(words.contains) ?? false
             }
+    }
+}
+
+/// Questions about what came out of a conversation ("outcomes", "what did we decide").
+/// Those are answered best from the conversation's summary, key points and to-dos,
+/// which plain word matching on the transcript misses.
+public enum OutcomeHint {
+    static let phrases = ["outcome", "result", "decid", "decision", "conclu", "takeaway", "take away",
+                          "summary", "summarize", "summarise", "recap", "next step", "action item",
+                          "what happened", "how did", "what came out", "agreed", "agree on", "minutes",
+                          "key point", "main point", "gist", "follow up", "follow-up"]
+
+    public static func matches(_ query: String) -> Bool {
+        let q = query.lowercased()
+        return phrases.contains { q.contains($0) }
     }
 }
 

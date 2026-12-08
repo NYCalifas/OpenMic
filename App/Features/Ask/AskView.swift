@@ -452,7 +452,7 @@ private struct AnswerCard: View {
             }
 
             if !result.sources.isEmpty {
-                Text("Sources").font(.headline).padding(.top, 4)
+                Text(result.isCited ? "Sources" : "Closest matches").font(.headline).padding(.top, 4)
                 ForEach(result.sources) { source in
                     NavigationLink(value: source.conversationID ?? UUID()) {
                         VStack(alignment: .leading, spacing: 4) {
