@@ -173,9 +173,11 @@ final class FakeSummarizer: Summarizing, @unchecked Sendable {
 
 struct FakeAnswerer: RecallAnswering {
     var isAvailable = true
+    /// A fixed reply (e.g. an empty answer, or no citations) instead of "Found N".
+    var reply: (answer: String, cited: [Int])?
     func answer(question: String, excerpts: [RecallExcerpt], facts: [ConversationFact],
                 history: [RecallTurn]) async throws -> (answer: String, cited: [Int]) {
-        ("Found \(excerpts.count)", excerpts.isEmpty ? [] : [1])
+        reply ?? ("Found \(excerpts.count)", excerpts.isEmpty ? [] : [1])
     }
 }
 

@@ -5,6 +5,12 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Fixed (next build)
+- **Ask answered "You couldn't find…" with unrelated sources** (Harvey 2026-12-08, "What were the outcomes from Juan and Peter's meeting?").
+  - Ask now finds conversations with everyone you name ("with Juan and Peter"), not just the first name it spots.
+  - Questions about outcomes, decisions, next steps or a recap lead with that conversation's summary, key points and to-dos. If the conversation hasn't been summarized yet, the search line says "not summarized yet".
+  - When the answer doesn't use any passage, they're listed as **Closest matches**, not Sources. A blank answer is never shown.
+  - The answer says "I couldn't find…", never "You couldn't find…".
+  - Naming a speaker updates Ask's search passages, so questions by name work right away.
 - **Unknown lines are now decided by voice, and tagging teaches OpenMic who's who** (Harvey 2026-12-08).
   - Short lines the voice splitter didn't cover used to stay Unknown. Now each run of Unknown lines is sampled on its own and compared with the conversation's voices. Only a strong match (the same bar as recognizing you) labels it. Otherwise it stays Unknown, and OpenMic never guesses from the neighbouring line.
   - Saying who spoke a paragraph or line ("Who said this?", Unknown ▾, Said by…) now teaches that voice for next time. Your own voice always learns. For someone else, Who Is This? opens once with Remember voice ticked, because their voice needs their consent. After that, each tag quietly sharpens their voice.

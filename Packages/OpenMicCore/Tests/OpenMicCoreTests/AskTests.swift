@@ -167,3 +167,23 @@ struct AskSuggestionTests {
         #expect(AskSuggestions.make(from: sources) { _ in "" } == AskSuggestions.generic)
     }
 }
+
+/// Harvey 2026-12-08: "What were the outcomes from Juan and Peter's meeting?" searched
+/// only Peter's conversations and missed the summary.
+@Suite("Ask: people and outcomes")
+struct AskOutcomeTests {
+    @Test func everyNamedPersonIsFound() {
+        let names: Set<String> = ["Juan", "Peter", "Maya", "Speaker 2", "Me"]
+        #expect(PersonHint.matches(in: "What were the outcomes from Juan and Peter's meeting?", names: names) == ["Juan", "Peter"])
+        #expect(PersonHint.matches(in: "Peter’s plan", names: names) == ["Peter"])
+        #expect(PersonHint.matches(in: "what did I say", names: names).isEmpty)
+    }
+
+    @Test func outcomeQuestionsAreRecognized() {
+        #expect(OutcomeHint.matches("What were the outcomes from Juan and Peter's meeting?"))
+        #expect(OutcomeHint.matches("What did we decide about the launch?"))
+        #expect(OutcomeHint.matches("Give me a recap of this morning"))
+        #expect(!OutcomeHint.matches("Where is Juan located?"))
+    }
+}
+

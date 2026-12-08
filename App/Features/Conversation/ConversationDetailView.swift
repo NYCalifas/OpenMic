@@ -740,6 +740,7 @@ struct ConversationDetailView: View {
                 return item
             }
             coordinator.commitEdits(to: conversation)
+            coordinator.speakerNamesChanged(in: conversation)     // Ask searches by the new name
             // Marking yourself teaches OpenMic your voice (while this conversation's audio exists).
             if isMe { coordinator.learnVoice(from: conversation, speakerKey: key) }
         }

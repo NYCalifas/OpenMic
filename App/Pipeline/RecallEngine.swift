@@ -17,6 +17,9 @@ struct RecallResult {
     let sources: [RecallSource]
     /// e.g. "Searched 42 conversations · last week · with Maya"
     var scope: String = ""
+    /// The answer cites these sources. False = they're only the closest matches
+    /// (nothing was answered from them), shown under "Closest matches".
+    var isCited = true
 }
 
 /// "Ask your day": retrieval-augmented generation.
@@ -45,7 +48,7 @@ struct RecallEngine {
         guard answerer.isAvailable else {
             let answer = sources.isEmpty ? "I couldn't find anything about that in your conversations yet."
                                          : "Here are the most relevant moments I found."
-            return RecallResult(answer: answer, sources: sources, scope: scope)
+            return RecallResult(answer: answer, sources: sources, scope: scope, isCited: false)
         }
         // Even with no matching passages, lookups (to-dos, counts) may answer it.
         guard !sources.isEmpty || !facts.isEmpty else {
@@ -56,17 +59,25 @@ struct RecallEngine {
                           conversationTitle: source.conversationTitle, text: source.text)
         }
         do {
-            let (answer, cited) = try await answerer.answer(question: question, excerpts: excerpts, facts: facts,
-                                                            history: Array(history.suffix(3)))
+            let (raw, cited) = try await answerer.answer(question: question, excerpts: excerpts, facts: facts,
+                                                         history: Array(history.suffix(3)))
+            let answer = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             let citedSources = cited.compactMap { sources.indices.contains($0 - 1) ? sources[$0 - 1] : nil }
-            return RecallResult(answer: answer, sources: citedSources.isEmpty ? sources : citedSources, scope: scope)
+            guard !answer.isEmpty else {
+                return RecallResult(answer: Self.notAnswered, sources: sources, scope: scope, isCited: false)
+            }
+            // No citations: the passages didn't answer it. Show them as closest matches, not sources.
+            return RecallResult(answer: answer, sources: citedSources.isEmpty ? sources : citedSources,
+                                scope: scope, isCited: !citedSources.isEmpty || sources.isEmpty)
         } catch {
             // Retrieval still worked: show the matches rather than an error.
             let answer = sources.isEmpty ? "I couldn't find anything about that in your conversations yet."
-                                         : "Here are the most relevant moments I found."
-            return RecallResult(answer: answer, sources: sources, scope: scope)
+                                         : "I couldn't write an answer just now. These are the closest moments I found."
+            return RecallResult(answer: answer, sources: sources, scope: scope, isCited: false)
         }
     }
+
+    static let notAnswered = "I couldn't answer that from your conversations. These are the closest moments I found."
 
     /// Ranked passages plus a human description of what was searched.
     func retrieve(_ query: String) throws -> (sources: [RecallSource], scope: String) {
@@ -90,11 +101,22 @@ struct RecallEngine {
             }
         }
         let names = Set(chunks.compactMap { $0.conversation?.speakerNames.values }.joined())
-        if let person = PersonHint.match(in: query, names: names) {
-            let withPerson = chunks.filter { $0.conversation?.speakerNames.values.contains(person) == true }
-            if !withPerson.isEmpty {
-                chunks = withPerson
-                filters.append("with \(person)")
+        let people = PersonHint.matches(in: query, names: names)
+        if !people.isEmpty {
+            // Everyone named ("Juan and Peter's meeting"); if no conversation has them all, anyone named.
+            let withAll = chunks.filter { chunk in
+                let present = Set(chunk.conversation?.speakerNames.values.map { $0 } ?? [])
+                return people.allSatisfy(present.contains)
+            }
+            let withAny = chunks.filter { chunk in
+                people.contains { chunk.conversation?.speakerNames.values.contains($0) == true }
+            }
+            if !withAll.isEmpty {
+                chunks = withAll
+                filters.append("with " + ListFormatter.localizedString(byJoining: people))
+            } else if !withAny.isEmpty {
+                chunks = withAny
+                filters.append("with " + ListFormatter.localizedString(byJoining: people).replacingOccurrences(of: " and ", with: " or "))
             }
         }
         let searched = Set(chunks.compactMap { $0.conversation?.id }).count
@@ -107,17 +129,34 @@ struct RecallEngine {
             queryEmbedding: embedder.embed(query),
             candidates: chunks.map { HybridRanker.Candidate(id: $0.id, text: $0.text, embedding: $0.embedding) })
 
-        let sources: [RecallSource] = ranked.compactMap { scored in
-            guard let chunk = byID[scored.id] else { return nil }
-            return RecallSource(id: chunk.id,
-                                conversationID: chunk.conversation?.id,
-                                conversationTitle: chunk.conversation?.title ?? "Conversation",
-                                placeName: chunk.conversation?.placeName,
-                                date: chunk.startedAt,
-                                text: chunk.text,
-                                score: scored.score)
+        func source(_ chunk: MemoryChunk, score: Float) -> RecallSource {
+            RecallSource(id: chunk.id,
+                         conversationID: chunk.conversation?.id,
+                         conversationTitle: chunk.conversation?.title ?? "Conversation",
+                         placeName: chunk.conversation?.placeName,
+                         date: chunk.startedAt,
+                         text: chunk.text,
+                         score: score)
         }
-        return (sources, scope)
+        var sources: [RecallSource] = ranked.compactMap { scored in byID[scored.id].map { source($0, score: scored.score) } }
+        var scopeText = scope
+        // "What were the outcomes…": lead with the summaries (decisions, key points, to-dos)
+        // of the conversations it's about, which word matching on the transcript misses.
+        if OutcomeHint.matches(query) {
+            var conversationIDs: [UUID] = []
+            for id in sources.compactMap(\.conversationID) + chunks.compactMap({ $0.conversation?.id })
+            where !conversationIDs.contains(id) { conversationIDs.append(id) }
+            let summaries = conversationIDs.prefix(2).compactMap { id in
+                chunks.first { $0.conversation?.id == id && $0.kindRaw == MemoryChunk.Kind.summary.rawValue }
+            }
+            let shown = Set(sources.map(\.id))
+            sources = summaries.filter { !shown.contains($0.id) }.map { source($0, score: 1) } + sources
+            sources = Array(sources.prefix(ranker.topK))
+            if summaries.isEmpty, !conversationIDs.isEmpty {
+                scopeText += " · not summarized yet"
+            }
+        }
+        return (sources, scopeText)
     }
 
     /// Snapshot for the lookup tools: every stored conversation, including archived summaries.

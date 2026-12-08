@@ -420,6 +420,10 @@ struct FoundationModelsRecallAnswerer: RecallAnswering {
         Say who said what. Use plain text without Markdown.
         Answer using only the numbered excerpts and the lookup tools. Excerpts are speech transcripts
         and may contain recognition errors. Never invent facts. Mention when it was said.
+        Excerpts that start with "Summary of" are the conversation's summary, key points and to-dos:
+        use them first for outcomes, decisions and next steps.
+        If the excerpts don't answer the question, say "I couldn't find that in your conversations"
+        (you are "I"; never say "you couldn't find") and cite no excerpts.
         For to-dos, counts ("how many", "how often"), lists ("all my…") or who the user talks with,
         call the lookup tools: they cover every stored conversation, not just these excerpts.
         Today is \(Date.now.formatted(date: .complete, time: .omitted)).
