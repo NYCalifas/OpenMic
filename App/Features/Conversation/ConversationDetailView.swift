@@ -41,6 +41,9 @@ struct ConversationDetailView: View {
     @State private var completion = CompletionController()
     @State private var showCompleted = false
 
+    // Flag this moment (from the Watch)
+    @State private var flags: [FlaggedMoment] = []
+
     private static let summaryAnchor = UUID()
     /// The transcript's order, speakers, pauses and paragraphs, worked out once per update.
     /// (Recomputing them per line made opening a long conversation take seconds.)
@@ -64,9 +67,11 @@ struct ConversationDetailView: View {
                 if conversation.needsSummaryUpdate { updateBanner }
                 peopleSection
                 keyPointsSection(proxy)
+                flagSuggestionsSection
                 tasksSection(proxy)
                 transcriptSection
             }
+            .onAppear(perform: loadFlags)
             .environment(\.openURL, OpenURLAction { url in
                 if url.scheme == SegmentLink.scheme {
                     guard let id = SourceLink.id(from: url),
@@ -353,10 +358,36 @@ struct ConversationDetailView: View {
     }
 
     @ViewBuilder private func keyPointsSection(_ proxy: ScrollViewProxy) -> some View {
-        // Minutes and the Gist already show decisions / things worth remembering.
-        if !conversation.keyPointItems.isEmpty, conversation.kind == nil {
+        // Minutes and the Gist already show decisions / things worth remembering,
+        // so they skip the generated key points; Watch flags always show.
+        let showKeyPoints = !conversation.keyPointItems.isEmpty && conversation.kind == nil
+        if showKeyPoints || !flagDigests.isEmpty {
             Section("Key points") {
-                ForEach(conversation.keyPointItems) { point in
+                ForEach(flagDigests) { digest in
+                    Button {
+                        jump(to: digest.lineIDs, from: digest.id, proxy: proxy)
+                    } label: {
+                        HStack(alignment: .firstTextBaseline) {
+                            Label {
+                                Text(digest.excerpt).foregroundStyle(.primary)
+                            } icon: {
+                                Image(systemName: "flag.fill").foregroundStyle(.yellow)
+                            }
+                            Spacer(minLength: 4)
+                            SourceChevron()
+                        }
+                    }
+                    .id(digest.id)
+                    .listRowBackground(Color.yellow.opacity(0.14))
+                    .accessibilityLabel("Flagged: \(digest.excerpt)")
+                    .swipeActions(edge: .trailing) {
+                        Button("Remove Flag", systemImage: "flag.slash", role: .destructive) { removeFlag(digest.moment) }
+                    }
+                    .contextMenu {
+                        Button("Remove Flag", systemImage: "flag.slash", role: .destructive) { removeFlag(digest.moment) }
+                    }
+                }
+                ForEach(showKeyPoints ? conversation.keyPointItems : []) { point in
                     Button {
                         jump(to: point.sourceIDs, from: point.id, proxy: proxy)
                     } label: {
@@ -376,6 +407,54 @@ struct ConversationDetailView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// "Suggested from your flag": one to-do per flag that has none yet.
+    @ViewBuilder private var flagSuggestionsSection: some View {
+        let suggestions = flagDigests.filter { digest in
+            !conversation.taskItems.contains { !Set($0.sourceIDs).isDisjoint(with: digest.lineIDs) }
+        }
+        if !suggestions.isEmpty {
+            Section("Suggested from your flag") {
+                ForEach(suggestions) { digest in
+                    HStack {
+                        Image(systemName: "circle").foregroundStyle(.secondary)
+                        Text(digest.suggestedTask)
+                        Spacer(minLength: 8)
+                        Button("Add") { addTask(from: digest) }
+                            .buttonStyle(.borderless)
+                            .fontWeight(.semibold)
+                            .accessibilityLabel("Add to-do: \(digest.suggestedTask)")
+                    }
+                }
+            }
+        }
+    }
+
+    private var flagDigests: [FlagDigest<UUID>] {
+        guard !flags.isEmpty else { return [] }
+        return FlagDigest.make(moments: flags, lines: transcript.segments.map {
+            FlagLine(id: $0.id, start: $0.startedAt, end: $0.endedAt, text: $0.text,
+                     speaker: $0.speakerKey.map(conversation.speakerName(for:)) ?? "Someone")
+        })
+    }
+
+    private func loadFlags() {
+        flags = coordinator.flags(in: conversation)
+    }
+
+    private func removeFlag(_ moment: FlaggedMoment) {
+        coordinator.removeFlag(moment.id)
+        withAnimation { loadFlags() }
+    }
+
+    private func addTask(from digest: FlagDigest<UUID>) {
+        withAnimation {
+            conversation.taskItems.append(TaskItem(task: digest.suggestedTask, owner: "Me", sourceIDs: digest.lineIDs,
+                                                   isUserEdited: true, tags: [.followUp]))
+            coordinator.commitEdits(to: conversation)
+            coordinator.publishToWatch()
         }
     }
 
@@ -488,9 +567,15 @@ struct ConversationDetailView: View {
     }
 
     @ViewBuilder private var lineRows: some View {
+        let digests = flagDigests
+        let flagged = Set(digests.flatMap(\.lineIDs))
         ForEach(transcript.segments) { segment in
             if let gap = gapBefore(segment) {
-                GapMarker(gap: gap.record)
+                GapMarker(gap: gap.record, filledByWatch: segment.recordedOnWatch)
+                    .listRowBackground(Color.clear)
+            }
+            if let digest = digests.first(where: { $0.lineIDs.first == segment.id }) {
+                FlagMarker(moment: digest.moment)
                     .listRowBackground(Color.clear)
             }
             TranscriptRow(segment: segment,
@@ -503,21 +588,30 @@ struct ConversationDetailView: View {
                           onAssignName: { assign([segment], toName: $0) },
                           onRename: { renamingKey = $0 })
                 .id(segment.id)
-                .listRowBackground(highlighted.contains(segment.id) ? Color.yellow.opacity(0.18) : nil)
+                .listRowBackground(highlighted.contains(segment.id) ? Color.yellow.opacity(0.18)
+                                   : flagged.contains(segment.id) ? Color.yellow.opacity(0.12) : nil)
         }
     }
 
     @ViewBuilder private var paragraphRows: some View {
         let byID = transcript.byID
+        let digests = flagDigests
+        let flagged = Set(digests.flatMap(\.lineIDs))
         ForEach(transcript.paragraphs) { paragraph in
             let members = paragraph.segmentIDs.compactMap { byID[$0] }
             if let first = members.first, let gap = gapBefore(first) {
-                GapMarker(gap: gap.record)
+                GapMarker(gap: gap.record, filledByWatch: first.recordedOnWatch)
+                    .listRowBackground(Color.clear)
+            }
+            if let digest = digests.first(where: { digest in
+                digest.lineIDs.first.map(paragraph.segmentIDs.contains) ?? false
+            }) {
+                FlagMarker(moment: digest.moment)
                     .listRowBackground(Color.clear)
             }
             TranscriptParagraphRow(paragraph: paragraph, segments: members, conversation: conversation,
                                    speakerKeys: transcript.speakerKeys,
-                                   highlighted: highlighted, selected: selectedSegment?.id,
+                                   highlighted: highlighted, flagged: flagged, selected: selectedSegment?.id,
                                    peopleNames: peopleNames,
                                    onReassign: { key in members.forEach { coordinator.reassignSpeaker(of: $0, to: key) } },
                                    onAssignName: { assign(members, toName: $0) },
@@ -635,6 +729,19 @@ private struct SourceChevron: View {
     }
 }
 
+/// "Flagged on Watch · 11:42 AM" above the first line a flag covers.
+private struct FlagMarker: View {
+    let moment: FlaggedMoment
+
+    var body: some View {
+        Label("Flagged on Watch · \(moment.at.formatted(date: .omitted, time: .shortened))", systemImage: "flag.fill")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.yellow.mix(with: .primary, by: 0.35))
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(.yellow.opacity(0.2), in: Capsule())
+    }
+}
+
 /// Links each sentence in a paragraph to its segment (tap to edit it).
 enum SegmentLink {
     static let scheme = "openmic-segment"
@@ -650,6 +757,7 @@ private struct TranscriptParagraphRow: View {
     let conversation: Conversation
     let speakerKeys: [String]
     let highlighted: Set<UUID>
+    let flagged: Set<UUID>
     let selected: UUID?
     let peopleNames: [String]
     let onReassign: (String) -> Void
@@ -667,6 +775,7 @@ private struct TranscriptParagraphRow: View {
                 } else if segments.contains(where: \.cleanedByOpenMic) {
                     Text("Cleaned up").foregroundStyle(.secondary)
                 }
+                if segments.contains(where: \.recordedOnWatch) { WatchSourceBadge() }
             }
             .font(.caption.monospacedDigit())
             Text(text)
@@ -686,6 +795,8 @@ private struct TranscriptParagraphRow: View {
                 sentence.backgroundColor = Color.accentColor.opacity(0.3)
             } else if highlighted.contains(segment.id) {
                 sentence.backgroundColor = Color.yellow.opacity(0.35)
+            } else if flagged.contains(segment.id) {
+                sentence.backgroundColor = Color.yellow.opacity(0.18)
             }
             if index > 0 { result += AttributedString(" ") }
             result += sentence
@@ -697,6 +808,15 @@ private struct TranscriptParagraphRow: View {
         SpeakerMenu(conversation: conversation, speakerKeys: speakerKeys, currentKey: paragraph.speakerKey,
                     peopleNames: peopleNames, question: "Who said this paragraph?",
                     onReassign: onReassign, onAssignName: onAssignName, onRename: onRename)
+    }
+}
+
+/// "Watch": this line was heard by the Apple Watch backup mic while the iPhone wasn't listening.
+private struct WatchSourceBadge: View {
+    var body: some View {
+        Label("Watch", systemImage: "applewatch")
+            .foregroundStyle(.orange)
+            .accessibilityLabel("Recorded on Apple Watch")
     }
 }
 
@@ -722,6 +842,7 @@ private struct TranscriptRow: View {
                 } else if segment.cleanedByOpenMic {
                     Text("Cleaned up").foregroundStyle(.secondary)
                 }
+                if segment.recordedOnWatch { WatchSourceBadge() }
                 Spacer(minLength: 0)
                 if isHighlighted {
                     Button("Edit", systemImage: "pencil", action: onEdit)
@@ -893,7 +1014,9 @@ struct TranscriptSnapshot {
 
     init(conversation: Conversation, gaps: [ListeningGap]) {
         // Read each stored value once: SwiftData property reads aren't free.
-        let rows = conversation.segments.map { (segment: $0, id: $0.id, start: $0.startedAt, end: $0.endedAt, key: $0.speakerKey) }
+        let rows = conversation.segments.map {
+            (segment: $0, id: $0.id, start: $0.startedAt, end: $0.endedAt, key: $0.speakerKey, watch: $0.recordedOnWatch)
+        }
             .sorted { $0.start < $1.start }
         segments = rows.map(\.segment)
         byID = Dictionary(rows.map { ($0.id, $0.segment) }, uniquingKeysWith: { first, _ in first })
@@ -909,6 +1032,10 @@ struct TranscriptSnapshot {
                 let previousEnd = rows[index - 1].end.addingTimeInterval(-1)
                 let lineStart = rows[index].start.addingTimeInterval(1)
                 if let pause = pauses.first(where: { $0.start >= previousEnd && $0.end <= lineStart }) {
+                    gapBefore[rows[index].id] = pause.gap
+                } else if rows[index].watch, !rows[index - 1].watch,
+                          let pause = pauses.first(where: { $0.start >= previousEnd && $0.start <= lineStart }) {
+                    // The Watch backup mic filled this pause: mark it where the Watch lines begin.
                     gapBefore[rows[index].id] = pause.gap
                 }
             }

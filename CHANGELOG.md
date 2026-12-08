@@ -49,6 +49,13 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - **Easier-to-skim summaries:** one idea per line, a blank line between topics, and a bold label such as "Decisions" with bullets when 2+ points belong together. Every line still taps through to where it was said, and edits and pins are kept. Share uses the same layout. Older conversations show one sentence per line; "Update summary" gives them the new layout.
 
 ### Added (next build)
+- **Apple Watch backup mic** (Option B, Harvey approved 2026-12-08). When your iPhone stops listening (a call, another app took the mic, iOS closed OpenMic, or it's out of range), your Watch offers **Record on Watch**.
+  - The Watch records in 1-minute clips and sends them to the iPhone, now or when it's back in range. The Watch keeps a clip until the iPhone has it.
+  - Your iPhone transcribes and labels speakers as usual. Watch lines show a small "Watch" label, and the pause reads "iPhone paused … · Apple Watch recorded", so the conversation has no hole.
+  - One source per moment: Watch audio is used only when the iPhone wasn't listening, or was listening but heard no speech then. Nothing is transcribed twice.
+  - When the iPhone is listening again, the Watch stops by itself. After a call or Siri, tap Continue (watchOS won't restart the mic on its own).
+  - Silent clips are skipped. Up to 2 hours of unsent audio is kept on the Watch.
+  - Also: "Record on Watch" in the Watch's press-and-hold mic menu, and on the iPhone's "Listening paused/stopped" alerts when they show on the Watch.
 - **Email meeting minutes, phase 1** (Harvey approved 2026-12-07). Works with any address: Microsoft 365, Gmail or other.
   - **✉︎ on any meeting:** opens a ready-to-send email in Mail with the minutes in standard order: when and where, attendees, purpose, discussion, decisions, action items with owner and due date, open questions, next meeting. If Mail isn't set up, it falls back to your default mail app with plain text.
   - **"Minutes ready" notification** (Send = Ask, the default): once a meeting is summarized, a notification offers Send, Review First or Not Now. Send opens the email; Review First shows exactly what will be sent. iOS doesn't let apps send mail on their own, so you always tap Send. It only comes after you add a work email, and with "Only meetings on my calendar" on (the default), only for meetings matched to your calendar.
