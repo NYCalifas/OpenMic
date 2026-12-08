@@ -334,6 +334,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Next build",
+      "title": "Ask by meaning",
+      "detail": [
+        "Bundled MiniLM model",
+        "Paraphrases match, offline"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
@@ -361,16 +371,6 @@
       "detail": [
         "\"Harvey:\" instead of \"you\"",
         "in Share (email does it)"
-      ]
-    },
-    {
-      "stage": "roadmap",
-      "status": "later",
-      "when": "Backlog",
-      "title": "Ask by meaning",
-      "detail": [
-        "NLContextualEmbedding",
-        "Paraphrases match"
       ]
     },
     {

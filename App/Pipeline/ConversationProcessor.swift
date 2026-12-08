@@ -839,8 +839,11 @@ final class ConversationProcessor {
             await indexInBackground(conversation)
             changed = true
         }
-        // Add vectors to keyword-only chunks once the embedding model is available.
-        let keywordOnly = (try? context.fetch(FetchDescriptor<MemoryChunk>(predicate: #Predicate { $0.embeddingModel == "" }))) ?? []
+        // Add vectors to keyword-only chunks once the embedding model is available, and
+        // re-embed chunks from an older model (Apple's sentence model → MiniLM, 2026-12-08).
+        let currentModel = deps.embedder.modelID
+        let keywordOnly = (try? context.fetch(FetchDescriptor<MemoryChunk>(
+            predicate: #Predicate { $0.embeddingModel != currentModel }))) ?? []
         let vectors = await Self.embedOffMain(keywordOnly.map(\.text), with: deps.embedder)
         for (chunk, vector) in zip(keywordOnly, vectors) where !vector.isEmpty && !chunk.isDeleted {
             chunk.embeddingInt8 = Data(VectorMath.quantize(vector))

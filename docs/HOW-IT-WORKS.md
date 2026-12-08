@@ -81,14 +81,15 @@ Reference for what the app does, how each part works, and why it was built that 
 - No server is involved. Phase 2 auto-send needs a sender service or Microsoft 365/Gmail sign-in plus a privacy review (see BACKLOG).
 
 ## 7. Ask (recall)
-- Each conversation is split into ~180-word speaker-labeled chunks plus summary, key-point and to-do chunks, embedded with Apple `NLEmbedding` and stored as compact int8 vectors with keywords.
+- Each conversation is split into ~180-word speaker-labeled chunks plus summary, key-point and to-do chunks, embedded on device with a bundled **MiniLM** sentence model (all-MiniLM-L6-v2, Apache-2.0, Core ML with int8 weights, about 23 MB, 384 dimensions; text longer than 128 tokens is embedded in overlapping windows and averaged) and stored as compact int8 vectors with keywords. Core `WordPieceTokenizer` prepares the text. If the model is missing, Apple's `NLEmbedding` is the fallback.
 - A question is parsed for dates ("last Tuesday", "in March", "2 weeks ago"), people and places, then ranked: 70% meaning + 30% keywords, top 6 passages. Counts, to-dos, people and talk time use direct lookups over all data.
 - Foundation Models writes the answer with citations to the source lines; follow-ups keep context.
 - **People and outcomes:** when a question names people, Ask searches only conversations that include all of them. Outcome, decision and recap questions ("what came out of…") put the conversation's summary first; if it isn't summarized yet, the scope line says "not summarized yet".
 - **No answer found:** the model is told to say "I couldn't find" rather than guess. If the answer cites no passages, they're shown as **Closest matches**, and a blank answer is replaced with a message. Renaming a speaker re-indexes that conversation so names stay searchable.
 - **Speak to ask:** on-device dictation, sends after a pause (Fast 1 s default / Normal 1.5 s / Relaxed 2.5 s); background listening pauses meanwhile.
 - **Suggestions:** built on device from the last 7 days (people, open to-dos, places, topics); layouts A Smarter list (default), B Grouped rows, C By recent conversation.
-- Known limit: on iOS 27.2 `NLEmbedding` returns nothing, so Ask matches keywords only until the switch to `NLContextualEmbedding` (backlog).
+- **Match by meaning:** paraphrases match ("what did we decide about the launch?" finds "we agreed to ship the beta on Friday"). Passages indexed by an older model are re-embedded once, in the background, at launch. Apple's `NLEmbedding` fails to load on iOS 27, which is why the model is bundled.
+- **Keyboard:** closes after a question is sent so the answer is easy to read (Harvey 2026-12-08: keep it that way).
 
 ## 8. To-dos, Today and Library
 - **To-dos tab (layout A):** three tabs, **Mine · Others · Done**. Every to-do is in exactly one tab, grouped by date (Overdue, Today, Tomorrow, Next 7 Days, Later, No Date). Snoozed to-dos stay in their tab under the snooze date; tab counts follow the tag filter (Work/Personal/Follow-up/Errand). Reminders-style completion with Undo.

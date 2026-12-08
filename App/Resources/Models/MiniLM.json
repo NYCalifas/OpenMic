@@ -1,0 +1,37 @@
+{
+  "model": "sentence-transformers/all-MiniLM-L6-v2",
+  "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+  "license": "Apache-2.0",
+  "sequenceLength": 128,
+  "dimension": 384,
+  "weights": "int8 linear symmetric",
+  "bytes": 22723673,
+  "coremltools": "8.3.0",
+  "torch": "2.7.0",
+  "checks": [
+    {
+      "text": "What were the outcomes from Juan and Peter's meeting?",
+      "cosine": 0.99888
+    },
+    {
+      "text": "We agreed to ship the beta on Friday; Maya owns the release notes.",
+      "cosine": 0.99875
+    },
+    {
+      "text": "Don't forget: café at 3:30pm, naïve résumé — e-mail me!!",
+      "cosine": 0.99805
+    },
+    {
+      "text": "I'll call the dentist tomorrow morning about Lana's appointment",
+      "cosine": 0.99896
+    },
+    {
+      "text": "Unbelievably, the quarterly re-forecast was 12.5% higher (≈$1.2M).",
+      "cosine": 0.99887
+    },
+    {
+      "text": "東京で会いましょう and then 🚀 launch",
+      "cosine": 0.99523
+    }
+  ]
+}

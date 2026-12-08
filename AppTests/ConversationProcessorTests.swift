@@ -632,6 +632,30 @@ struct ConversationProcessorTests {
         #expect(result.sources.contains { $0.text.contains("A party for Alex is scheduled at 4:30") })
     }
 
+    /// Ask by meaning (2026-12-08): passages indexed by an older model are re-embedded
+    /// with the current one, so every passage can be compared by meaning.
+    @Test func passagesFromAnOlderModelAreReembedded() async throws {
+        let processor = makeProcessor()
+        let conversation = Conversation(startedAt: t0)
+        conversation.endedAt = t0.addingTimeInterval(300)
+        conversation.status = .summarized
+        container.mainContext.insert(conversation)
+        let old = MemoryChunk(startedAt: t0, text: "Budget review on Friday", embedding: [0.6, 0.8],
+                              embeddingModel: "apple.sentence.en.r1")
+        let none = MemoryChunk(startedAt: t0, text: "Lunch with Maya", embedding: [], embeddingModel: "")
+        for chunk in [old, none] {
+            chunk.conversation = conversation
+            container.mainContext.insert(chunk)
+        }
+        try container.mainContext.save()
+
+        await processor.upgradeLegacySummaries()
+
+        #expect(old.embeddingModel == FakeEmbedder().modelID)
+        #expect(old.embedding.count == FakeEmbedder().vocabulary.count)
+        #expect(none.embeddingModel == FakeEmbedder().modelID)
+    }
+
     @Test func clipsCutOffByAppTerminationAreRecovered() throws {
         store.onDisk = [(fileName: "known.aac", createdAt: t0, duration: 30),
                         (fileName: "orphan.aac", createdAt: t0.addingTimeInterval(120), duration: 42)]

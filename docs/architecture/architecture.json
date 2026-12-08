@@ -209,10 +209,10 @@
       "row": 5,
       "col": 3,
       "kind": "model",
-      "name": "NLEmbedding",
+      "name": "MiniLM (Core ML)",
       "lines": [
-        "Sentence vectors for Ask",
-        "Keyword-only until fixed"
+        "384-dim vectors for Ask",
+        "Bundled, offline, ANE"
       ]
     },
     {

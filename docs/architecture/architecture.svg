@@ -151,9 +151,9 @@
 <text x="826" y="900" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Not enabled: needs Apple</text>
 <text x="826" y="918" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">entitlement; planned opt-in, text</text>
 <rect x="1130" y="852" width="290" height="84" rx="10" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.75"/>
-<text x="1144" y="878" font-size="15" font-weight="700" fill="#111827" text-anchor="start">NLEmbedding</text>
-<text x="1144" y="900" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Sentence vectors for Ask</text>
-<text x="1144" y="918" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Keyword-only until fixed</text>
+<text x="1144" y="878" font-size="15" font-weight="700" fill="#111827" text-anchor="start">MiniLM (Core ML)</text>
+<text x="1144" y="900" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">384-dim vectors for Ask</text>
+<text x="1144" y="918" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Bundled, offline, ANE</text>
 <rect x="176" y="996" width="608" height="84" rx="10" fill="#D1FAE5" stroke="#059669" stroke-width="1.75"/>
 <text x="190" y="1022" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Title, summary, key points, to-dos</text>
 <text x="190" y="1044" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Format A summary; Meeting minutes or the Gist by type</text>

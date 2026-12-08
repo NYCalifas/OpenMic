@@ -51,7 +51,7 @@ git tag build-<number> && git push origin build-<number>
 
 ## Uploads use an App Store Connect API key (set up 2026-12-06)
 Uploads no longer depend on the Xcode › Settings › Accounts sign-in, which kept expiring.
-- **Key:** "OpenMic Uploads", *App Manager* role, created in App Store Connect › Users and Access › Integrations › App Store Connect API › Team Keys.
+- **Key:** "OpenMic Uploads", *Admin* role (App Manager can't use cloud-managed signing, so export fails), created in App Store Connect › Users and Access › Integrations › App Store Connect API › Team Keys.
 - **On the Mac:** the key file is `~/.appstoreconnect/private_keys/AuthKey_<KEY_ID>.p8` (folder 700, file 600). It is never committed.
 - **Per checkout:** `Config/asc.env` (gitignored; copy `Config/asc.env.example`) holds `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_PATH`. Every checkout or worktree that runs `make testflight` needs its own copy, for example `~/Developer/OpenMic` and `~/Developer/OpenMic-watch`.
 - The Makefile passes `-authenticationKeyPath/-authenticationKeyID/-authenticationKeyIssuerID` to both `archive` and `-exportArchive` when `Config/asc.env` exists. Without it, Xcode's account sign-in is used.

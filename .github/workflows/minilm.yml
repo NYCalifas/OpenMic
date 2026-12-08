@@ -1,0 +1,36 @@
+name: Build search model
+
+# Regenerates App/Resources/Models/MiniLM.mlpackage (Ask "match by meaning") from the
+# pinned script and commits it to the branch. Runs when the script changes, or by hand.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - scripts/convert_minilm.py
+      - .github/workflows/minilm.yml
+
+permissions:
+  contents: write
+
+jobs:
+  convert:
+    name: Convert MiniLM to Core ML
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install converter
+        run: pip install "torch==2.7.0" "transformers>=4.44,<5" "coremltools==8.3.0" "numpy<2.3"
+      - name: Convert and check
+        run: python3 scripts/convert_minilm.py
+      - name: Commit model
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add App/Resources/Models Packages/OpenMicCore/Tests/OpenMicCoreTests/Fixtures
+          if git diff --cached --quiet; then echo "Model unchanged"; exit 0; fi
+          git commit -m "Build MiniLM search model (scripts/convert_minilm.py)"
+          git push

@@ -24,7 +24,7 @@ Last reviewed against `main`, the CHANGELOG and the timeline on 2026-12-08 (thro
 - **Folded iPhone Duo polish.** On the folded screen, the filter chips sit too close to the status bar, and the location button covers a map pin. Fix the top padding and the button position.
 
 ## Ask
-- **Smarter Ask: matching by meaning.** On iOS 27.2, `NLEmbedding.sentenceEmbedding` returns nil, so Ask currently matches on words only (the keyword fallback added in build 8). Switch the embedder to `NLContextualEmbedding` (on device) so paraphrases match. Chunks stored without a vector get one automatically once the embedder works (`upgradeLegacySummaries`).
+- ~~**Smarter Ask: matching by meaning.**~~ Built 2026-12-08 with a bundled MiniLM model (Harvey chose it over Apple's NLContextualEmbedding and an AI re-check). Still open: an on-device AI re-check of the top 20 passages if answers need it.
 
 ## Capture
 - **More uses for kept audio.** Mostly done (PR 10, merged 2026-12-08): tap a line to hear it, and the Keep audio switch became Settings › Privacy › "Delete audio after" (Right away … Never). Find Speakers Again (build 202612080506) re-runs the voice split, and tagging a line teaches that voice (build 202612080555). Still open:
