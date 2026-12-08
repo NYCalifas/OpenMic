@@ -5,6 +5,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Fixed (next build)
+- **Conversations stuck on "Waiting"** (Harvey 2026-12-08: a 1-hour meeting and several short ones waited overnight). A conversation is closed in memory. If the app was quit while one was still open, and all of its audio was already transcribed, it kept saying Waiting forever and was never labeled or summarized. Now any waiting conversation that isn't the one being recorded, and has no audio left to transcribe, moves on to speaker labels and a summary on the next run. Very short ones are removed as usual.
 - **Unknown lines are now decided by voice, and tagging teaches OpenMic who's who** (Harvey 2026-12-08).
   - Short lines the voice splitter didn't cover used to stay Unknown. Now each run of Unknown lines is sampled on its own and compared with the conversation's voices. Only a strong match (the same bar as recognizing you) labels it. Otherwise it stays Unknown, and OpenMic never guesses from the neighbouring line.
   - Saying who spoke a paragraph or line ("Who said this?", Unknown ▾, Said by…) now teaches that voice for next time. Your own voice always learns. For someone else, Who Is This? opens once with Remember voice ticked, because their voice needs their consent. After that, each tag quietly sharpens their voice.
