@@ -77,6 +77,27 @@ final class FakeTranscriber: TranscriptionProviding, @unchecked Sendable {
         if failingFiles.contains(fileURL.lastPathComponent) { throw OpenMicError.transcriptionFailed("fake") }
         return linesByFile[fileURL.lastPathComponent] ?? []
     }
+    /// Set to support continuous transcription (times are seconds into the joined samples).
+    var streamLines: [TranscribedLine]?
+    private(set) var streamedSampleCounts: [Int] = []
+    func transcribe(samples: [Float], vocabulary: [String]) async throws -> [TranscribedLine] {
+        guard let streamLines else { throw OpenMicError.transcriptionFailed("no stream") }
+        streamedSampleCounts.append(samples.count)
+        receivedVocabulary.append(vocabulary)
+        return streamLines
+    }
+}
+
+/// Uppercases the first letter and adds a period, or returns a fixed rewrite per line text.
+final class FakeCleaner: TranscriptCleaning, @unchecked Sendable {
+    var rewrites: [String: String] = [:]
+    private(set) var windows: [TranscriptCleanup.Window] = []
+    func clean(_ window: TranscriptCleanup.Window, mode: TranscriptCleanupMode, hints: [String]) async throws -> [Int: String] {
+        windows.append(window)
+        var out: [Int: String] = [:]
+        for line in window.lines { out[line.number] = rewrites[line.text] ?? line.text }
+        return out
+    }
 }
 
 final class FakeDiarizer: SpeakerDiarizing, @unchecked Sendable {
@@ -131,11 +152,15 @@ final class FakeSummarizer: Summarizing, @unchecked Sendable {
                                actionItems: [DigestTask(owner: "Me", task: "Tell design", lines: [2], tags: [.work])],
                                topics: ["launch"])
     private(set) var receivedContexts: [SummaryContext] = []
+    /// Reported when the context asks for a check (like the real summarizer).
+    var checkReport = SummaryCheckReport()
     func digest(for numberedTranscript: String, date: Date, context: SummaryContext) async throws -> SummaryDigest {
         receivedTranscripts.append(numberedTranscript)
         receivedContexts.append(context)
         if shouldFail { throw failure }
-        return digest
+        var result = digest
+        if context.checkAgainstTranscript { result.check = checkReport }
+        return result
     }
 }
 

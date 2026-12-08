@@ -44,6 +44,8 @@ final class ConversationProcessor {
         var voiceProfiles: VoiceProfileStoring? = nil
         /// "Minutes ready" notifications (Settings › Meeting Minutes). Nil = off.
         var minutes: MinutesNotifying? = nil
+        /// Transcript cleanup (Settings › Transcripts). Nil = off.
+        var cleaner: TranscriptCleaning? = nil
         var now: @MainActor () -> Date = { .now }
     }
 
@@ -209,47 +211,108 @@ final class ConversationProcessor {
         try? context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.id == id })).first
     }
 
+    /// Names and words likely in this conversation: corrections first, then People and attendees.
+    private func recognitionHints(for conversation: Conversation) -> [String] {
+        var seen = Set<String>()
+        return (deps.settings.personalVocabulary.terms + deps.settings.peopleNames + conversation.calendarAttendees)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+    }
+
     private func transcribeClips(of conversation: Conversation) async throws {
         let conversationID = conversation.id
         let clips = try context.fetch(FetchDescriptor<PendingAudio>(
             predicate: #Predicate { $0.conversationID == conversationID }, sortBy: [SortDescriptor(\.startedAt)]))
+        let hints = recognitionHints(for: conversation)
         // Saving after every clip made every list on screen reload hundreds of times
         // for a long conversation. Save at most every 15 s, and at the end.
         var lastSave = deps.now()
         defer { save() }
-        for item in clips where item.failedAt == nil {
+
+        // One continuous pass per ≤10-minute window: sentences that cross a clip edge stay
+        // whole and the recognizer keeps earlier context. If that fails, go clip by clip.
+        let pending = clips.filter { $0.failedAt == nil }
+        let byName = Dictionary(pending.map { ($0.fileName, $0) }, uniquingKeysWith: { first, _ in first })
+        let refs = pending.map { AudioClipRef(fileName: $0.fileName, startedAt: $0.startedAt, endedAt: $0.endedAt) }
+        let windows = SpeakerWindows.plan(refs.map { (id: $0, duration: $0.endedAt.timeIntervalSince($0.startedAt)) },
+                                          maxDuration: Self.diarizationWindow)
+        for window in windows {
             try Task.checkCancellation()
-            do {
-                let lines = try await deps.transcriber.transcribe(fileURL: deps.audioStore.url(for: item.fileName),
-                                                                  vocabulary: deps.settings.personalVocabulary.terms)
-                for line in lines {
-                    let segment = TranscriptSegment(startedAt: item.startedAt.addingTimeInterval(line.start),
-                                                    endedAt: item.startedAt.addingTimeInterval(line.end),
-                                                    text: line.text)
-                    segment.conversation = conversation
-                    context.insert(segment)
+            let items = window.compactMap { byName[$0.fileName] }
+            if window.count > 1, await transcribeAsOneStream(window, items: items, into: conversation, hints: hints) {
+                // done
+            } else {
+                for item in items {
+                    try Task.checkCancellation()
+                    try await transcribeClip(item, into: conversation, hints: hints)
                 }
-                context.delete(item)   // audio stays until diarization, then is deleted
-                if conversation !== currentConversation, !hasPendingAudio(for: conversation.id, excluding: item.id) {
-                    conversation.status = .transcribed
-                }
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                item.attempts += 1
-                log.error("Transcription failed (attempt \(item.attempts)): \(error.localizedDescription)")
-                if !processingRetry.shouldRetry(afterAttempt: item.attempts) {
-                    // Keep the clip so Try Again (or the next charge) can retry it.
-                    item.failedAt = deps.now()
-                    conversation.status = .failed
-                    report((error as? OpenMicError) ?? .transcriptionFailed(error.localizedDescription))
-                }
-                // Keep going with other clips; this one retries next pass.
             }
             if deps.now().timeIntervalSince(lastSave) >= 15 {
                 save()
                 lastSave = deps.now()
             }
+        }
+    }
+
+    /// Returns false when continuous transcription isn't possible (then each clip is done alone).
+    private func transcribeAsOneStream(_ window: [AudioClipRef], items: [PendingAudio], into conversation: Conversation,
+                                       hints: [String]) async -> Bool {
+        do {
+            let store = deps.audioStore
+            let (samples, offsets) = try await Task.detached(priority: .utility) {
+                try store.loadSamples(of: window)
+            }.value
+            guard !samples.isEmpty else { return false }
+            let lines = try await deps.transcriber.transcribe(samples: samples, vocabulary: hints)
+            let timeline = ClipTimeline(window.compactMap { clip in
+                offsets[clip.fileName].map { ClipTimeline.Clip(id: clip.fileName, offset: $0, startedAt: clip.startedAt) }
+            })
+            for line in lines {
+                guard let start = timeline.date(at: line.start), let end = timeline.date(at: line.end) else { continue }
+                let segment = TranscriptSegment(startedAt: start, endedAt: max(start, end), text: line.text)
+                segment.conversation = conversation
+                context.insert(segment)
+            }
+            for item in items { context.delete(item) }   // audio stays until diarization, then is deleted
+            if conversation !== currentConversation, !hasPendingAudio(for: conversation.id, excluding: items.map(\.id)) {
+                conversation.status = .transcribed
+            }
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            log.info("Continuous transcription unavailable, going clip by clip: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    private func transcribeClip(_ item: PendingAudio, into conversation: Conversation, hints: [String]) async throws {
+        do {
+            let lines = try await deps.transcriber.transcribe(fileURL: deps.audioStore.url(for: item.fileName),
+                                                              vocabulary: hints)
+            for line in lines {
+                let segment = TranscriptSegment(startedAt: item.startedAt.addingTimeInterval(line.start),
+                                                endedAt: item.startedAt.addingTimeInterval(line.end),
+                                                text: line.text)
+                segment.conversation = conversation
+                context.insert(segment)
+            }
+            context.delete(item)   // audio stays until diarization, then is deleted
+            if conversation !== currentConversation, !hasPendingAudio(for: conversation.id, excluding: [item.id]) {
+                conversation.status = .transcribed
+            }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            item.attempts += 1
+            log.error("Transcription failed (attempt \(item.attempts)): \(error.localizedDescription)")
+            if !processingRetry.shouldRetry(afterAttempt: item.attempts) {
+                // Keep the clip so Try Again (or the next charge) can retry it.
+                item.failedAt = deps.now()
+                conversation.status = .failed
+                report((error as? OpenMicError) ?? .transcriptionFailed(error.localizedDescription))
+            }
+            // Keep going with other clips; this one retries next pass.
         }
     }
 
@@ -263,6 +326,7 @@ final class ConversationProcessor {
         }
         await labelSpeakers(in: conversation)
         if !deps.settings.keepAudio, !deps.settings.voiceLearning { deleteAudio(of: conversation) }
+        await cleanTranscript(of: conversation)      // speakers first, so cleanup sees who said what
         await summarize(conversation)
         recordTalkTime(of: [conversation])
         promptMinutesIfNeeded(for: conversation)
@@ -360,6 +424,74 @@ final class ConversationProcessor {
         save()
     }
 
+    // MARK: Transcript cleanup
+
+    /// Tidies the transcript with the surrounding lines as context (Settings › Transcripts).
+    /// What was heard is kept in `originalText`; lines the user edited or restored are left alone.
+    /// Each result must pass `TranscriptCleanup.accept`, so cleanup can't rewrite a line.
+    func cleanTranscript(of conversation: Conversation) async {
+        let mode = deps.settings.transcriptCleanup
+        guard mode != .asHeard, let cleaner = deps.cleaner, deps.summarizer.isAvailable else { return }
+        let segments = conversation.orderedSegments
+        var bySegment: [Int: TranscriptSegment] = [:]
+        var lines: [TranscriptCleanup.Line] = []
+        for (index, segment) in segments.enumerated() {
+            let heard = segment.cleanedByOpenMic ? (segment.originalText ?? segment.text) : segment.text
+            bySegment[index + 1] = segment
+            lines.append(.init(number: index + 1,
+                               speaker: segment.speakerKey.map(conversation.speakerName(for:)) ?? "Someone",
+                               text: heard))
+        }
+        let hints = recognitionHints(for: conversation)
+        for window in TranscriptCleanup.windows(lines) {
+            guard !Task.isCancelled else { return }
+            let results: [Int: String]
+            do {
+                results = try await cleaner.clean(window, mode: mode, hints: hints)
+            } catch {
+                log.info("Cleanup stopped: \(error.localizedDescription)")
+                return
+            }
+            for line in window.lines {
+                guard let segment = bySegment[line.number], !segment.isUserEdited, !segment.keepAsHeard,
+                      let result = results[line.number] else { continue }
+                if let cleaned = TranscriptCleanup.accept(original: line.text, cleaned: result, mode: mode) {
+                    segment.originalText = line.text
+                    segment.text = cleaned
+                    segment.cleanedByOpenMic = true
+                } else if segment.cleanedByOpenMic {
+                    segment.text = line.text          // a redo in a stricter mode: back to what was heard
+                    segment.originalText = nil
+                    segment.cleanedByOpenMic = false
+                }
+            }
+        }
+    }
+
+    /// Older conversations whose transcript hasn't been cleaned and checked yet.
+    func accuracyRedoCount() -> Int {
+        (try? context.fetchCount(accuracyRedoDescriptor())) ?? 0
+    }
+
+    /// Cleans up and re-summarizes older conversations, newest first. Pins, edits and to-dos are kept.
+    func redoAccuracy(progress: (Int, Int) -> Void) async {
+        let conversations = ((try? context.fetch(accuracyRedoDescriptor())) ?? []).filter { !$0.segments.isEmpty }
+        for (index, conversation) in conversations.enumerated() {
+            guard !Task.isCancelled, deps.summarizer.isAvailable else { return }
+            progress(index + 1, conversations.count)
+            await cleanTranscript(of: conversation)
+            await summarize(conversation)
+            save()
+        }
+    }
+
+    private func accuracyRedoDescriptor() -> FetchDescriptor<Conversation> {
+        let summarized = ConversationStatus.summarized.rawValue
+        return FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.statusRaw == summarized && !$0.isArchived && $0.summaryCheckedAt == nil },
+            sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
+    }
+
     /// Conversations summarized before meeting minutes / the Gist that still have a transcript.
     func olderSummaryCount() -> Int {
         (try? context.fetchCount(olderSummariesDescriptor())) ?? 0
@@ -443,9 +575,12 @@ final class ConversationProcessor {
         if deps.summarizer.isAvailable {
             do {
                 let numbered = NumberedTranscript(lines: conversation.transcriptLines, speakerName: conversation.speakerName(for:))
-                let context = classify(conversation)
+                var context = classify(conversation)
+                context.checkAgainstTranscript = deps.settings.checkSummaries
                 let digest = try await deps.summarizer.digest(for: numbered.text, date: conversation.startedAt, context: context)
                 apply(digest, from: numbered, to: conversation, nextMeeting: context.nextMeeting)
+                conversation.summaryCheckedAt = digest.check == nil ? nil : deps.now()
+                conversation.summaryCorrections = digest.check.map { $0.corrections + $0.removed } ?? 0
                 if lastError.map(Self.isSummaryAvailabilityError) == true { lastError = nil }   // it works now
             } catch {
                 // Keep the transcript searchable even when summaries fail.
@@ -529,6 +664,7 @@ final class ConversationProcessor {
         vocabulary.learn(from: segment.text, to: trimmed)
         deps.settings.personalVocabulary = vocabulary
         if segment.originalText == nil { segment.originalText = segment.text }
+        segment.cleanedByOpenMic = false     // now the user's edit; what was heard stays in originalText
         segment.text = trimmed
         if segment.originalText == trimmed { segment.originalText = nil }
         transcriptChanged(conversation)
@@ -539,6 +675,8 @@ final class ConversationProcessor {
         guard let original = segment.originalText, let conversation = segment.conversation else { return }
         segment.text = original
         segment.originalText = nil
+        if segment.cleanedByOpenMic { segment.keepAsHeard = true }    // don't clean it up again
+        segment.cleanedByOpenMic = false
         transcriptChanged(conversation)
     }
 
@@ -1027,10 +1165,11 @@ final class ConversationProcessor {
         conversation.audioClips = []
     }
 
-    private func hasPendingAudio(for conversationID: UUID, excluding excluded: UUID? = nil) -> Bool {
+    private func hasPendingAudio(for conversationID: UUID, excluding excluded: [UUID] = []) -> Bool {
         let items = (try? context.fetch(FetchDescriptor<PendingAudio>(
             predicate: #Predicate { $0.conversationID == conversationID }))) ?? []
-        return items.contains { $0.id != excluded }
+        let skip = Set(excluded)
+        return items.contains { !skip.contains($0.id) && !$0.isDeleted }
     }
 
     private func refreshPendingCount() {

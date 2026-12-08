@@ -66,6 +66,26 @@ actor AppleSpeechTranscriptionService: TranscriptionProviding {
         return try await collector.value
     }
 
+    /// Writes the joined clips to a temporary 16 kHz file and transcribes it in one pass.
+    func transcribe(samples: [Float], vocabulary: [String]) async throws -> [TranscribedLine] {
+        guard !samples.isEmpty else { return [] }
+        let url = FileManager.default.temporaryDirectory.appending(path: "stream-\(UUID().uuidString).caf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)),
+              let channel = buffer.floatChannelData?[0] else {
+            throw OpenMicError.transcriptionFailed("Couldn't prepare audio")
+        }
+        samples.withUnsafeBufferPointer { channel.update(from: $0.baseAddress!, count: samples.count) }
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+        do {
+            let file = try AVAudioFile(forWriting: url, settings: format.settings,
+                                       commonFormat: .pcmFormatFloat32, interleaved: false)
+            try file.write(from: buffer)
+        }   // closes the file before reading it back
+        return try await transcribe(fileURL: url, vocabulary: vocabulary)
+    }
+
     private func makeTranscriber(locale: Locale) -> SpeechTranscriber {
         SpeechTranscriber(locale: locale,
                           transcriptionOptions: [],
