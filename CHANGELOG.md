@@ -9,6 +9,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Docs stay current: `CLAUDE.md` rules, a PR template checklist, and a CI job that fails when app code changes without docs (skip with the `no-docs` label).
 
 ### Fixed (next build)
+- **Unknown lines are now decided by voice, and tagging teaches OpenMic who's who** (Harvey 2026-12-08).
+  - Short lines the voice splitter didn't cover used to stay Unknown. Now each run of Unknown lines is sampled on its own and compared with the conversation's voices. Only a strong match (the same bar as recognizing you) labels it. Otherwise it stays Unknown, and OpenMic never guesses from the neighbouring line.
+  - Saying who spoke a paragraph or line ("Who said this?", Unknown ▾, Said by…) now teaches that voice for next time. Your own voice always learns. For someone else, Who Is This? opens once with Remember voice ticked, because their voice needs their consent. After that, each tag quietly sharpens their voice.
+  - If the audio is already gone, or "Recognize people I name" is off, a one-time note says so instead of failing silently.
 - **Couldn't name speakers when voices weren't separated** (Harvey chose "Build both as shown" 2026-12-08). If splitting voices failed (for example, the voice models hadn't downloaded yet) or found nobody, no line got a speaker. The People row and the name menus then disappeared, with no sign why. Now:
   - The People row always shows, says why (models not downloaded, something went wrong, audio already deleted, or no separate voices), and offers **Find Speakers Again** when the audio is still there. After a failed split, the audio is held for 24 hours so you can retry.
   - Every paragraph and line has a name to tap. Unlabeled ones show a grey **Unknown ▾**. The menu lists the speakers in the conversation, You and your People, plus **Someone New…**, which opens Who Is This?.

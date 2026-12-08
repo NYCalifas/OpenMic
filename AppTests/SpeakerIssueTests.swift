@@ -16,11 +16,13 @@ struct SpeakerIssuePipelineTests {
     let store = FakeAudioStore()
     let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 
-    func makeProcessor() -> ConversationProcessor {
+    let voices = FakeVoiceStore()
+
+    func makeProcessor(settings: SettingsStore = isolatedSettings()) -> ConversationProcessor {
         ConversationProcessor(context: container.mainContext, dependencies: .init(
             transcriber: transcriber, diarizer: diarizer, embedder: FakeEmbedder(), summarizer: FakeSummarizer(),
             audioStore: store, location: nil, conditions: FakeConditions(), background: FakeBackground(),
-            settings: isolatedSettings(), reminders: nil, now: { self.t0.addingTimeInterval(3_600) }))
+            settings: settings, reminders: nil, voiceProfiles: voices, now: { self.t0.addingTimeInterval(3_600) }))
     }
 
     func record(_ processor: ConversationProcessor) async throws -> Conversation {
@@ -75,5 +77,57 @@ struct SpeakerIssuePipelineTests {
         let new = processor.assignSpeaker([segments[1]], toName: nil, in: conversation)
         #expect(![me, maria].contains(new))
         #expect(conversation.speakerNames[new] == nil)
+    }
+
+    // MARK: Unknown lines decided by voice (Harvey 2026-12-08)
+
+    @Test func unknownLineMatchingAVoiceGetsThatSpeaker() async throws {
+        diarizer.turns = [SpeakerTurn(speakerKey: "1", start: 0, end: 4.5)]     // second line (5–9 s) uncovered
+        diarizer.voices = ["1": [1, 0, 0]]
+        diarizer.shortAudioVoices = ["1": [0.97, 0.1, 0]]                         // the line sounds like speaker 1
+        let conversation = try await record(makeProcessor())
+        #expect(conversation.orderedSegments.map(\.speakerKey) == ["1", "1"])
+    }
+
+    @Test func unknownLineWithADifferentVoiceStaysUnknown() async throws {
+        diarizer.turns = [SpeakerTurn(speakerKey: "1", start: 0, end: 4.5)]
+        diarizer.voices = ["1": [1, 0, 0]]
+        diarizer.shortAudioVoices = ["1": [0, 1, 0]]                              // someone else: no guessing
+        let conversation = try await record(makeProcessor())
+        #expect(conversation.orderedSegments.map(\.speakerKey) == ["1", nil])
+    }
+
+    // MARK: Tagging teaches the voice
+
+    @Test func taggingYourselfTeachesYourVoice() async throws {
+        diarizer.turns = [SpeakerTurn(speakerKey: "1", start: 0, end: 10)]
+        diarizer.voices = ["1": [1, 0, 0]]
+        let processor = makeProcessor(settings: isolatedSettings([SettingsKey.voiceLearning: true]))
+        let conversation = try await record(processor)
+        let key = processor.assignSpeaker(conversation.orderedSegments, toName: TaskOwner.me, in: conversation)
+        #expect(await processor.teachVoice(of: key, in: conversation) == .learned)
+        #expect(voices.profile?.isUsable == true)
+    }
+
+    @Test func taggingSomeoneAsksConsentOnceThenLearns() async throws {
+        diarizer.turns = [SpeakerTurn(speakerKey: "1", start: 0, end: 10)]
+        diarizer.voices = ["1": [1, 0, 0]]
+        let processor = makeProcessor(settings: isolatedSettings([SettingsKey.voiceLearning: true,
+                                                                  SettingsKey.recognizeOthers: true]))
+        let conversation = try await record(processor)
+        let key = processor.assignSpeaker(conversation.orderedSegments, toName: "Peter", in: conversation)
+        #expect(await processor.teachVoice(of: key, in: conversation) == .needsConsent)
+        #expect(voices.people.isEmpty)                                            // nothing stored without consent
+
+        voices.people = [KnownVoice(name: "Peter", profile: VoiceProfile(voice: [0.9, 0.1, 0]), consentedAt: t0)]
+        #expect(await processor.teachVoice(of: key, in: conversation) == .learned)
+        #expect(voices.people.first?.profile.samples == 2)
+    }
+
+    @Test func taggingWithoutRecognitionOrAudioSaysWhy() async throws {
+        let processor = makeProcessor()                                           // voice learning off: audio deleted
+        let conversation = try await record(processor)
+        let key = processor.assignSpeaker(conversation.orderedSegments, toName: "Peter", in: conversation)
+        #expect(await processor.teachVoice(of: key, in: conversation) == .noAudio)
     }
 }

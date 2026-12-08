@@ -284,6 +284,8 @@ struct SpeakerNameSheet: View {
     let remembered: [String]
     /// People you added: quick picks, and "Offer to recognize their voice" turns Remember voice on.
     var people: [Person] = []
+    /// Opened because you tagged lines with this name: offer Remember voice for it.
+    var offerRemember = false
     let onSave: (_ name: String, _ remember: Bool) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -385,8 +387,10 @@ struct SpeakerNameSheet: View {
             .onChange(of: trimmed) {
                 // A person added with "Offer to recognize their voice" pre-turns on Remember voice.
                 // The consent checkbox is still required before anything is saved.
-                remember = canRemember && hasAudio && !isRemembered
-                    && people.contains { $0.wantsVoice && $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }
+                let tagged = offerRemember && !trimmed.isEmpty
+                    && trimmed.caseInsensitiveCompare(initialName.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame
+                remember = canRemember && hasAudio && !isRemembered && !isMe
+                    && (tagged || people.contains { $0.wantsVoice && $0.name.caseInsensitiveCompare(trimmed) == .orderedSame })
                 confirmed = false
             }
         }

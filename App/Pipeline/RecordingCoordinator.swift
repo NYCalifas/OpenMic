@@ -326,6 +326,14 @@ final class RecordingCoordinator {
         return result
     }
 
+    /// Learns the voice behind lines you labeled by hand (see ConversationProcessor.teachVoice).
+    func teachVoice(of key: String, in conversation: Conversation) async -> ConversationProcessor.TeachResult {
+        let result = await processor.teachVoice(of: key, in: conversation)
+        ownerVoice = voiceProfiles.load()
+        rememberedPeople = voiceProfiles.loadPeople()
+        return result
+    }
+
     func forgetPerson(_ id: UUID) {
         var people = voiceProfiles.loadPeople()
         people.removeAll { $0.id == id }
