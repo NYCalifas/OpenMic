@@ -82,6 +82,8 @@ Reference for what the app does, how each part works, and why it was built that 
 - Each conversation is split into ~180-word speaker-labeled chunks plus summary, key-point and to-do chunks, embedded with Apple `NLEmbedding` and stored as compact int8 vectors with keywords.
 - A question is parsed for dates ("last Tuesday", "in March", "2 weeks ago"), people and places, then ranked: 70% meaning + 30% keywords, top 6 passages. Counts, to-dos, people and talk time use direct lookups over all data.
 - Foundation Models writes the answer with citations to the source lines; follow-ups keep context.
+- **People and outcomes:** when a question names people, Ask searches only conversations that include all of them. Outcome, decision and recap questions ("what came out of…") put the conversation's summary first; if it isn't summarized yet, the scope line says "not summarized yet".
+- **No answer found:** the model is told to say "I couldn't find" rather than guess. If the answer cites no passages, they're shown as **Closest matches**, and a blank answer is replaced with a message. Renaming a speaker re-indexes that conversation so names stay searchable.
 - **Speak to ask:** on-device dictation, sends after a pause (Fast 1 s default / Normal 1.5 s / Relaxed 2.5 s); background listening pauses meanwhile.
 - **Suggestions:** built on device from the last 7 days (people, open to-dos, places, topics); layouts A Smarter list (default), B Grouped rows, C By recent conversation.
 - Known limit: on iOS 27.2 `NLEmbedding` returns nothing, so Ask matches keywords only until the switch to `NLContextualEmbedding` (backlog).

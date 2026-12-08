@@ -294,6 +294,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Next build",
+      "title": "Ask: outcomes & closest match",
+      "detail": [
+        "Filter to everyone named",
+        "Summary first; Closest matches"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
