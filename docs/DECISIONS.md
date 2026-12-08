@@ -4,6 +4,7 @@ Lightweight architecture/product decision records (ADR style): one row per decis
 
 | Date | Area | Decision | Why / alternatives |
 |---|---|---|---|
+| 2026-12-08 | Speakers | Unknown lines are labeled only by a strong voice match (no positional guessing), and naming a line teaches that voice (Me, or a remembered person with consent) | Requested by Harvey 2026-12-08; consent rule for other people's voiceprints still applies |
 | 2026-12-08 | Speakers | When voices can't be separated, show the reason, hold audio 24 h for Find Speakers Again, and let any paragraph or line be named (You, a person, Someone New) | Approved by Harvey 2026-12-08; speakers couldn't be named when the split failed |
 | 2026-12-08 | Accuracy | All three fixes: continuous transcription in ≤10-min windows, transcript cleanup (As heard / Light / Smart, Smart default, heard text kept), summaries in smaller passes and checked against the transcript | Harvey chose "All three" 2026-12-08 |
 | 2026-12-08 | AI providers | Hide the cloud summaries (PCC) switch; summaries and answers run on device only for now | The switch never worked: PCC needs Apple's managed entitlement (Small Business Program, under 2M downloads, request at developer.apple.com/private-cloud-compute), so the app silently stayed on device |

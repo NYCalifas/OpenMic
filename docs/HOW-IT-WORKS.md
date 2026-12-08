@@ -54,6 +54,8 @@ Reference for what the app does, how each part works, and why it was built that 
 - **Other people (off by default):** naming a speaker offers "Remember [name]'s voice", saved only after the checkbox "I confirm [name] agreed to be recognized". ≥ 0.72 labels automatically; 0.62–0.72 shows "Maya?" (not used in summaries until confirmed). Forget anyone in Remembered Voices.
 - **Use voice to learn who's speaking** (off by default): holds audio 24 h so "This is me" / "Remember voice" can learn, then deletes it.
 - **When voices can't be separated:** the conversation records why (core `SpeakerIssue`: models unavailable, failed, no audio, no distinct voices). Its audio is held 24 h, and the People row always shows the reason with **Find Speakers Again**. Every paragraph and line has a name menu (unlabeled ones read "Unknown ▾") to give lines to You, a person, or Someone New (opens Who Is This?).
+- **Unknown lines are decided by voice:** lines the split didn't cover are grouped into spans (core `VoiceByLine`); each span's audio is sampled and labeled only on a strong match (≥ 0.72). No guessing from position: no match stays Unknown.
+- **Tagging teaches voices:** after Unknown ▾, Who said this, or Said by…, the app learns from that line's audio. "Me" refines your profile; a remembered person (with consent) is refined; for someone new, Who Is This? opens once with Remember voice pre-ticked, and the consent checkbox is still required. With no audio held or recognition off, a one-time note explains why nothing was learned.
 - Why: speaker attribution is core (to-dos per person), but biometric laws (Illinois BIPA, Texas, Washington) require consent for other people's voiceprints.
 
 ## 6. Summaries and conversation types
