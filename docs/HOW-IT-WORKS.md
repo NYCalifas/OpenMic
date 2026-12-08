@@ -42,6 +42,7 @@ Reference for what the app does, how each part works, and why it was built that 
 - **Processing queue** (core `ProcessingQueue`): one conversation at a time, oldest first. All of its clips are transcribed, then speakers are labeled and it is summarized; conversations that arrive mid-run join the end of the line.
     - Today card: "Processing 2 of 4" with a progress bar and "Now: Yesterday 2:35 PM · transcribing"; when idle, "N conversations waiting" plus the failed count. Today cards and Library rows show Now / Next / Waiting · 4th badges.
     - **Try Again:** failed clips are kept (`PendingAudio.failedAt`), not dropped. They retry automatically while charging, at most once an hour. Older failures re-queue any audio still on disk, or re-summarize if a transcript exists.
+    - **No stuck "Waiting":** a conversation only finishes when it's closed in memory, so one left open when the app quit used to stay Waiting forever. Each queue run now releases orphans: a pending conversation that isn't the open one and has no queued clips moves on to transcribed (or failed, if only failed clips remain).
 
 ### Transcript cleanup (after speaker labels, before the summary)
 - The on-device language model reads windows of about 250 words plus 3 lines of context and fixes recognition errors.

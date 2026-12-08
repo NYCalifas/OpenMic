@@ -304,6 +304,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Next build",
+      "title": "Unstick Waiting conversations",
+      "detail": [
+        "Fix: stuck after the app quit",
+        "Orphans move on each queue run"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
