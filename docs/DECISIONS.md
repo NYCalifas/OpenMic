@@ -4,6 +4,8 @@ Lightweight architecture/product decision records (ADR style): one row per decis
 
 | Date | Area | Decision | Why / alternatives |
 |---|---|---|---|
+| 2026-12-08 | Releases | One `main` branch (short-lived branches, one PR per fix); TestFlight builds only from `main`; Xcode Cloud tests and uploads | Approved by Harvey 2026-12-08. Industry standard; replaces builds from local merges on the Mac. Alternatives: keep long-lived branches, or main with Mac-only builds |
+| 2026-12-07 | Stability | One Foundation Models request at a time; summaries wait 30 s after launch (crash fix, build 202612072255) | Approved by Harvey 2026-12-07 after 3 launch crashes in FoundationModels on build 202612070530 |
 | 2026-12-08 | Speakers | Unknown lines are labeled only by a strong voice match (no positional guessing), and naming a line teaches that voice (Me, or a remembered person with consent) | Requested by Harvey 2026-12-08; consent rule for other people's voiceprints still applies |
 | 2026-12-08 | Speakers | When voices can't be separated, show the reason, hold audio 24 h for Find Speakers Again, and let any paragraph or line be named (You, a person, Someone New) | Approved by Harvey 2026-12-08; speakers couldn't be named when the split failed |
 | 2026-12-08 | Accuracy | All three fixes: continuous transcription in ≤10-min windows, transcript cleanup (As heard / Light / Smart, Smart default, heard text kept), summaries in smaller passes and checked against the transcript | Harvey chose "All three" 2026-12-08 |

@@ -212,6 +212,7 @@ final class RecordingCoordinator {
         await processor.findSpeakersAgain(in: conversation)
     }
     func commitEdits(to conversation: Conversation) { processor.commitEdits(to: conversation) }
+    func speakerNamesChanged(in conversation: Conversation) { processor.speakerNamesChanged(in: conversation) }
     func updateTask(_ id: UUID, in conversation: Conversation, _ change: (inout TaskItem) -> Void) {
         processor.updateTask(id, in: conversation, change)
         publishToWatch()

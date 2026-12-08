@@ -4,11 +4,23 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Build and release (2026-12-08)
+- **One main branch.** The Watch app, the TestFlight fixes and the foundation work are all on `main` now. TestFlight builds come only from `main`.
+- **Xcode Cloud ready.** `ci_scripts/ci_post_clone.sh` generates the project (with the Watch app) and stamps the build number, so Xcode Cloud can test and upload each push to `main`. See docs/RELEASING.md.
+- **GitHub app tests skip instead of failing** until GitHub's runners have Xcode 27. They post a notice. Core tests and SwiftLint still run.
+
 ### Added (docs)
 - **How OpenMic works** reference (`docs/HOW-IT-WORKS.md`), decision log (`docs/DECISIONS.md`), a build-and-roadmap timeline and an architecture diagram, both generated from JSON with `make diagrams`.
 - Docs stay current: `CLAUDE.md` rules, a PR template checklist, and a CI job that fails when app code changes without docs (skip with the `no-docs` label).
 
 ### Fixed (next build)
+- **Conversations stuck on "Waiting"** (Harvey 2026-12-08: a 1-hour meeting and several short ones waited overnight). A conversation is closed in memory. If the app was quit while one was still open, and all of its audio was already transcribed, it kept saying Waiting forever and was never labeled or summarized. Now any waiting conversation that isn't the one being recorded, and has no audio left to transcribe, moves on to speaker labels and a summary on the next run. Very short ones are removed as usual.
+- **Ask answered "You couldn't find…" with unrelated sources** (Harvey 2026-12-08, "What were the outcomes from Juan and Peter's meeting?").
+  - Ask now finds conversations with everyone you name ("with Juan and Peter"), not just the first name it spots.
+  - Questions about outcomes, decisions, next steps or a recap lead with that conversation's summary, key points and to-dos. If the conversation hasn't been summarized yet, the search line says "not summarized yet".
+  - When the answer doesn't use any passage, they're listed as **Closest matches**, not Sources. A blank answer is never shown.
+  - The answer says "I couldn't find…", never "You couldn't find…".
+  - Naming a speaker updates Ask's search passages, so questions by name work right away.
 - **Unknown lines are now decided by voice, and tagging teaches OpenMic who's who** (Harvey 2026-12-08).
   - Short lines the voice splitter didn't cover used to stay Unknown. Now each run of Unknown lines is sampled on its own and compared with the conversation's voices. Only a strong match (the same bar as recognizing you) labels it. Otherwise it stays Unknown, and OpenMic never guesses from the neighbouring line.
   - Saying who spoke a paragraph or line ("Who said this?", Unknown ▾, Said by…) now teaches that voice for next time. Your own voice always learns. For someone else, Who Is This? opens once with Remember voice ticked, because their voice needs their consent. After that, each tag quietly sharpens their voice.
