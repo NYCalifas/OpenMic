@@ -149,8 +149,8 @@ struct RecallEngine {
             let summaries = conversationIDs.prefix(2).compactMap { id in
                 chunks.first { $0.conversation?.id == id && $0.kindRaw == MemoryChunk.Kind.summary.rawValue }
             }
-            let shown = Set(sources.map(\.id))
-            sources = summaries.filter { !shown.contains($0.id) }.map { source($0, score: 1) } + sources
+            let summaryIDs = Set(summaries.map(\.id))
+            sources = summaries.map { source($0, score: 1) } + sources.filter { !summaryIDs.contains($0.id) }
             sources = Array(sources.prefix(ranker.topK))
             if summaries.isEmpty, !conversationIDs.isEmpty {
                 scopeText += " · not summarized yet"
