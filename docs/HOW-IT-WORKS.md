@@ -36,6 +36,7 @@ Reference for what the app does, how each part works, and why it was built that 
 - **Continuous transcription:** a conversation's clips are joined into windows of up to 10 min and transcribed in one pass (`transcribe(samples:vocabulary:)`), so sentences aren't cut at clip edges. Core `ClipTimeline` maps times back to the wall clock. Hints = learned words, People names and meeting attendees. If a window fails, it falls back to clip by clip (3 attempts each).
 - **Learned words:** a word corrected twice becomes a transcription hint (contextual strings). Managed in Settings.
 - **Paragraphs view (default):** back-to-back segments from the same speaker are joined into one paragraph (core `TranscriptParagraphs.group`). A new paragraph starts when the speaker changes, after a pause over 10 s, once a paragraph spans 60 s, and at listening gaps. A Paragraphs | Lines switch above the transcript is saved in Settings (`transcriptStyle`).
+- **Play a line:** tap a sentence and choose Play, or swipe right on a line in Lines view. A floating player (`TranscriptPlayer`, `AVAudioPlayer` over the on-device clips; core `PlaybackPlan`) highlights and scrolls to the line being played and has pause, speaker and time, progress, 1x / 1.5x / 2x and close. It stops at the end of the paragraph unless Keep Playing is on. Listening pauses while it plays. Play only appears when that line's audio is still kept.
     - Each sentence is still its own segment: tap it for Edit Line / Revert / Said by… / Copy. A summary jump scrolls to the paragraph and highlights only the source sentences. Tapping the speaker name reassigns the whole paragraph or renames the speaker. Watch flag markers sit above the paragraph that holds the flagged line.
 - **Performance:** the transcript view builds a `TranscriptSnapshot` once per update (order, speaker keys, pauses before lines, paragraphs) instead of per line, so long conversations open fast. Transcription saves at most every 15 s while a conversation processes, so lists don't reload after every clip.
 - Live mode transcribes about 2 min after a conversation; Battery saver defers to charging (`BGProcessingTask`).
@@ -99,8 +100,6 @@ Reference for what the app does, how each part works, and why it was built that 
 - **Today tiles:** Conversations today, Talk time (Insights: 7/30-day chart, people, places, all-time), My open to-dos.
 - **Retention:** "Delete transcripts after" 7 d / 30 d (default) / 1 y / Never. Old transcripts are removed but summaries, key points and to-dos stay searchable.
 
-- **Tap a line to hear it:** in a conversation, tap a sentence › **Play** (or swipe right on a line in Lines view). `TranscriptPlayer` (AVAudioPlayer, `.playback`/`.spokenAudio`) plays the kept audio clips for that line (core `PlaybackPlan`: pieces across 60 s clips, 0.3 s lead-in) and follows along: the floating player highlights and scrolls to each line, with pause, speaker and time, progress, 1×/1.5×/2× and close. It stops at the end of the paragraph unless **Keep Playing** is on. Listening pauses while it plays and resumes when it stops. Play shows only while that line's audio is kept.
-
 ## 9. Places
 - Opt-in, low power: visit monitoring plus one-shot fixes, names from reverse geocoding, all on device.
 - One pin per place within ~100 m. Names: your custom name, then Home/Work inferred after 4+ visits, then Gym from the place name, then the point of interest or address.
@@ -121,7 +120,7 @@ Reference for what the app does, how each part works, and why it was built that 
 ### Data
 | Data | Where | Kept |
 |---|---|---|
-| Audio clips | iPhone only, file-protected, no backup | Settings › Privacy › **Delete audio after**: Right away (default) / 7 days / 30 days / 1 year / Never; never longer than the transcript; at least 24 h when voice learning is on or a speaker split failed. The old Keep audio switch migrates (on → Never, off → Right away). |
+| Audio clips | iPhone only, file-protected, no backup | Settings › Privacy › **Delete audio after**: Right away, 7 days, 30 days, 1 year or Never (core `AudioRetention`; replaces the Keep audio switch, and an old "Keep audio on" becomes Never). Audio never outlives its transcript; voice learning keeps it at least 24 h |
 | Transcripts | SwiftData on device | Per "Delete transcripts after" |
 | Summaries, to-dos, index | SwiftData on device | Kept after transcripts are removed |
 | Voice profiles | App Support, no backup | Until deleted (per person or all) |

@@ -314,6 +314,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Next build",
+      "title": "Play lines + audio retention",
+      "detail": [
+        "Tap a line to hear it",
+        "Delete audio after: now…Never"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
@@ -341,16 +351,6 @@
       "detail": [
         "\"Harvey:\" instead of \"you\"",
         "When minutes are shared"
-      ]
-    },
-    {
-      "stage": "next",
-      "status": "next",
-      "when": "Next build",
-      "title": "Tap a line to hear it",
-      "detail": [
-        "Follow-along player, 1x–2x",
-        "\"Delete audio after\" choices"
       ]
     },
     {
