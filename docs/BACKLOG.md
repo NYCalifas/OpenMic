@@ -14,6 +14,11 @@ Last reviewed against `main`, the CHANGELOG and the timeline on 2026-12-08 (thro
   - Re-check thermal state between conversations, not only when a processing run starts.
   - Background Foundation Models calls can be rate-limited: retry quietly instead of showing a banner.
 
+- **Layout at iPhone 15 Pro width (393 pt), to revisit later** (Harvey 2026-12-09). From the 15 Pro simulator screen check (gallery: https://claude.ai/artifact/Ken5vvjUUwyKFkhwwdo6Uu). Today tiles: leave as is for now. Map controls over pins: not an issue (map pans and zooms). Proposed, not yet approved:
+  - Ask: more padding in suggestion bubbles, shorter hint text at large sizes, suggestions scroll above the question box when the keyboard is up.
+  - To-dos: conversation names may use two lines at large text sizes.
+  - Settings: "New conversation after" choice on the same row (shorter "2 min" when tight).
+
 ## Summaries
 - **Topic headings (format B) for long conversations.** Format A (short paragraphs, a blank line between topics, bold label plus bullets for related points) shipped as the default on 2026-12-06. Harvey wants B, a bold heading per topic with a one-line takeaway and bullets, combined with A later when a conversation has enough substance to warrant separate sections. One idea: switch to headings automatically for long, multi-topic conversations (for example 3+ topic groups or 20+ minutes). Mockup: `OpenMic-mockups/summary-format/sum-B.png`.
 
