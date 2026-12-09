@@ -260,6 +260,16 @@ struct ConversationProcessorTests {
         #expect(voices.people.count == 1)
     }
 
+    @Test func keptAudioWithoutAClearVoiceIsNotCalledDeleted() async throws {
+        let voices = FakeVoiceStore()
+        let processor = makeProcessor(settings: isolatedSettings([SettingsKey.keepAudio: true]), voices: voices)
+        let conversation = try await twoSpeakerConversation(processor)
+        diarizer.voices = [:]                                                      // audio is there, no voice found
+        #expect(!conversation.audioClips.isEmpty)
+        #expect(await processor.rememberVoice(of: "Maya", from: conversation, speakerKey: "1") == .notEnoughVoice)
+        #expect(voices.people.isEmpty)
+    }
+
     @Test func voiceLearningHoldsAudioFor24Hours() async throws {
         let settings = isolatedSettings([SettingsKey.voiceLearning: true])
         let clock = Box(t0.addingTimeInterval(3_600))
