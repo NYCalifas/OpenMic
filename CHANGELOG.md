@@ -8,6 +8,11 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - **Tap-to-play stays hidden until you keep audio** (Harvey 2026-12-08). With Delete audio after set to Right away (the default), there is no Play option, swipe or "tap to play" hint, even while audio is held 24 hours for voice learning. Choosing 7 days or longer turns it on for lines whose audio is still kept.
 
 ### Added (next build)
+- **App health reports (MetricKit)** (Harvey 2026-12-09: diagnose before fixing). Settings › Battery › **App health** shows what Apple's MetricKit reports about OpenMic on this iPhone:
+  - When and why iOS stopped the app, foreground and background (memory limit, memory pressure, CPU limit, watchdog, locked file, background task timeout), which TestFlight crash reports miss.
+  - Per day: background listening time, CPU time and peak memory.
+  - Crashes, hangs, CPU and disk-write exceptions and slow launches.
+  - **Share reports** exports a CSV summary plus the raw MetricKit JSON, so a tester (Lana's iPhone 15 Pro first) can send them. Reports hold counts, timings and call stacks only, never audio or transcripts, and stay on the iPhone unless shared. The first daily report arrives about a day after installing.
 - **New Liquid Glass app icon** (Harvey chose option D 2026-12-09). A glass transcript card with the coral waveform in front: record, then text, then recall. It's a layered Icon Composer file (`App/Resources/AppIcon.icon`), so iOS adds the real glass, light and shadow and draws Default, Dark, Tinted and Clear versions from the one file. The wave bars are dark in Tinted and Clear so they stay readable at small sizes. It replaces the flat waveform icon.
 - **Ask matches by meaning, not just keywords** (Harvey chose the bundled model 2026-12-08). A small search model (MiniLM, about 23 MB) now ships inside the app and runs on the iPhone, offline. Questions find passages that say the same thing in other words ("what did we decide about the launch?" finds "we agreed to ship the beta on Friday"). Apple's built-in sentence model fails to load on iOS 27, so Ask had been matching keywords only. Saved conversations are re-indexed once, in the background.
 - **Tap a line to hear it** (Harvey approved A + B + C 2026-12-08).

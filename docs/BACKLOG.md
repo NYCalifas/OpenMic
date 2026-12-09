@@ -7,6 +7,13 @@ Last reviewed against `main`, the CHANGELOG and the timeline on 2026-12-08 (thro
 ## Release
 - **Privacy policy and legal review of voiceprint consent before public launch.** Remembering other people's voices uses an in-app checkbox ("I confirm [name] agreed to be recognized") for personal testing. Before launch, get counsel to review it against biometric laws (Illinois BIPA, Texas CUBI, Washington), write the retention and deletion policy, and update the privacy policy and App Store privacy labels.
 
+## Reliability (iPhone 15 Pro)
+- **Waiting on MetricKit data from Lana's iPhone 15 Pro** (Harvey 2026-12-09: diagnose first). Audit found nothing that needs a newer chip, but these fixes are parked until the App health reports show they're needed:
+  - The 15 Pro runs Apple's small on-device model (AFM 3 Core, 3B; 8K context from iOS 27.2), while 17 Pro / Air / 18 Pro / Duo run AFM 3 Core Advanced (20B). Apple says the 3B model is weaker at tool calling (Ask uses 3 tools). Idea: read `SystemLanguageModel.default.variant` and `contextSize`, simpler Ask path on the 3B model, size summary passes from `contextSize` (fixed 1,500 words today).
+  - Low Power Mode: defer processing to charging, like Battery saver ("Near real-time" is the default).
+  - Re-check thermal state between conversations, not only when a processing run starts.
+  - Background Foundation Models calls can be rate-limited: retry quietly instead of showing a banner.
+
 ## Summaries
 - **Topic headings (format B) for long conversations.** Format A (short paragraphs, a blank line between topics, bold label plus bullets for related points) shipped as the default on 2026-12-06. Harvey wants B, a bold heading per topic with a one-line takeaway and bullets, combined with A later when a conversation has enough substance to warrant separate sections. One idea: switch to headings automatically for long, multi-topic conversations (for example 3+ topic groups or 20+ minutes). Mockup: `OpenMic-mockups/summary-format/sum-B.png`.
 

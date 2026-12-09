@@ -4,6 +4,7 @@ Lightweight architecture/product decision records (ADR style): one row per decis
 
 | Date | Area | Decision | Why / alternatives |
 |---|---|---|---|
+| 2026-12-09 | Reliability | iPhone 15 Pro: diagnose first. Add MetricKit app-health reports and a 15 Pro simulator screen check; hold the proposed fixes (per-model Ask/summaries for the 3B model, Low Power Mode deferral, mid-run heat check, quiet retry when background AI is rate-limited) until real data from Lana's 15 Pro shows they're needed | Harvey: "I want to diagnose and find something that would fix it, not just blindly do changes" |
 | 2026-12-09 | Design | Icon D wave bars use a dark fill in Tinted and Clear | Harvey chose "Stronger bars" from a before/after mockup; the pale bars nearly vanished at Home Screen size |
 | 2026-12-09 | Design | App icon is option D, Wave + Transcript: a glass transcript card with the coral waveform pill in front, built as a layered Icon Composer `.icon` (replaces the flat 2026-12-05 icon) | Harvey picked D from 4 Liquid Glass mockups (A Glass Wave was recommended for continuity; B Talk Bubble; C Listening Rings) |
 | 2026-12-08 | Audio | Tap-to-play is hidden while Delete audio after is Right away (default); it shows only after the user picks 7 days or longer, never for the 24 h voice-learning hold | Harvey: no reference to tap-to-play until the user changes the default in Settings |
