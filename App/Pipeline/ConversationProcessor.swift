@@ -1277,10 +1277,10 @@ final class ConversationProcessor {
     private func dominantVoice(in samples: [Float]) async throws -> [Float]? {
         let result = try await deps.diarizer.diarizeWithVoices(samples: samples)
         let talk = Dictionary(result.turns.map { ($0.speakerKey, $0.end - $0.start) }, uniquingKeysWith: +)
-        guard let main = talk.max(by: { $0.value < $1.value })?.key, let voice = result.voices[main], !voice.isEmpty else {
-            return nil
-        }
-        return voice
+        // Only speakers the diarizer returned a voice for; ties go to the lower key so the pick is repeatable.
+        let voiced = talk.filter { !(result.voices[$0.key] ?? []).isEmpty }
+        guard let main = voiced.max(by: { ($0.value, $1.key) < ($1.value, $0.key) })?.key else { return nil }
+        return result.voices[main]
     }
 
     // MARK: Index
