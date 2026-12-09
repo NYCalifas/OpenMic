@@ -108,10 +108,13 @@ final class FakeDiarizer: SpeakerDiarizing, @unchecked Sendable {
     var error: Error?
     /// Voices returned for audio shorter than 10 s (one line or one speaker's lines).
     var shortAudioVoices: [String: [Float]]?
+    /// Voices by audio length in seconds, when a test needs different voices per line.
+    var voicesBySeconds: [Int: [String: [Float]]] = [:]
     func prepare() async throws { if let error { throw error } }
     func diarize(samples: [Float]) async throws -> [SpeakerTurn] { turns }
     func diarizeWithVoices(samples: [Float]) async throws -> (turns: [SpeakerTurn], voices: [String: [Float]]) {
         if let error { throw error }
+        if let byLength = voicesBySeconds[samples.count / 16_000] { return (turns, byLength) }
         // Short audio (a sampled line or speaker, < 10 s) can sound like someone else.
         if let shortAudioVoices, samples.count < 16_000 * 10 { return (turns, shortAudioVoices) }
         return (turns, voices)
