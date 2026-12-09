@@ -282,6 +282,8 @@ struct SpeakerNameSheet: View {
     let hasAudio: Bool
     /// Names already remembered (consent on file).
     let remembered: [String]
+    /// Of those, people whose voice isn't learned yet (consent saved, too little speech so far).
+    var learning: [String] = []
     /// People you added: quick picks, and "Offer to recognize their voice" turns Remember voice on.
     var people: [Person] = []
     /// Opened because you tagged lines with this name: offer Remember voice for it.
@@ -335,6 +337,9 @@ struct SpeakerNameSheet: View {
                     Section {
                         if !hasAudio, !isRemembered {
                             Label("Remember \(trimmed)'s voice", systemImage: "waveform.slash")
+                                .foregroundStyle(.secondary)
+                        } else if isRemembered, learning.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+                            Label("Learning \(trimmed)'s voice", systemImage: "waveform.badge.plus")
                                 .foregroundStyle(.secondary)
                         } else if isRemembered {
                             Label("OpenMic already recognizes \(trimmed)", systemImage: "waveform.badge.checkmark")

@@ -326,6 +326,12 @@ final class RecordingCoordinator {
         rememberedPeople = voiceProfiles.loadPeople()
     }
 
+    /// Saves the user's confirmation that this person agreed, once (see ConversationProcessor.recordConsent).
+    func recordConsent(for name: String) {
+        processor.recordConsent(for: name)
+        rememberedPeople = voiceProfiles.loadPeople()
+    }
+
     /// Remembers a person's voice. Only call after the user confirmed they agreed.
     func rememberVoice(of name: String, from conversation: Conversation, speakerKey: String) async
         -> ConversationProcessor.RememberResult {
