@@ -8,6 +8,16 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - **Tap-to-play stays hidden until you keep audio** (Harvey 2026-12-08). With Delete audio after set to Right away (the default), there is no Play option, swipe or "tap to play" hint, even while audio is held 24 hours for voice learning. Choosing 7 days or longer turns it on for lines whose audio is still kept.
 
 ### Added (next build)
+- **Choose the transcription engine: Apple or Whisper** (Harvey 2026-12-09: "a configuration in settings that chooses what we have now or this other option"; one choice for new conversations and Re-transcribe). Settings › **Transcription engine**:
+  - **Apple (built-in)**, the default: fast, no download.
+  - **Whisper large-v3 turbo** (OpenAI's open model, run by WhisperKit on the Neural Engine): usually better with accents, noise and names, but slower and uses more battery. Picking it downloads the model once (about 632 MB, Wi-Fi only, not backed up). Until it's downloaded, or if it ever fails, Apple keeps transcribing. **Delete Whisper Model** frees the space.
+  - Audio never leaves the iPhone; only the model is downloaded.
+- **Re-transcribe** (backlog "Re-transcribe old audio with a better model", made a priority 2026-12-09):
+  - One conversation: ••• › **Re-transcribe with Whisper** (or Apple). All kept audio: Settings › Re-transcribe › **Start**.
+  - Runs while the iPhone is charging ("Waiting for the charger" until then, with Cancel). The old transcript stays until the new one is done.
+  - Keeps your edited lines, speaker names and pins. Speakers carry over by time; cleanup, summary, to-dos and Ask search are redone.
+  - A small tag shows which engine wrote the transcript, with **Undo** to put the previous one back.
+  - Needs the audio: set Privacy › Delete audio after to 7 days or longer (the default, Right away, keeps none).
 - **App health reports (MetricKit)** (Harvey 2026-12-09: diagnose before fixing). Settings › Battery › **App health** shows what Apple's MetricKit reports about OpenMic on this iPhone:
   - When and why iOS stopped the app, foreground and background (memory limit, memory pressure, CPU limit, watchdog, locked file, background task timeout), which TestFlight crash reports miss.
   - Per day: background listening time, CPU time and peak memory.

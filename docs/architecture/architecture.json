@@ -1,6 +1,6 @@
 {
   "title": "OpenMic architecture: hardware, models and what each one generates",
-  "updated": "2026-12-08",
+  "updated": "2026-12-09",
   "notes": "Grid layout: row = layer (top to bottom), col 0-3, span = columns wide. kind: hardware | logic | model | cloud | data | feature. Run `make diagrams` after editing.",
   "layers": [
     "Hardware",
@@ -108,10 +108,10 @@
       "row": 2,
       "col": 0,
       "kind": "model",
-      "name": "Apple SpeechAnalyzer",
+      "name": "Speech-to-text",
       "lines": [
-        "SpeechTranscriber speech-to-text",
-        "Learned words as hints"
+        "Apple SpeechTranscriber (default)",
+        "or Whisper turbo (WhisperKit)"
       ]
     },
     {

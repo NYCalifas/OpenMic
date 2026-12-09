@@ -1,0 +1,122 @@
+import Foundation
+import os
+import WhisperKit
+
+import OpenMicCore
+
+/// On-device speech-to-text with OpenAI Whisper large-v3 turbo, run by WhisperKit
+/// (Argmax, MIT license) on the Neural Engine. Audio never leaves the iPhone.
+///
+/// - The model is loaded on first use and unloaded after 2 idle minutes, so its
+///   memory (several hundred MB) isn't held while the app just listens.
+/// - Names and corrected words go in as Whisper's prompt, which nudges spelling.
+actor WhisperKitTranscriptionService: TranscriptionProviding {
+    static let idleUnload: Duration = .seconds(120)
+
+    private var pipe: WhisperPipe?
+    private var unloadTask: Task<Void, Never>?
+    private let log = Logger(subsystem: "app.openmic", category: "whisper")
+
+    func prepare() async throws {
+        _ = try await loadedPipe()
+    }
+
+    func transcribe(fileURL: URL, vocabulary: [String]) async throws -> [TranscribedLine] {
+        let pipe = try await loadedPipe()
+        defer { scheduleUnload() }
+        return try await pipe.transcribe(path: fileURL.path(percentEncoded: false), vocabulary: vocabulary)
+    }
+
+    func transcribe(samples: [Float], vocabulary: [String]) async throws -> [TranscribedLine] {
+        guard !samples.isEmpty else { return [] }
+        let pipe = try await loadedPipe()
+        defer { scheduleUnload() }
+        return try await pipe.transcribe(samples: samples, vocabulary: vocabulary)
+    }
+
+    private func loadedPipe() async throws -> WhisperPipe {
+        unloadTask?.cancel()
+        if let pipe { return pipe }
+        guard let folder = WhisperModelStore.modelFolder() else {
+            throw OpenMicError.transcriptionFailed("Whisper isn't downloaded")
+        }
+        let started = ContinuousClock.now
+        let loaded = try await WhisperPipe.load(folder: folder)
+        log.info("Whisper loaded in \(ContinuousClock.now - started)")
+        pipe = loaded
+        return loaded
+    }
+
+    private func scheduleUnload() {
+        unloadTask?.cancel()
+        unloadTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.idleUnload)
+            guard !Task.isCancelled else { return }
+            await self?.unload()
+        }
+    }
+
+    private func unload() async {
+        guard let pipe else { return }
+        self.pipe = nil
+        await pipe.unload()
+        log.info("Whisper unloaded after idle")
+    }
+}
+
+/// Wraps the WhisperKit pipeline (a non-Sendable class) so the actor above can await it.
+/// The actor is the only caller, one call at a time.
+private final class WhisperPipe: @unchecked Sendable {
+    private let kit: WhisperKit
+
+    private init(kit: WhisperKit) { self.kit = kit }
+
+    static func load(folder: URL) async throws -> WhisperPipe {
+        let config = WhisperKitConfig(model: WhisperModelInfo.variant,
+                                      modelFolder: folder.path(percentEncoded: false),
+                                      verbose: false,
+                                      logLevel: .error,
+                                      prewarm: true,
+                                      load: true,
+                                      download: false)
+        return WhisperPipe(kit: try await WhisperKit(config))
+    }
+
+    func transcribe(path: String, vocabulary: [String]) async throws -> [TranscribedLine] {
+        let results = try await kit.transcribe(audioPath: path, decodeOptions: options(vocabulary))
+        return lines(from: results)
+    }
+
+    func transcribe(samples: [Float], vocabulary: [String]) async throws -> [TranscribedLine] {
+        let results = try await kit.transcribe(audioArray: samples, decodeOptions: options(vocabulary))
+        return lines(from: results)
+    }
+
+    func unload() async { await kit.unloadModels() }
+
+    /// Transcribe in the speaker's language (detected), skip silence with VAD chunks,
+    /// and keep segment timestamps so lines line up with the audio for tap-to-play.
+    private func options(_ vocabulary: [String]) -> DecodingOptions {
+        var prompt: [Int]?
+        if let text = WhisperText.prompt(from: vocabulary), let tokenizer = kit.tokenizer {
+            let limit = tokenizer.specialTokens.specialTokenBegin
+            prompt = tokenizer.encode(text: " " + text).filter { $0 < limit }
+        }
+        return DecodingOptions(task: .transcribe,
+                               temperature: 0,
+                               usePrefillPrompt: prompt == nil,
+                               detectLanguage: true,
+                               skipSpecialTokens: true,
+                               withoutTimestamps: false,
+                               promptTokens: prompt,
+                               chunkingStrategy: .vad)
+    }
+
+    private func lines(from results: [TranscriptionResult]) -> [TranscribedLine] {
+        results.flatMap(\.segments).compactMap { segment in
+            guard let text = WhisperText.clean(segment.text), segment.noSpeechProb < 0.8 else { return nil }
+            return TranscribedLine(start: TimeInterval(segment.start), end: TimeInterval(segment.end),
+                                   text: text, engine: .whisper)
+        }
+    }
+}

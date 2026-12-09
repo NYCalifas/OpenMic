@@ -376,6 +376,16 @@
     {
       "stage": "next",
       "status": "next",
+      "when": "Next build",
+      "title": "Whisper + Re-transcribe",
+      "detail": [
+        "Apple or Whisper in Settings",
+        "Redo old audio, keeps edits"
+      ]
+    },
+    {
+      "stage": "next",
+      "status": "next",
       "when": "Approved",
       "title": "Email minutes auto-send",
       "detail": [
@@ -420,7 +430,7 @@
       "title": "Capture clean-up",
       "detail": [
         "Auto-delete short: a setting",
-        "Re-transcribe old audio"
+        "More uses for kept audio"
       ]
     },
     {

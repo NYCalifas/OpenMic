@@ -26,6 +26,9 @@ struct ConversationDetailView: View {
     @AppStorage(SettingsKey.keepAudio) private var legacyKeepAudio = false
     @State private var isUpdating = false
     @State private var findingSpeakers = false
+    /// Settings › Transcripts › Transcription engine (also used by Re-transcribe).
+    @AppStorage(SettingsKey.transcriptionEngine) private var engineSetting: TranscriptionEngine = .default
+    @State private var undoingRetranscribe = false
     /// Learning notices already shown on this screen (so tagging isn't interrupted twice).
     @State private var teachNotices: Set<String> = []
     @State private var offeringRemember = false
@@ -138,6 +141,7 @@ struct ConversationDetailView: View {
                 Menu("More", systemImage: "ellipsis") {
                     Button("Update Summary", systemImage: "arrow.triangle.2.circlepath") { updateSummary() }
                         .disabled(isUpdating || !canUpdateSummary)
+                    retranscribeMenuItems
                     Divider()
                     Button("Delete Conversation", systemImage: "trash", role: .destructive) { confirmDelete = true }
                 }
@@ -230,6 +234,7 @@ struct ConversationDetailView: View {
     private var headerSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
+                retranscribeStatus
                 if let kind = conversation.kind {
                     ConversationKindBadge(kind: kind, reason: conversation.kindReason, isUpdating: isUpdating) { newKind in
                         isUpdating = true
@@ -510,6 +515,74 @@ struct ConversationDetailView: View {
     private var canUpdateSummary: Bool { !conversation.isArchived && conversation.status == .summarized }
 
     /// Regenerates the summary in the current format. Pins, edits and to-do state are kept.
+    // MARK: Re-transcribe (mockups 2 and 3, approved 2026-12-09)
+
+    /// The engine a Re-transcribe would use now (Apple until Whisper is downloaded).
+    private var retranscribeEngine: TranscriptionEngine {
+        TranscriptionEngine.resolve(chosen: engineSetting, whisperReady: WhisperModelStore.shared.isReady)
+    }
+
+    private var isRetranscribingNow: Bool { coordinator.retranscribing?.id == conversation.id }
+
+    @ViewBuilder private var retranscribeMenuItems: some View {
+        if conversation.retranscribeRequestedAt != nil, !isRetranscribingNow {
+            Button("Cancel Re-transcribe", systemImage: "xmark.circle") { coordinator.cancelRetranscribe(conversation) }
+        } else if conversation.canRetranscribe {
+            Button("Re-transcribe with \(retranscribeEngine.shortName)", systemImage: "waveform.badge.magnifyingglass") {
+                coordinator.requestRetranscribe(conversation)
+            }
+            .disabled(isRetranscribingNow)
+        }
+        if conversation.previousTranscript != nil, !isRetranscribingNow {
+            Button("Undo Re-transcribe", systemImage: "arrow.uturn.backward") { undoRetranscribe() }
+                .disabled(undoingRetranscribe)
+        }
+    }
+
+    /// Progress while it runs or waits for the charger; afterwards, which engine wrote it and Undo.
+    @ViewBuilder private var retranscribeStatus: some View {
+        if let running = coordinator.retranscribing, running.id == conversation.id {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Re-transcribing with \(retranscribeEngine.shortName)…").font(.subheadline.weight(.semibold))
+                Text("\(Int(running.fraction * 100))% done · the current transcript stays until it's finished")
+                    .font(.caption).foregroundStyle(.secondary)
+                ProgressView(value: running.fraction)
+            }
+            .padding(.bottom, 4)
+        } else if conversation.retranscribeRequestedAt != nil {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Re-transcribe with \(retranscribeEngine.shortName)").font(.subheadline.weight(.semibold))
+                Text("Waiting for the charger").font(.caption).foregroundStyle(.secondary)
+                Button("Cancel") { coordinator.cancelRetranscribe(conversation) }
+                    .buttonStyle(.glass)
+                    .font(.caption)
+            }
+            .padding(.bottom, 4)
+        } else if conversation.previousTranscript != nil || conversation.transcriptionEngine == .whisper {
+            HStack(spacing: 8) {
+                Label(conversation.transcriptionEngine.shortName, systemImage: "checkmark")
+                    .font(.caption)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(.quaternary, in: .capsule)
+                    .accessibilityLabel("Transcribed with \(conversation.transcriptionEngine.shortName)")
+                if conversation.previousTranscript != nil {
+                    Button(undoingRetranscribe ? "Undoing…" : "Undo") { undoRetranscribe() }
+                        .font(.caption)
+                        .buttonStyle(.borderless)
+                        .disabled(undoingRetranscribe)
+                }
+            }
+        }
+    }
+
+    private func undoRetranscribe() {
+        undoingRetranscribe = true
+        Task {
+            await coordinator.undoRetranscribe(conversation)
+            undoingRetranscribe = false
+        }
+    }
+
     private func updateSummary() {
         isUpdating = true
         Task {

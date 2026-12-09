@@ -237,6 +237,8 @@ struct SettingsView: View {
                         """)
                 }
 
+                TranscriptionEngineSection(keepsAudio: audioRetention != .rightAway)
+
                 Section {
                     Picker("Transcript cleanup", selection: $cleanup) {
                         ForEach(TranscriptCleanupMode.allCases) { mode in

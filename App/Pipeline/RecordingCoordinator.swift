@@ -213,6 +213,22 @@ final class RecordingCoordinator {
         await processor.findSpeakersAgain(in: conversation)
     }
     func commitEdits(to conversation: Conversation) { processor.commitEdits(to: conversation) }
+
+    // Re-transcribe (Settings › Transcripts and the conversation ••• menu)
+    var retranscribing: (id: UUID, fraction: Double)? { processor.retranscribing }
+    func retranscribeCandidates() -> [Conversation] { processor.retranscribeCandidates() }
+    func retranscribeQueueCount() -> Int { processor.retranscribeQueueCount() }
+    func requestRetranscribe(_ conversation: Conversation) { processor.requestRetranscribe(conversation) }
+    @discardableResult
+    func requestRetranscribeAll() -> Int { processor.requestRetranscribeAll() }
+    func cancelRetranscribe(_ conversation: Conversation) { processor.cancelRetranscribe(conversation) }
+    func cancelAllRetranscribes() { processor.cancelAllRetranscribes() }
+    func undoRetranscribe(_ conversation: Conversation) async { await processor.undoRetranscribe(conversation) }
+    /// Plugging in starts waiting Re-transcribes while the app is open.
+    func chargerChanged() {
+        guard services.conditions.isCharging, processor.retranscribeQueueCount() > 0 else { return }
+        Task { await processor.runRetranscribeQueue() }
+    }
     func speakerNamesChanged(in conversation: Conversation) { processor.speakerNamesChanged(in: conversation) }
     func updateTask(_ id: UUID, in conversation: Conversation, _ change: (inout TaskItem) -> Void) {
         processor.updateTask(id, in: conversation, change)

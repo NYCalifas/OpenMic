@@ -34,7 +34,14 @@ Reference for what the app does, how each part works, and why it was built that 
 | App health (MetricKit) | Settings › Battery › App health. `MetricKitCollector` subscribes to `MXMetricManager` at launch (after first unlock) and also reads past payloads. Daily metrics: foreground/background exits by reason, CPU time, peak memory, background audio time. Diagnostics on next launch: crashes, hangs, CPU and disk-write exceptions, slow launches. Summary in core `HealthLog` (60 days, 300 events) at App Support/Diagnostics/app-health.json, newest 40 raw payloads beside it; Share exports CSV + JSON. | Shows when and why iOS stops OpenMic in the background, which TestFlight crash reports miss. Used to diagnose before fixing (iPhone 15 Pro audit 2026-12-09). |
 
 ## 4. Transcription
-- Apple `SpeechAnalyzer` / `SpeechTranscriber`, on device, no cost.
+- **Engine (Settings › Transcription engine, `transcriptionEngine`):** one choice for new conversations and Re-transcribe, so the two can be compared on the same audio.
+    - **Apple (default):** `SpeechAnalyzer` / `SpeechTranscriber`, on device, no cost, model managed by iOS.
+    - **Whisper large-v3 turbo:** `openai_whisper-large-v3-v20240930_turbo_632MB` run by WhisperKit (MIT) on the Neural Engine. Downloaded once on first pick (about 632 MB, Wi-Fi only, `Application Support/WhisperModels`, excluded from backup; `WhisperModelStore`). Supported on A17 Pro (iPhone 15 Pro) and newer. Loaded on first use, unloaded after 2 idle minutes. Hints go in as Whisper's prompt (core `WhisperText.prompt`); special tokens and "[BLANK_AUDIO]" markers are stripped (`WhisperText.clean`). Language is detected; VAD chunking skips silence.
+    - `EngineSwitchingTranscriptionService` sends each job to the chosen engine. Whisper runs only once downloaded (core `TranscriptionEngine.resolve`); if it fails, Apple transcribes instead. The engine used is saved on the conversation (`transcriptionEngineRaw`).
+- **Re-transcribe** (`ConversationProcessor.retranscribe`): needs the conversation's audio (Delete audio after 7 days or longer).
+    - Ask from ••• › Re-transcribe with … (one) or Settings › Re-transcribe › Start (all with audio). It's queued (`retranscribeRequestedAt`) and runs newest first only while charging: after the normal processing queue, when a background processing task runs, or when the charger is plugged in with the app open. New audio always goes first.
+    - Transcribes the kept clips in ≤10-min windows with the current engine, then merges (core `Retranscription.merge`): lines the user edited stay word for word and new lines over them are dropped; each new line takes the speaker of the old line it overlaps most (or the nearest within 1.5 s), so names stay. If the old transcript had no speakers, speaker labeling runs. Then cleanup, summary (pins and to-dos kept) and Ask indexing are redone.
+    - The previous transcript is saved (core `RetranscribeUndo`, `previousTranscript`) and **Undo** puts it back and re-summarizes. The conversation shows an engine tag ("Whisper ✓") with Undo, a progress bar while it runs, or "Waiting for the charger" with Cancel.
 - **Continuous transcription:** a conversation's clips are joined into windows of up to 10 min and transcribed in one pass (`transcribe(samples:vocabulary:)`), so sentences aren't cut at clip edges. Core `ClipTimeline` maps times back to the wall clock. Hints = learned words, People names and meeting attendees. If a window fails, it falls back to clip by clip (3 attempts each).
 - **Learned words:** a word corrected twice becomes a transcription hint (contextual strings). Managed in Settings.
 - **Paragraphs view (default):** back-to-back segments from the same speaker are joined into one paragraph (core `TranscriptParagraphs.group`). A new paragraph starts when the speaker changes, after a pause over 10 s, once a paragraph spans 60 s, and at listening gaps. A Paragraphs | Lines switch above the transcript is saved in Settings (`transcriptStyle`).
@@ -130,6 +137,8 @@ Reference for what the app does, how each part works, and why it was built that 
 | Transcripts | SwiftData on device | Per "Delete transcripts after" |
 | Summaries, to-dos, index | SwiftData on device | Kept after transcripts are removed |
 | Voice profiles | App Support, no backup | Until deleted (per person or all) |
+| Whisper model (if chosen) | App Support, no backup, about 632 MB | Until Delete Whisper Model or app removal |
+| Transcript before last Re-transcribe | SwiftData on device | Until Undo, the next Re-transcribe, or the transcript is deleted |
 | People list | On device (UserDefaults `peopleBook`), no voice data | Until deleted or "Delete everything" |
 | Location | On device, opt-in | With the conversation |
 | Cloud AI | Not enabled yet (planned: PCC, opt-in, text only) | Nothing leaves the iPhone today |

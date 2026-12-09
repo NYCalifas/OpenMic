@@ -26,7 +26,10 @@ struct AppServices {
         let store = FileAudioStore()
         return AppServices(
             capture: AudioCaptureEngine(store: store),
-            transcriber: AppleSpeechTranscriptionService(),
+            // Settings › Transcripts › Transcription engine (Apple, or Whisper once downloaded).
+            transcriber: EngineSwitchingTranscriptionService(apple: AppleSpeechTranscriptionService(),
+                                                             whisper: WhisperKitTranscriptionService(),
+                                                             settings: settings),
             diarizer: Diarization.makeDefault(),
             // Bundled MiniLM (Ask by meaning); Apple's model if the bundle lacks it.
             embedder: MiniLMEmbedding() ?? AppleSentenceEmbedding(),

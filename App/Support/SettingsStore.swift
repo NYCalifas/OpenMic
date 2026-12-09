@@ -34,6 +34,11 @@ struct SettingsStore: @unchecked Sendable {
         TranscriptCleanupMode(rawValue: defaults.string(forKey: SettingsKey.transcriptCleanup) ?? "") ?? .default
     }
 
+    /// Settings › Transcripts › Transcription engine (default Apple).
+    var transcriptionEngine: TranscriptionEngine {
+        TranscriptionEngine.stored(defaults.string(forKey: SettingsKey.transcriptionEngine))
+    }
+
     /// Settings › Summaries › Check against transcript (default on).
     var checkSummaries: Bool { defaults.object(forKey: SettingsKey.checkSummaries) as? Bool ?? true }
 
