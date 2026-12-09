@@ -354,6 +354,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Next build",
+      "title": "Relabel after naming",
+      "detail": [
+        "Same voice takes the name",
+        "Strong matches only, Undo"
+      ]
+    },
+    {
       "title": "App health (MetricKit)",
       "when": "Next build",
       "stage": "dec6",

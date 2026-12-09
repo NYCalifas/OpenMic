@@ -19,6 +19,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.watchFlagStyle) private var watchFlagStyle: WatchFlagStyle = .default
     @AppStorage(SettingsKey.recognizeOthers) private var recognizeOthers = false
     @AppStorage(SettingsKey.voiceLearning) private var voiceLearning = false
+    @AppStorage(SettingsKey.voiceMatch) private var voiceMatch: VoiceMatchLevel = .default
     @State private var confirmDeleteAll = false
     @State private var remindersDenied = false
     @AppStorage(SettingsKey.calendarMeetings) private var calendarOn = false
@@ -132,12 +133,19 @@ struct SettingsView: View {
                     Toggle("Use voice to learn who's speaking", isOn: Binding(
                         get: { voiceLearning },
                         set: { voiceLearning = $0; coordinator.expireLearningAudio() }))
+                    Picker("Voice match", selection: $voiceMatch) {
+                        ForEach(VoiceMatchLevel.allCases) { level in
+                            Text(level.title).tag(level)
+                        }
+                    }
                 } header: {
                     Text("Learning Voices")
                 } footer: {
                     Text("""
                         Keeps each conversation's audio on this iPhone for 24 hours, so choosing "This is me" or \
                         naming someone can teach OpenMic that voice. Then the audio is deleted, unless you keep audio recordings.
+                        Voice match: when you name someone, other lines that sound like them take the name too. \
+                        Stricter changes fewer lines; More matches catches more but may mislabel. You can always undo.
                         """)
                 }
 

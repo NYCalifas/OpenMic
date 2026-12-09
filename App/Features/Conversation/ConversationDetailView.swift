@@ -720,6 +720,7 @@ struct ConversationDetailView: View {
     /// Someone new is asked about once, because their voice needs their consent.
     private func teach(_ key: String) {
         let name = conversation.speakerName(for: key)
+        relabel(toward: key)
         Task {
             switch await coordinator.teachVoice(of: key, in: conversation) {
             case .learned:
@@ -743,6 +744,26 @@ struct ConversationDetailView: View {
                         + "Turn on Settings › Learning Voices to keep audio for 24 hours."
                 }
             }
+        }
+    }
+
+    /// The rest of the conversation follows a name by voice only: matching lines take it,
+    /// flash briefly, and an Undo toast says how many (Harvey chose this 2026-12-09).
+    private func relabel(toward key: String) {
+        let name = conversation.speakerName(for: key)
+        let shown = name == TaskOwner.me ? "you" : name
+        Task {
+            let changes = await coordinator.relabelByVoice(toward: key, in: conversation)
+            guard !changes.isEmpty else { return }
+            let ids = Set(changes.map(\.lineID))
+            withAnimation(.snappy) { highlighted.formUnion(ids) }
+            let count = changes.count == 1 ? "1 line" : "\(changes.count) lines"
+            completion.showUndo(message: "Also labeled \(count) as \(shown) by voice", symbol: "person.wave.2.fill") {
+                coordinator.undoRelabel(changes, in: conversation)
+                withAnimation(.snappy) { highlighted.subtract(ids) }
+            }
+            try? await Task.sleep(for: .seconds(2))
+            withAnimation(.smooth) { highlighted.subtract(ids) }
         }
     }
 
@@ -815,6 +836,7 @@ struct ConversationDetailView: View {
             coordinator.speakerNamesChanged(in: conversation)     // Ask searches by the new name
             // Marking yourself teaches OpenMic your voice (while this conversation's audio exists).
             if isMe { coordinator.learnVoice(from: conversation, speakerKey: key) }
+            if !trimmed.isEmpty { relabel(toward: key) }     // same voice elsewhere follows the name
         }
         if !conversation.summary.isEmpty { conversation.needsSummaryUpdate = true }
     }
