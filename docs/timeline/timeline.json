@@ -326,7 +326,7 @@
     {
       "stage": "dec6",
       "status": "shipped",
-      "when": "Next build",
+      "when": "Build 202612081438",
       "title": "Play lines + audio retention",
       "detail": [
         "Tap a line to hear it",
@@ -336,7 +336,7 @@
     {
       "stage": "dec6",
       "status": "shipped",
-      "when": "Next build",
+      "when": "Build 202612081438",
       "title": "Ask by meaning",
       "detail": [
         "Bundled MiniLM model",
@@ -356,7 +356,7 @@
     {
       "stage": "dec6",
       "status": "shipped",
-      "when": "Next build",
+      "when": "Build 202612090347",
       "title": "Relabel after naming",
       "detail": [
         "Same voice takes the name",
@@ -440,7 +440,7 @@
       "title": "Legal + privacy review",
       "detail": [
         "Voiceprint consent (BIPA)",
-        "Privacy policy, labels, icon"
+        "Privacy policy, App Store labels"
       ]
     },
     {

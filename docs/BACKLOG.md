@@ -2,7 +2,7 @@
 
 Ideas and decisions parked for later. Move an item into a PR when it's picked up, and remove it (or mark it built) in the same PR.
 
-Last reviewed against `main`, the CHANGELOG and the timeline on 2026-12-08 (through PR 10).
+Last reviewed against `main`, the CHANGELOG and the timeline on 2026-12-09 (through PR 20 and App health, TestFlight 202612090548).
 
 ## Release
 - **Privacy policy and legal review of voiceprint consent before public launch.** Remembering other people's voices uses an in-app checkbox ("I confirm [name] agreed to be recognized") for personal testing. Before launch, get counsel to review it against biometric laws (Illinois BIPA, Texas CUBI, Washington), write the retention and deletion policy, and update the privacy policy and App Store privacy labels.
@@ -35,11 +35,14 @@ Last reviewed against `main`, the CHANGELOG and the timeline on 2026-12-08 (thro
 ## Ask
 - ~~**Smarter Ask: matching by meaning.**~~ Built 2026-12-08 with a bundled MiniLM model (Harvey chose it over Apple's NLContextualEmbedding and an AI re-check). Still open: an on-device AI re-check of the top 20 passages if answers need it.
 
+## AI providers (roadmap, plan §3a)
+- **Cloud summaries (Apple Private Cloud Compute).** Hidden since 2026-12-08 (Harvey chose to hide the switch): it needs Apple's managed entitlement. Revisit by applying at developer.apple.com/private-cloud-compute (free; Small Business Program, under 2M downloads).
+- **Bring your own AI (Phase 2).** Use an API key the user already pays for (stored in Keychain), and Sign in with ChatGPT for Plus/Pro plans. Text only, opt-in.
+- **MCP connector (Phase 4).** Let the user's Claude or ChatGPT app ask questions about their day.
+
 ## Capture
-- **More uses for kept audio.** Mostly done (PR 10, merged 2026-12-08): tap a line to hear it, and the Keep audio switch became Settings › Privacy › "Delete audio after" (Right away … Never). Find Speakers Again (build 202612080506) re-runs the voice split, and tagging a line teaches that voice (build 202612080555). Still open:
+- **More uses for kept audio.** Mostly done: tap a line to hear it and Settings › Privacy › "Delete audio after" (PR 10, build 202612081438; Play stays hidden until audio is kept 7 days or longer, PR 14, build 202612081804), with a storage estimate under the setting. Find Speakers Again re-runs the voice split (build 202612080506), and tagging a line teaches that voice (build 202612080555). Still open:
   - Re-transcribe an old conversation with a better model.
-  - Show the storage cost next to the setting (about 12 GB a year at 3 h/day if audio is never deleted).
-  - **Approved (Harvey 2026-12-08):** after you name someone, relabel the rest of that conversation right away, as long as it's accurate (strong matches only). Today the voice is only learned for next time. Being built in the app thread.
 - **Auto-delete short empty conversations: a Settings choice? (review later)** Already built-in, with no setting: a conversation with fewer than 8 words after transcription is deleted with its audio (`ConversationProcessor.minimumWords`). Harvey 2026-12-08: review later. Details below are parked until then.
   - Proposed rule, delete only if all of these are true:
     - 19 seconds or shorter.
