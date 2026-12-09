@@ -69,6 +69,10 @@ struct OpenMicApp: App {
                         OnboardingView { needsConsent = false }
                             .environment(session.coordinator)
                     }
+                    .onReceive(NotificationCenter.default.publisher(
+                        for: UIDevice.batteryStateDidChangeNotification)) { _ in
+                        session.coordinator.chargerChanged()      // waiting Re-transcribes start on the charger
+                    }
                     .task {
                         // Resume if iOS closed the app mid-listening (never before consent).
                         await session.coordinator.recoverSetAsideStores()

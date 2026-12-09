@@ -51,6 +51,8 @@ struct TranscribedLine: Sendable, Equatable {
     let start: TimeInterval
     let end: TimeInterval
     let text: String
+    /// The engine that heard it (shown as a tag on the conversation).
+    var engine: TranscriptionEngine = .apple
 }
 
 protocol TranscriptionProviding: Sendable {

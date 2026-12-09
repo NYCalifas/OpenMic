@@ -51,6 +51,10 @@ public enum SettingsKey {
     public static let transcriptStyle = "transcriptStyle"
     /// TranscriptCleanupMode raw value (absent = .smart).
     public static let transcriptCleanup = "transcriptCleanup"
+    /// TranscriptionEngine raw value; Apple when unset. Used for new conversations and Re-transcribe.
+    public static let transcriptionEngine = "transcriptionEngine"
+    /// Folder of the downloaded Whisper model (relative to Application Support).
+    public static let whisperModelFolder = "whisperModelFolder"
     /// Check summaries against the transcript (absent = on).
     public static let checkSummaries = "checkSummaries"
     /// DismissedTasks JSON: to-dos the user marked "Not a to-do" (similar ones are skipped).

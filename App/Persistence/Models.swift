@@ -76,6 +76,13 @@ final class Conversation {
     /// The Place this conversation belongs to (PlaceBook, on device).
     var placeID: UUID?
 
+    /// TranscriptionEngine raw value of the engine that wrote the transcript (nil = Apple, before 2026-12-09).
+    var transcriptionEngineRaw: String?
+    /// Re-transcribe was asked for and waits for the charger (Settings › Transcripts or the ••• menu).
+    var retranscribeRequestedAt: Date?
+    /// RetranscribeUndo JSON of the transcript before the last Re-transcribe (Undo).
+    @Attribute(.externalStorage) var previousTranscript: Data?
+
     @Relationship(deleteRule: .cascade, inverse: \TranscriptSegment.conversation)
     var segments: [TranscriptSegment] = []
 
@@ -86,6 +93,10 @@ final class Conversation {
         self.startedAt = startedAt
         self.endedAt = startedAt
     }
+
+    var transcriptionEngine: TranscriptionEngine { TranscriptionEngine.stored(transcriptionEngineRaw) }
+    /// Re-transcribe needs the audio, which "Delete audio after" may have removed.
+    var canRetranscribe: Bool { !audioClips.isEmpty && !segments.isEmpty && status == .summarized && !isArchived }
 
     var status: ConversationStatus {
         get { ConversationStatus(rawValue: statusRaw) ?? .recording }

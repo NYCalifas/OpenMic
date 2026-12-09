@@ -213,6 +213,7 @@ final class ConversationProcessor {
             if deps.conditions.isCharging { resetFailedClips(olderThan: 3600) }   // retry by themselves while charging
             try await processQueue()
             await retryWaitingSummaries()
+            if deps.conditions.isCharging { await runRetranscribeQueue(fromProcessing: true) }
         } catch is CancellationError {
             log.info("Processing cancelled (will resume next time)")
         } catch let error as OpenMicError {
@@ -356,6 +357,7 @@ final class ConversationProcessor {
             }.value
             guard !samples.isEmpty else { return false }
             let lines = try await deps.transcriber.transcribe(samples: samples, vocabulary: hints)
+            if let engine = lines.first?.engine { conversation.transcriptionEngineRaw = engine.rawValue }
             let timeline = ClipTimeline(window.compactMap { clip in
                 offsets[clip.fileName].map { ClipTimeline.Clip(id: clip.fileName, offset: $0, startedAt: clip.startedAt) }
             })
@@ -383,6 +385,7 @@ final class ConversationProcessor {
         do {
             let lines = try await deps.transcriber.transcribe(fileURL: deps.audioStore.url(for: item.fileName),
                                                               vocabulary: hints)
+            if let engine = lines.first?.engine { conversation.transcriptionEngineRaw = engine.rawValue }
             for line in lines {
                 let segment = TranscriptSegment(startedAt: item.startedAt.addingTimeInterval(line.start),
                                                 endedAt: item.startedAt.addingTimeInterval(line.end),
@@ -516,6 +519,186 @@ final class ConversationProcessor {
     /// Re-run after the user renames speakers or corrects the transcript.
     /// Pinned or edited sentences and the user's to-do state are kept (SummaryMerge).
     func resummarize(_ conversation: Conversation) async {
+        await summarize(conversation)
+        save()
+    }
+
+    // MARK: Re-transcribe
+
+    /// The conversation being re-transcribed now and how far along it is (0...1).
+    private(set) var retranscribing: (id: UUID, fraction: Double)?
+    private var isRetranscribing = false
+
+    /// Conversations that still have their audio, so they can be re-transcribed.
+    func retranscribeCandidates() -> [Conversation] {
+        let summarized = ConversationStatus.summarized.rawValue
+        let done = (try? context.fetch(FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.statusRaw == summarized && !$0.isArchived },
+            sortBy: [SortDescriptor(\.startedAt, order: .reverse)]))) ?? []
+        return done.filter(\.canRetranscribe)
+    }
+
+    /// Conversations waiting for the charger to be re-transcribed.
+    func retranscribeQueueCount() -> Int {
+        (try? context.fetchCount(retranscribeQueueDescriptor())) ?? 0
+    }
+
+    /// Queues one conversation. It runs now if the iPhone is charging, otherwise on the next charge.
+    func requestRetranscribe(_ conversation: Conversation) {
+        guard conversation.canRetranscribe else { return }
+        conversation.retranscribeRequestedAt = deps.now()
+        save()
+        startRetranscribingIfCharging()
+    }
+
+    /// Settings › Transcripts › Re-transcribe kept audio. Returns how many were queued.
+    @discardableResult
+    func requestRetranscribeAll() -> Int {
+        let candidates = retranscribeCandidates()
+        for conversation in candidates where conversation.retranscribeRequestedAt == nil {
+            conversation.retranscribeRequestedAt = deps.now()
+        }
+        save()
+        startRetranscribingIfCharging()
+        return candidates.count
+    }
+
+    func cancelRetranscribe(_ conversation: Conversation) {
+        conversation.retranscribeRequestedAt = nil
+        save()
+    }
+
+    func cancelAllRetranscribes() {
+        for conversation in (try? context.fetch(retranscribeQueueDescriptor())) ?? [] {
+            conversation.retranscribeRequestedAt = nil
+        }
+        save()
+    }
+
+    private func startRetranscribingIfCharging() {
+        guard deps.conditions.isCharging, !deps.conditions.thermalIsSerious else {
+            deps.background.scheduleProcessing()
+            return
+        }
+        Task { await runRetranscribeQueue() }
+    }
+
+    /// Works through the queue, newest first, while the iPhone stays on the charger.
+    func runRetranscribeQueue(fromProcessing: Bool = false) async {
+        guard !isRetranscribing else { return }
+        isRetranscribing = true
+        defer { isRetranscribing = false }
+        while !Task.isCancelled, deps.conditions.isCharging, !deps.conditions.thermalIsSerious {
+            // New audio first: re-transcribing never holds up today's conversations.
+            while !fromProcessing, isProcessing, !Task.isCancelled { try? await Task.sleep(for: .seconds(5)) }
+            guard let next = try? context.fetch(retranscribeQueueDescriptor()).first else { return }
+            if await !retranscribe(next) { next.retranscribeRequestedAt = nil; save() }
+        }
+        if retranscribeQueueCount() > 0 { deps.background.scheduleProcessing() }
+    }
+
+    private func retranscribeQueueDescriptor() -> FetchDescriptor<Conversation> {
+        FetchDescriptor<Conversation>(predicate: #Predicate { $0.retranscribeRequestedAt != nil },
+                                      sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
+    }
+
+    /// Transcribes the kept audio again with the engine in Settings, then redoes cleanup,
+    /// summary, to-dos and search. Edited lines, speaker names and pins are kept, and the
+    /// old transcript is saved for Undo. Returns false if it couldn't run.
+    @discardableResult
+    func retranscribe(_ conversation: Conversation) async -> Bool {
+        guard !conversation.isGone, conversation.canRetranscribe else { return false }
+        let id = conversation.id
+        retranscribing = (id, 0)
+        defer { retranscribing = nil }
+
+        let clips = conversation.audioClips.sorted { $0.startedAt < $1.startedAt }
+        let windows = SpeakerWindows.plan(clips.map { (id: $0, duration: $0.endedAt.timeIntervalSince($0.startedAt)) },
+                                          maxDuration: Self.diarizationWindow)
+        let hints = recognitionHints(for: conversation)
+        var heard: [Retranscription.NewLine] = []
+        var usedWhisper = false
+        do {
+            for (number, window) in windows.enumerated() {
+                try Task.checkCancellation()
+                let store = deps.audioStore
+                let (samples, offsets) = try await Task.detached(priority: .utility) {
+                    try store.loadSamples(of: window)
+                }.value
+                guard !samples.isEmpty else { continue }
+                let lines = try await deps.transcriber.transcribe(samples: samples, vocabulary: hints)
+                let timeline = ClipTimeline(window.compactMap { clip in
+                    offsets[clip.fileName].map { ClipTimeline.Clip(id: clip.fileName, offset: $0, startedAt: clip.startedAt) }
+                })
+                for line in lines {
+                    guard let start = timeline.date(at: line.start), let end = timeline.date(at: line.end) else { continue }
+                    heard.append(.init(start: start, end: max(start, end), text: line.text))
+                    usedWhisper = usedWhisper || line.engine == .whisper
+                }
+                retranscribing = (id, Double(number + 1) / Double(max(windows.count, 1)))
+            }
+        } catch {
+            log.error("Re-transcribe failed: \(error.localizedDescription)")
+            return false
+        }
+        guard !conversation.isGone,
+              Chunker.wordCount(heard.map(\.text).joined(separator: " ")) >= Self.minimumWords else { return false }
+
+        let old = conversation.orderedSegments
+        let snapshot = RetranscribeUndo(engine: conversation.transcriptionEngine, lines: old.map {
+            .init(start: $0.startedAt, end: $0.endedAt, text: $0.text, speakerKey: $0.speakerKey,
+                  originalText: $0.originalText, cleanedByOpenMic: $0.cleanedByOpenMic,
+                  keepAsHeard: $0.keepAsHeard, recordedOnWatch: $0.recordedOnWatch)
+        })
+        let merged = Retranscription.merge(old: old.map {
+            .init(start: $0.startedAt, end: $0.endedAt, text: $0.text, speakerKey: $0.speakerKey,
+                  isUserEdited: $0.isUserEdited)
+        }, new: heard)
+        let hadSpeakers = old.contains { $0.speakerKey != nil }
+        old.forEach { context.delete($0) }
+        save()
+        for line in merged {
+            let segment = TranscriptSegment(startedAt: line.start, endedAt: line.end, text: line.text,
+                                            speakerKey: line.speakerKey)
+            if let index = line.keptOldIndex {
+                let kept = snapshot.lines[index]
+                segment.originalText = kept.originalText
+                segment.keepAsHeard = kept.keepAsHeard
+            }
+            segment.recordedOnWatch = clips.first { line.start >= $0.startedAt.addingTimeInterval(-0.5) && line.start <= $0.endedAt }
+                .map { WatchClip.isWatchFile($0.fileName) } ?? false
+            segment.conversation = conversation
+            context.insert(segment)
+        }
+        conversation.previousTranscript = snapshot.encoded()
+        conversation.transcriptionEngineRaw = (usedWhisper ? TranscriptionEngine.whisper : .apple).rawValue
+        conversation.retranscribeRequestedAt = nil
+        save()
+        if !hadSpeakers { await labelSpeakers(in: conversation) }
+        await cleanTranscript(of: conversation)
+        await summarize(conversation)        // keeps pins and to-dos; re-indexes Ask
+        save()
+        return true
+    }
+
+    /// Puts back the transcript from before the last Re-transcribe, then re-summarizes.
+    func undoRetranscribe(_ conversation: Conversation) async {
+        guard !conversation.isGone, let snapshot = RetranscribeUndo.decode(conversation.previousTranscript) else { return }
+        conversation.segments.forEach { context.delete($0) }
+        save()
+        for line in snapshot.lines {
+            let segment = TranscriptSegment(startedAt: line.start, endedAt: line.end, text: line.text,
+                                            speakerKey: line.speakerKey)
+            segment.originalText = line.originalText
+            segment.cleanedByOpenMic = line.cleanedByOpenMic
+            segment.keepAsHeard = line.keepAsHeard
+            segment.recordedOnWatch = line.recordedOnWatch
+            segment.conversation = conversation
+            context.insert(segment)
+        }
+        conversation.transcriptionEngineRaw = snapshot.engine.rawValue
+        conversation.previousTranscript = nil
+        save()
         await summarize(conversation)
         save()
     }

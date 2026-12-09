@@ -27,6 +27,10 @@ packages:
   FluidAudio:
     url: https://github.com/FluidInference/FluidAudio.git
     from: "0.17.7"
+  # Whisper transcription engine (Settings › Transcripts). MIT license, see THIRD_PARTY_NOTICES.md.
+  WhisperKit:
+    url: https://github.com/argmaxinc/WhisperKit.git
+    from: "1.1.1"
 targets:
   OpenMic:
     type: application
@@ -41,6 +45,8 @@ targets:
     dependencies:
       - package: OpenMicCore
       - package: FluidAudio
+      - package: WhisperKit
+        product: WhisperKit
       - target: OpenMicWidgets
         embed: true
       # Apple Watch app (installs on the paired Watch from the iPhone build).
