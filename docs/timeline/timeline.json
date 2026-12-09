@@ -356,7 +356,7 @@
     {
       "stage": "dec6",
       "status": "shipped",
-      "when": "Next build",
+      "when": "Build 202612090347",
       "title": "Relabel after naming",
       "detail": [
         "Same voice takes the name",
