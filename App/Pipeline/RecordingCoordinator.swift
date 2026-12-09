@@ -334,6 +334,15 @@ final class RecordingCoordinator {
         return result
     }
 
+    /// After naming a speaker: lines with the same voice follow (see ConversationProcessor.relabelByVoice).
+    func relabelByVoice(toward key: String, in conversation: Conversation) async -> [ConversationProcessor.Relabel] {
+        await processor.relabelByVoice(toward: key, in: conversation)
+    }
+
+    func undoRelabel(_ changes: [ConversationProcessor.Relabel], in conversation: Conversation) {
+        processor.undoRelabel(changes, in: conversation)
+    }
+
     /// Learns the voice behind lines you labeled by hand (see ConversationProcessor.teachVoice).
     func teachVoice(of key: String, in conversation: Conversation) async -> ConversationProcessor.TeachResult {
         let result = await processor.teachVoice(of: key, in: conversation)

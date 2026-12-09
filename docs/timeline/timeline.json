@@ -354,13 +354,13 @@
       ]
     },
     {
-      "stage": "next",
-      "status": "next",
-      "when": "Approved",
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Next build",
       "title": "Relabel after naming",
       "detail": [
-        "Name one line, fix the rest",
-        "Strong voice matches only"
+        "Same voice takes the name",
+        "Strong matches only, Undo"
       ]
     },
     {

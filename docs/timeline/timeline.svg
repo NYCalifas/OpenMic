@@ -18,15 +18,15 @@
 <text x="858" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">Phase 1 foundation</text>
 <rect x="1014" y="248" width="888" height="28" rx="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
 <text x="1458" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">TestFlight builds 1-14</text>
-<rect x="1914" y="248" width="2988" height="28" rx="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
-<text x="3408" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">Watch + summaries</text>
-<rect x="4914" y="248" width="588" height="28" rx="14" fill="#FEF3C7" stroke="#D97706" stroke-width="1.5"/>
-<text x="5208" y="267" font-size="13" font-weight="700" fill="#D97706" text-anchor="middle">Next (approved)</text>
+<rect x="1914" y="248" width="3138" height="28" rx="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
+<text x="3483" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">Watch + summaries</text>
+<rect x="5064" y="248" width="438" height="28" rx="14" fill="#FEF3C7" stroke="#D97706" stroke-width="1.5"/>
+<text x="5283" y="267" font-size="13" font-weight="700" fill="#D97706" text-anchor="middle">Next (approved)</text>
 <rect x="5514" y="248" width="888" height="28" rx="14" fill="#E5E7EB" stroke="#6B7280" stroke-width="1.5"/>
 <text x="5958" y="267" font-size="13" font-weight="700" fill="#6B7280" text-anchor="middle">Roadmap</text>
-<line x1="4908" y1="212" x2="4908" y2="312" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="5 4"/>
-<path d="M4908 253 l9 9 l-9 9 l-9 -9 z" fill="#DC2626"/>
-<text x="4900" y="224" font-size="13" font-weight="700" fill="#DC2626" text-anchor="end">Today</text>
+<line x1="5058" y1="212" x2="5058" y2="312" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="5 4"/>
+<path d="M5058 253 l9 9 l-9 9 l-9 -9 z" fill="#DC2626"/>
+<text x="5050" y="224" font-size="13" font-weight="700" fill="#DC2626" text-anchor="end">Today</text>
 <line x1="183" y1="192" x2="183" y2="248" stroke="#2563EB" stroke-width="1.5"/>
 <circle cx="183" cy="248" r="4.5" fill="#2563EB"/>
 <rect x="48" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
@@ -283,14 +283,14 @@
 <text x="4716" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Liquid Glass app icon</text>
 <text x="4716" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Glass card + wave (option D)</text>
 <text x="4716" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Default, Dark, Tinted, Clear</text>
-<line x1="4983" y1="192" x2="4983" y2="248" stroke="#D97706" stroke-width="1.5"/>
-<circle cx="4983" cy="248" r="4.5" fill="#D97706"/>
-<rect x="4848" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
-<rect x="4848" y="96" width="6" height="96" rx="3" fill="#D97706"/>
-<text x="4866" y="118" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">33. Approved</text>
+<line x1="4983" y1="192" x2="4983" y2="248" stroke="#2563EB" stroke-width="1.5"/>
+<circle cx="4983" cy="248" r="4.5" fill="#2563EB"/>
+<rect x="4848" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+<rect x="4848" y="96" width="6" height="96" rx="3" fill="#2563EB"/>
+<text x="4866" y="118" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">33. Next build</text>
 <text x="4866" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Relabel after naming</text>
-<text x="4866" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Name one line, fix the rest</text>
-<text x="4866" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Strong voice matches only</text>
+<text x="4866" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Same voice takes the name</text>
+<text x="4866" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Strong matches only, Undo</text>
 <line x1="5133" y1="276" x2="5133" y2="332" stroke="#D97706" stroke-width="1.5"/>
 <circle cx="5133" cy="276" r="4.5" fill="#D97706"/>
 <rect x="4998" y="332" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>

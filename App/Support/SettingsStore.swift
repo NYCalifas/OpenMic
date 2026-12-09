@@ -19,6 +19,8 @@ struct SettingsStore: @unchecked Sendable {
     /// Audio stays after processing (anything but "Right away").
     var keepsAudio: Bool { audioRetention != .rightAway }
     var voiceLearning: Bool { defaults.bool(forKey: SettingsKey.voiceLearning) }
+    /// Settings › Learning Voices › Voice match (Balanced when unset).
+    var voiceMatch: VoiceMatchLevel { VoiceMatchLevel.stored(defaults.string(forKey: SettingsKey.voiceMatch)) }
     /// Delete transcripts after: 30 days by default; 0 = Never.
     var retentionDays: Int {
         defaults.object(forKey: SettingsKey.retentionDays) == nil ? 30 : defaults.integer(forKey: SettingsKey.retentionDays)

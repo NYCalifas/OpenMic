@@ -1067,6 +1067,74 @@ final class ConversationProcessor {
         return await rememberVoice(of: name, from: conversation, speakerKey: key) == .noAudio ? .noAudio : .learned
     }
 
+    /// One line moved to a new speaker, with the speaker it had before (for Undo).
+    struct Relabel: Equatable, Sendable {
+        let lineID: UUID
+        let previousKey: String?
+    }
+
+    /// After you name a speaker (Harvey 2026-12-08): the rest of this conversation
+    /// follows right away, but only by voice. Unnamed speakers and runs of Unknown lines
+    /// whose voice is a strong match (≥ 0.72, the same bar as "Me") for this speaker,
+    /// and closer to them than to anyone else named here, take the name. Never by position.
+    func relabelByVoice(toward key: String, in conversation: Conversation,
+                        threshold: Float? = nil) async -> [Relabel] {
+        let bar = threshold ?? deps.settings.voiceMatch.threshold
+        guard !conversation.isGone, let name = conversation.speakerNames[key], !name.isEmpty,
+              !conversation.audioClips.isEmpty, let target = await voice(of: key, in: conversation) else { return [] }
+        let present = Set(conversation.segments.compactMap(\.speakerKey))
+        let named = present.filter { !(conversation.speakerNames[$0] ?? "").isEmpty }
+        var namedVoices: [String: [Float]] = [key: target]
+        for other in named.sorted() where other != key {
+            if let voice = await voice(of: other, in: conversation) { namedVoices[other] = voice }
+        }
+        func belongs(_ voice: [Float]) -> Bool {
+            VoiceByLine.match(voice, among: namedVoices, threshold: bar)?.key == key
+        }
+
+        var changes: [Relabel] = []
+        // Whole unnamed speakers ("Speaker 2") with the same voice.
+        for other in present.subtracting(named).sorted() {
+            let lines = conversation.segments.filter { $0.speakerKey == other }
+            guard let voice = await voice(ofLines: lines, in: conversation, minimumSeconds: VoiceByLine.minimumDuration),
+                  belongs(voice) else { continue }
+            for segment in conversation.segments where segment.speakerKey == other {
+                changes.append(Relabel(lineID: segment.id, previousKey: other))
+                segment.speakerKey = key
+            }
+        }
+        // Runs of Unknown lines, each judged by its own voice.
+        let ordered = conversation.orderedSegments
+        let origin = conversation.startedAt
+        let lines = ordered.map { (id: $0.id, start: $0.startedAt.timeIntervalSince(origin),
+                                   end: $0.endedAt.timeIntervalSince(origin), labeled: $0.speakerKey != nil) }
+        let byID = Dictionary(ordered.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for span in VoiceByLine.spans(lines) {
+            let members = span.lineIDs.compactMap { byID[$0] }
+            guard let voice = await voice(ofLines: members, in: conversation, minimumSeconds: VoiceByLine.minimumDuration),
+                  belongs(voice) else { continue }
+            for segment in members where segment.speakerKey == nil {
+                changes.append(Relabel(lineID: segment.id, previousKey: nil))
+                segment.speakerKey = key
+            }
+        }
+        if !changes.isEmpty {
+            conversation.speakerIssue = nil
+            transcriptChanged(conversation)
+        }
+        return changes
+    }
+
+    /// Undo for `relabelByVoice`: puts the lines back with their previous speakers.
+    func undoRelabel(_ changes: [Relabel], in conversation: Conversation) {
+        guard !changes.isEmpty, !conversation.isGone else { return }
+        let previous = Dictionary(changes.map { ($0.lineID, $0.previousKey) }, uniquingKeysWith: { first, _ in first })
+        for segment in conversation.segments {
+            if let key = previous[segment.id] { segment.speakerKey = key }
+        }
+        transcriptChanged(conversation)
+    }
+
     /// "Find Speakers Again": separates voices again while the audio is still held,
     /// keeping any names already given. Returns the issue left, if any.
     @discardableResult
@@ -1171,7 +1239,12 @@ final class ConversationProcessor {
     /// One speaker's average voice, from this conversation's audio (only while it still
     /// exists). Uses that speaker's lines only, capped at 2 minutes.
     private func voice(of key: String, in conversation: Conversation) async -> [Float]? {
-        let lines = conversation.segments.filter { $0.speakerKey == key }
+        await voice(ofLines: conversation.segments.filter { $0.speakerKey == key }, in: conversation)
+    }
+
+    /// The main voice heard in these lines, if there's at least `minimumSeconds` of audio.
+    private func voice(ofLines lines: [TranscriptSegment], in conversation: Conversation,
+                       minimumSeconds: Double = 3) async -> [Float]? {
         let clips = conversation.audioClips.filter { clip in
             lines.contains { $0.startedAt >= clip.startedAt.addingTimeInterval(-0.5) && $0.startedAt <= clip.endedAt }
         }.sorted { $0.startedAt < $1.startedAt }
@@ -1194,7 +1267,7 @@ final class ConversationProcessor {
                 let to = min(all.count, Int((offset + line.endedAt.timeIntervalSince(clip.startedAt)) * rate))
                 if from < to { samples.append(contentsOf: all[from..<to]) }
             }
-            guard samples.count >= Int(AudioFormat.sampleRate * 3) else { return nil }   // too little to learn from
+            guard samples.count >= Int(AudioFormat.sampleRate * minimumSeconds) else { return nil }   // too little to go on
             return try await dominantVoice(in: samples)
         } catch {
             log.error("Couldn't read a voice: \(error.localizedDescription)")
@@ -1205,10 +1278,10 @@ final class ConversationProcessor {
     private func dominantVoice(in samples: [Float]) async throws -> [Float]? {
         let result = try await deps.diarizer.diarizeWithVoices(samples: samples)
         let talk = Dictionary(result.turns.map { ($0.speakerKey, $0.end - $0.start) }, uniquingKeysWith: +)
-        guard let main = talk.max(by: { $0.value < $1.value })?.key, let voice = result.voices[main], !voice.isEmpty else {
-            return nil
-        }
-        return voice
+        // Only speakers the diarizer returned a voice for; ties go to the lower key so the pick is repeatable.
+        let voiced = talk.filter { !(result.voices[$0.key] ?? []).isEmpty }
+        guard let main = voiced.max(by: { ($0.value, $1.key) < ($1.value, $0.key) })?.key else { return nil }
+        return result.voices[main]
     }
 
     // MARK: Index
