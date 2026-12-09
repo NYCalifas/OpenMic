@@ -295,7 +295,7 @@
 <circle cx="5133" cy="276" r="4.5" fill="#2563EB"/>
 <rect x="4998" y="332" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
 <rect x="4998" y="332" width="6" height="96" rx="3" fill="#2563EB"/>
-<text x="5016" y="354" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">34. Next build</text>
+<text x="5016" y="354" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">34. Build 202612090548</text>
 <text x="5016" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">App health (MetricKit)</text>
 <text x="5016" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Why iOS stopped the app</text>
 <text x="5016" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">15 Pro check, shareable</text>
