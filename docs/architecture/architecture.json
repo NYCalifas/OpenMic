@@ -347,6 +347,17 @@
         "TranscriptPlayer (AVAudioPlayer)",
         "Kept clips; 1x / 1.5x / 2x"
       ]
+    },
+    {
+      "id": "health",
+      "row": 9,
+      "col": 3,
+      "kind": "feature",
+      "name": "App health (MetricKit)",
+      "lines": [
+        "Why iOS stopped the app, CPU,",
+        "memory, hangs; Share CSV + JSON"
+      ]
     }
   ],
   "edges": [

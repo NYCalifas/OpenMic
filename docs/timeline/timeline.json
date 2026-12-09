@@ -364,6 +364,16 @@
       ]
     },
     {
+      "title": "App health (MetricKit)",
+      "when": "Next build",
+      "stage": "dec6",
+      "status": "shipped",
+      "detail": [
+        "Why iOS stopped the app",
+        "15 Pro check, shareable"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",

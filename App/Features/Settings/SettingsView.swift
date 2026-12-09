@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(RecordingCoordinator.self) private var coordinator
+    @Environment(MetricKitCollector.self) private var health: MetricKitCollector?
     @AppStorage(SettingsKey.processingMode) private var mode: ProcessingMode = .live
     @AppStorage(SettingsKey.keepAudio) private var keepAudio = false
     @AppStorage(SettingsKey.audioRetention) private var audioRetentionRaw = ""
@@ -72,6 +73,13 @@ struct SettingsView: View {
                     } label: {
                         LabeledContent("Battery test results",
                                        value: coordinator.batteryLogger.isRunning ? "Running" : "")
+                    }
+                    if let health {
+                        NavigationLink {
+                            AppHealthView(collector: health)
+                        } label: {
+                            LabeledContent("App health", value: health.log.headline)
+                        }
                     }
                 } header: {
                     Text("Battery")

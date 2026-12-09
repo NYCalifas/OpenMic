@@ -31,6 +31,7 @@ Reference for what the app does, how each part works, and why it was built that 
 | Recovery | `ListeningSupervisor` state machine: calls, Siri, route changes, media resets. Auto-resume checks every 5 s; asks for a tap after 30 min. | iOS only starts the mic in the foreground, so every pause path ends in a tap or auto-resume. |
 | Gap markers | "Paused 2:14–2:31 PM (Phone call / AirPods disconnected / Mic muted / Another app)". A "Listening stopped" notification fires after 3 min with no heartbeat. | The user always knows what wasn't recorded. |
 | Battery test | Settings › Battery test results logs battery, uptime, thermal state and interruptions every 15 min; CSV export. Goal ≤ 20% per 12 h, ≥ 95% uptime. | Phase 0 proof that all-day listening is viable. |
+| App health (MetricKit) | Settings › Battery › App health. `MetricKitCollector` subscribes to `MXMetricManager` at launch (after first unlock) and also reads past payloads. Daily metrics: foreground/background exits by reason, CPU time, peak memory, background audio time. Diagnostics on next launch: crashes, hangs, CPU and disk-write exceptions, slow launches. Summary in core `HealthLog` (60 days, 300 events) at App Support/Diagnostics/app-health.json, newest 40 raw payloads beside it; Share exports CSV + JSON. | Shows when and why iOS stops OpenMic in the background, which TestFlight crash reports miss. Used to diagnose before fixing (iPhone 15 Pro audit 2026-12-09). |
 
 ## 4. Transcription
 - Apple `SpeechAnalyzer` / `SpeechTranscriber`, on device, no cost.
