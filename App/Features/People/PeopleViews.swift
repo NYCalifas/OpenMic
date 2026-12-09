@@ -35,6 +35,19 @@ final class PeopleStore {
         persist()
     }
 
+    /// Consent to recognize their voice, kept on their profile (asked once).
+    @discardableResult
+    func recordVoiceConsent(name: String, at date: Date = .now) -> Person? {
+        let person = book.recordVoiceConsent(name: name, at: date)
+        persist()
+        return person
+    }
+
+    func clearVoiceConsent(_ id: UUID) {
+        book.clearVoiceConsent(id)
+        persist()
+    }
+
     func removeAll() {
         book = PeopleBook()
         defaults.removeObject(forKey: SettingsKey.peopleBook)
@@ -216,7 +229,7 @@ struct PeopleListView: View {
                 }
                 .foregroundStyle(.primary)
                 .swipeActions {
-                    Button("Remove", systemImage: "trash", role: .destructive) { coordinator.people.remove(person.id) }
+                    Button("Remove", systemImage: "trash", role: .destructive) { coordinator.removePerson(person) }
                 }
             }
         }

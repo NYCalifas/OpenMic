@@ -28,9 +28,6 @@ struct ConversationDetailView: View {
     @State private var findingSpeakers = false
     /// Learning notices already shown on this screen (so tagging isn't interrupted twice).
     @State private var teachNotices: Set<String> = []
-    /// People you agreed to remember whose voice couldn't be read yet (too little speech).
-    /// Tagging more of their lines tries again, without asking for consent twice.
-    @State private var pendingRemember: Set<String> = []
     @State private var offeringRemember = false
 
     // Source links
@@ -204,7 +201,11 @@ struct ConversationDetailView: View {
                                  suggestion: conversation.speakerNames[key] == nil ? conversation.speakerSuggestions[key] : nil,
                                  canRemember: recognizeOthers,
                                  hasAudio: !conversation.audioClips.isEmpty,
-                                 remembered: coordinator.rememberedPeople.map(\.name),
+                                 remembered: coordinator.rememberedPeople.map(\.name)
+                                     + coordinator.people.book.consented.map(\.name),
+                                 consentOnly: coordinator.people.book.consented.map(\.name).filter { name in
+                                     !coordinator.rememberedPeople.contains { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+                                 },
                                  people: coordinator.people.people,
                                  offerRemember: offeringRemember) { name, remember in
                     saveName(name, remember: remember)
@@ -725,7 +726,8 @@ struct ConversationDetailView: View {
     static func notEnoughVoice(_ name: String) -> String {
         name == TaskOwner.me
             ? "Not enough of your voice here yet to learn it. Tag a few more of your lines and OpenMic will try again."
-            : "Not enough of \(name)'s voice here yet to learn it. Name a few more of their lines and OpenMic will try again."
+            : "Not enough of \(name)'s voice here yet to learn it. Your OK is saved: name a few more of their lines, "
+                + "here or in another conversation, and OpenMic will try again."
     }
 
     private func teach(_ key: String) {
@@ -738,11 +740,6 @@ struct ConversationDetailView: View {
                     voiceNotice = name == TaskOwner.me
                         ? "Got it. OpenMic will recognize your voice better from now on."
                         : "Got it. OpenMic will recognize \(name) better from now on."
-                }
-            case .needsConsent where pendingRemember.contains(name):
-                if await coordinator.rememberVoice(of: name, from: conversation, speakerKey: key) == .remembered {
-                    pendingRemember.remove(name)
-                    voiceNotice = "OpenMic will recognize \(name) from now on."
                 }
             case .needsConsent:
                 if teachNotices.insert("consent-\(name)").inserted {
@@ -830,17 +827,18 @@ struct ConversationDetailView: View {
         offeringRemember = false
         let isMe = trimmed.caseInsensitiveCompare("Me") == .orderedSame
         // Someone already remembered (consent on file) keeps improving when confirmed.
-        let alreadyRemembered = coordinator.rememberedPeople.contains { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }
+        let alreadyRemembered = coordinator.hasVoiceConsent(trimmed)
         if !trimmed.isEmpty, !isMe, remember || (recognizeOthers && alreadyRemembered) {
+            if remember { coordinator.recordConsent(for: trimmed) }     // asked once per person, kept even if no voice yet
             Task {
                 let result = await coordinator.rememberVoice(of: trimmed, from: conversation, speakerKey: key)
                 switch result {
                 case .remembered: voiceNotice = "OpenMic will recognize \(trimmed) from now on."
                 case .updated: break
                 case .noAudio where remember:
-                    voiceNotice = "This conversation's audio is already deleted, so \(trimmed)'s voice wasn't saved. Try again in a newer conversation."
+                    voiceNotice = "This conversation's audio is already deleted, so \(trimmed)'s voice wasn't learned yet. "
+                        + "Your OK is saved: OpenMic will learn it when you name them in a newer conversation."
                 case .notEnoughVoice where remember:
-                    pendingRemember.insert(trimmed)
                     voiceNotice = Self.notEnoughVoice(trimmed)
                 case .noAudio, .notEnoughVoice: break
                 }

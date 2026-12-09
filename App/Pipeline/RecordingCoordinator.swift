@@ -90,6 +90,7 @@ final class RecordingCoordinator {
                 Task { await self.processor.processIfAllowed() }
             }
         }
+        linkVoicesToPeople()
         listening.onStatusChanged = { [weak self] in self?.syncMicSurfaces() }
         route.onChange = { [weak self] in self?.listening.refreshActiveMic() }
         IntentBridge.setMic = { [weak self] title in
@@ -326,6 +327,39 @@ final class RecordingCoordinator {
         rememberedPeople = voiceProfiles.loadPeople()
     }
 
+    /// Saves, once, on the person's profile that they agreed to be recognized (Harvey 2026-12-09).
+    func recordConsent(for name: String) {
+        people.recordVoiceConsent(name: name)
+    }
+
+    /// Whether consent is on file for this name (their profile or an older saved voice).
+    func hasVoiceConsent(_ name: String) -> Bool {
+        people.book.person(named: name)?.voiceConsentAt != nil
+            || rememberedPeople.contains { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    /// Profiles hold consent: link voices saved before that to a person profile (once, at launch).
+    func linkVoicesToPeople() {
+        var voices = voiceProfiles.loadPeople()
+        var changed = false
+        for index in voices.indices where voices[index].personID == nil {
+            guard let person = people.recordVoiceConsent(name: voices[index].name, at: voices[index].consentedAt) else { continue }
+            voices[index].personID = person.id
+            changed = true
+        }
+        if changed { try? voiceProfiles.savePeople(voices) }
+        rememberedPeople = voices
+    }
+
+    /// Removing someone from People also deletes their voiceprint (no voice without a profile).
+    func removePerson(_ person: Person) {
+        let voices = voiceProfiles.loadPeople().filter {
+            $0.personID == person.id || $0.name.caseInsensitiveCompare(person.name) == .orderedSame
+        }
+        voices.forEach { forgetPerson($0.id) }
+        people.remove(person.id)
+    }
+
     /// Remembers a person's voice. Only call after the user confirmed they agreed.
     func rememberVoice(of name: String, from conversation: Conversation, speakerKey: String) async
         -> ConversationProcessor.RememberResult {
@@ -352,10 +386,16 @@ final class RecordingCoordinator {
     }
 
     func forgetPerson(_ id: UUID) {
-        var people = voiceProfiles.loadPeople()
-        people.removeAll { $0.id == id }
-        try? voiceProfiles.savePeople(people)
-        rememberedPeople = people
+        var voices = voiceProfiles.loadPeople()
+        let gone = voices.first { $0.id == id }
+        voices.removeAll { $0.id == id }
+        try? voiceProfiles.savePeople(voices)
+        rememberedPeople = voices
+        // Forgetting a voice withdraws the consent on their profile too.
+        if let gone, let person = gone.personID.flatMap({ id in people.book.people.first { $0.id == id } })
+            ?? people.book.person(named: gone.name) {
+            people.clearVoiceConsent(person.id)
+        }
     }
 
     func deleteVoice() {

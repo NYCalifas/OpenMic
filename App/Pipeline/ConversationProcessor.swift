@@ -1066,7 +1066,10 @@ final class ConversationProcessor {
         }
         guard deps.settings.recognizeOthers else { return .recognitionOff }
         let known = deps.voiceProfiles?.loadPeople() ?? []
-        guard known.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else { return .needsConsent }
+        let consented = peopleBook.person(named: name)?.voiceConsentAt != nil      // asked once, kept on their profile
+        guard consented || known.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
+            return .needsConsent
+        }
         switch await rememberVoice(of: name, from: conversation, speakerKey: key) {
         case .remembered, .updated: return .learned
         case .noAudio: return .noAudio
@@ -1234,11 +1237,14 @@ final class ConversationProcessor {
         guard let voice = await voice(of: key, in: conversation) else { return .notEnoughVoice }
         var people = store.loadPeople()
         let result: RememberResult
+        let profile = peopleBook.person(named: name)
         if let index = people.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
             people[index].profile.add(voice, at: deps.now())
+            if people[index].personID == nil { people[index].personID = profile?.id }
             result = .updated
         } else {
-            people.append(KnownVoice(name: name, profile: VoiceProfile(voice: voice, at: deps.now()), consentedAt: deps.now()))
+            people.append(KnownVoice(name: name, profile: VoiceProfile(voice: voice, at: deps.now()),
+                                     consentedAt: profile?.voiceConsentAt ?? deps.now(), personID: profile?.id))
             result = .remembered
         }
         do { try store.savePeople(people) } catch {
