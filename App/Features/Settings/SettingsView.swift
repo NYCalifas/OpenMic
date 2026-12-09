@@ -533,8 +533,7 @@ struct RememberedVoicesView: View {
             ForEach(coordinator.rememberedPeople) { person in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(person.name)
-                    Text("Agreed \(person.consentedAt.formatted(date: .abbreviated, time: .omitted)) · "
-                         + (person.profile.isUsable ? "\(person.profile.samples) samples" : "Learning"))
+                    Text("Agreed \(person.consentedAt.formatted(date: .abbreviated, time: .omitted)) · \(person.profile.samples) samples")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -552,7 +551,7 @@ struct RememberedVoicesView: View {
                 forgetting = nil
             }
         } message: {
-            Text("Their voice profile and your OK are deleted from this iPhone. Names already in conversations stay.")
+            Text("Their voice profile is deleted from this iPhone and their OK is withdrawn. Names already in conversations stay.")
         }
     }
 }

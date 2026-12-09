@@ -282,8 +282,8 @@ struct SpeakerNameSheet: View {
     let hasAudio: Bool
     /// Names already remembered (consent on file).
     let remembered: [String]
-    /// Of those, people whose voice isn't learned yet (consent saved, too little speech so far).
-    var learning: [String] = []
+    /// Of those, people whose voice isn't learned yet: the section is hidden for them.
+    var consentOnly: [String] = []
     /// People you added: quick picks, and "Offer to recognize their voice" turns Remember voice on.
     var people: [Person] = []
     /// Opened because you tagged lines with this name: offer Remember voice for it.
@@ -299,6 +299,10 @@ struct SpeakerNameSheet: View {
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var isMe: Bool { trimmed.caseInsensitiveCompare("Me") == .orderedSame }
     private var isRemembered: Bool { remembered.contains { $0.caseInsensitiveCompare(trimmed) == .orderedSame } }
+    /// Consent on file but no voice learned yet.
+    private var isConsentOnly: Bool {
+        consentOnly.contains { $0.caseInsensitiveCompare(trimmed) == .orderedSame }
+    }
     private var canSave: Bool { !remember || confirmed }
 
     var body: some View {
@@ -333,13 +337,11 @@ struct SpeakerNameSheet: View {
                         }
                     }
                 }
-                if canRemember, !trimmed.isEmpty, !isMe {
+                // Consent is asked once per person; after that the voice is learned quietly, nothing to show.
+                if canRemember, !trimmed.isEmpty, !isMe, !isConsentOnly {
                     Section {
                         if !hasAudio, !isRemembered {
                             Label("Remember \(trimmed)'s voice", systemImage: "waveform.slash")
-                                .foregroundStyle(.secondary)
-                        } else if isRemembered, learning.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) {
-                            Label("Learning \(trimmed)'s voice", systemImage: "waveform.badge.plus")
                                 .foregroundStyle(.secondary)
                         } else if isRemembered {
                             Label("OpenMic already recognizes \(trimmed)", systemImage: "waveform.badge.checkmark")

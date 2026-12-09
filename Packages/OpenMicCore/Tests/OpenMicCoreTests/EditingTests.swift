@@ -632,4 +632,23 @@ struct MinutesEmailTests {
         #expect(!MinutesEmail.shouldPrompt(mode: .ask, isMeeting: false, hasCalendarEvent: true, onlyCalendarMeetings: false, alreadyPrompted: false))
         #expect(!MinutesEmail.shouldPrompt(mode: .ask, isMeeting: true, hasCalendarEvent: true, onlyCalendarMeetings: false, alreadyPrompted: true))
     }
+
+    @Test func voiceConsentLivesOnThePersonProfile() throws {
+        var book = PeopleBook()
+        book.upsert(Person(name: "Lana", relationship: .spouse, label: "Wife"))
+        let first = Date(timeIntervalSince1970: 1_000)
+        let recorded = book.recordVoiceConsent(name: "lana", at: first)
+        let lana = try #require(recorded)
+        #expect(lana.relationshipTitle == "Wife")                                 // same profile, not a new person
+        book.recordVoiceConsent(name: "Lana", at: Date(timeIntervalSince1970: 2_000))
+        #expect(book.person(named: "Lana")?.voiceConsentAt == first)              // asked once: first date kept
+        book.recordVoiceConsent(name: "Ann Monks", at: first)
+        #expect(book.consented.map(\.name).sorted() == ["Ann Monks", "Lana"])
+        book.clearVoiceConsent(lana.id)
+        #expect(book.person(named: "Lana")?.voiceConsentAt == nil)
+        // Profiles saved before consent existed still load.
+        let old = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"Peter","wantsVoice":false}"#
+        let peter = try JSONDecoder().decode(Person.self, from: Data(old.utf8))
+        #expect(peter.voiceConsentAt == nil)
+    }
 }

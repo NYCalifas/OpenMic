@@ -260,22 +260,24 @@ struct ConversationProcessorTests {
         #expect(voices.people.count == 1)
     }
 
-    @Test func consentIsAskedOnceAndKeptUntilTheVoiceIsLearned() async throws {
+    @Test func consentOnTheProfileIsAskedOnceAndLinksTheVoice() async throws {
+        var book = PeopleBook()
+        let recorded = book.recordVoiceConsent(name: "Ann Monks", at: t0)
+        let ann = try #require(recorded)
         let voices = FakeVoiceStore()
         let processor = makeProcessor(settings: isolatedSettings([SettingsKey.keepAudio: true,
-                                                                  SettingsKey.recognizeOthers: true]), voices: voices)
+                                                                  SettingsKey.recognizeOthers: true,
+                                                                  SettingsKey.peopleBook: try JSONEncoder().encode(book)]),
+                                      voices: voices)
         let conversation = try await twoSpeakerConversation(processor)
-        diarizer.voices = [:]                                                      // too little voice the first time
-        processor.recordConsent(for: "Ann Monks")
-        #expect(await processor.rememberVoice(of: "Ann Monks", from: conversation, speakerKey: "1") == .notEnoughVoice)
-        #expect(voices.people.map(\.name) == ["Ann Monks"])                     // consent kept, voice "Learning"
-        #expect(voices.people.first?.profile.isUsable == false)
-        processor.recordConsent(for: "ann monks")                                  // no second record
-        #expect(voices.people.count == 1)
         conversation.speakerNames["1"] = "Ann Monks"
+        diarizer.voices = [:]                                                      // too little voice the first time
+        #expect(await processor.teachVoice(of: "1", in: conversation) == .notEnoughVoice)   // not asked again
+        #expect(voices.people.isEmpty)                                            // no voiceprint yet
         diarizer.voices = ["A": [1, 0], "B": [0.2, 1]]
-        #expect(await processor.teachVoice(of: "1", in: conversation) == .learned) // no consent prompt again
-        #expect(voices.people.first?.profile.isUsable == true)
+        #expect(await processor.teachVoice(of: "1", in: conversation) == .learned)
+        #expect(voices.people.first?.personID == ann.id)                          // linked by id, not name
+        #expect(voices.people.first?.consentedAt == t0)                           // the date you agreed
     }
 
     @Test func keptAudioWithoutAClearVoiceIsNotCalledDeleted() async throws {

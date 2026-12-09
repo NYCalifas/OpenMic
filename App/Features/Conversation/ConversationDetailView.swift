@@ -201,8 +201,11 @@ struct ConversationDetailView: View {
                                  suggestion: conversation.speakerNames[key] == nil ? conversation.speakerSuggestions[key] : nil,
                                  canRemember: recognizeOthers,
                                  hasAudio: !conversation.audioClips.isEmpty,
-                                 remembered: coordinator.rememberedPeople.map(\.name),
-                                 learning: coordinator.rememberedPeople.filter { !$0.profile.isUsable }.map(\.name),
+                                 remembered: coordinator.rememberedPeople.map(\.name)
+                                     + coordinator.people.book.consented.map(\.name),
+                                 consentOnly: coordinator.people.book.consented.map(\.name).filter { name in
+                                     !coordinator.rememberedPeople.contains { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+                                 },
                                  people: coordinator.people.people,
                                  offerRemember: offeringRemember) { name, remember in
                     saveName(name, remember: remember)
@@ -824,7 +827,7 @@ struct ConversationDetailView: View {
         offeringRemember = false
         let isMe = trimmed.caseInsensitiveCompare("Me") == .orderedSame
         // Someone already remembered (consent on file) keeps improving when confirmed.
-        let alreadyRemembered = coordinator.rememberedPeople.contains { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }
+        let alreadyRemembered = coordinator.hasVoiceConsent(trimmed)
         if !trimmed.isEmpty, !isMe, remember || (recognizeOthers && alreadyRemembered) {
             if remember { coordinator.recordConsent(for: trimmed) }     // asked once per person, kept even if no voice yet
             Task {
