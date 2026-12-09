@@ -28,6 +28,9 @@ struct ConversationDetailView: View {
     @State private var findingSpeakers = false
     /// Learning notices already shown on this screen (so tagging isn't interrupted twice).
     @State private var teachNotices: Set<String> = []
+    /// People you agreed to remember whose voice couldn't be read yet (too little speech).
+    /// Tagging more of their lines tries again, without asking for consent twice.
+    @State private var pendingRemember: Set<String> = []
     @State private var offeringRemember = false
 
     // Source links
@@ -718,6 +721,13 @@ struct ConversationDetailView: View {
 
     /// Tagging lines teaches that voice for next time (Harvey 2026-12-08).
     /// Someone new is asked about once, because their voice needs their consent.
+    /// Audio is kept, but there isn't enough clear speech from this person yet.
+    static func notEnoughVoice(_ name: String) -> String {
+        name == TaskOwner.me
+            ? "Not enough of your voice here yet to learn it. Tag a few more of your lines and OpenMic will try again."
+            : "Not enough of \(name)'s voice here yet to learn it. Name a few more of their lines and OpenMic will try again."
+    }
+
     private func teach(_ key: String) {
         let name = conversation.speakerName(for: key)
         relabel(toward: key)
@@ -728,6 +738,11 @@ struct ConversationDetailView: View {
                     voiceNotice = name == TaskOwner.me
                         ? "Got it. OpenMic will recognize your voice better from now on."
                         : "Got it. OpenMic will recognize \(name) better from now on."
+                }
+            case .needsConsent where pendingRemember.contains(name):
+                if await coordinator.rememberVoice(of: name, from: conversation, speakerKey: key) == .remembered {
+                    pendingRemember.remove(name)
+                    voiceNotice = "OpenMic will recognize \(name) from now on."
                 }
             case .needsConsent:
                 if teachNotices.insert("consent-\(name)").inserted {
@@ -742,6 +757,10 @@ struct ConversationDetailView: View {
                 if teachNotices.insert("noAudio").inserted {
                     voiceNotice = "This conversation's audio is already deleted, so the voice wasn't learned. "
                         + "Turn on Settings › Learning Voices to keep audio for 24 hours."
+                }
+            case .notEnoughVoice:
+                if teachNotices.insert("short-\(name)").inserted {
+                    voiceNotice = Self.notEnoughVoice(name)
                 }
             }
         }
@@ -820,7 +839,10 @@ struct ConversationDetailView: View {
                 case .updated: break
                 case .noAudio where remember:
                     voiceNotice = "This conversation's audio is already deleted, so \(trimmed)'s voice wasn't saved. Try again in a newer conversation."
-                case .noAudio: break
+                case .notEnoughVoice where remember:
+                    pendingRemember.insert(trimmed)
+                    voiceNotice = Self.notEnoughVoice(trimmed)
+                case .noAudio, .notEnoughVoice: break
                 }
             }
         }

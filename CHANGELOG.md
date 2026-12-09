@@ -35,6 +35,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Docs stay current: `CLAUDE.md` rules, a PR template checklist, and a CI job that fails when app code changes without docs (skip with the `no-docs` label).
 
 ### Fixed (next build)
+- **"Audio is already deleted" showed when the audio was still there** (Harvey 2026-12-09). Remembering or tagging a voice said the audio was deleted whenever it couldn't read a voice, even when the person just had too little clear speech (under about 3 seconds). Now it says "Not enough of Jennifer's voice here yet…", and naming more of that person's lines tries again without asking for consent twice. "Deleted" only shows when the audio is really gone.
 - **Conversations stuck on "Waiting"** (Harvey 2026-12-08: a 1-hour meeting and several short ones waited overnight). A conversation is closed in memory. If the app was quit while one was still open, and all of its audio was already transcribed, it kept saying Waiting forever and was never labeled or summarized. Now any waiting conversation that isn't the one being recorded, and has no audio left to transcribe, moves on to speaker labels and a summary on the next run. Very short ones are removed as usual.
 - **Ask answered "You couldn't find…" with unrelated sources** (Harvey 2026-12-08, "What were the outcomes from Juan and Peter's meeting?").
   - Ask now finds conversations with everyone you name ("with Juan and Peter"), not just the first name it spots.
