@@ -51,8 +51,9 @@ public enum Relationship: String, Codable, CaseIterable, Identifiable, Sendable 
     }
 }
 
-/// Someone the user can assign to-dos to. Just a name and a relationship: no voice data.
-/// Voice recognition stays separate (KnownVoice) and still needs the consent checkbox.
+/// One profile per person the user knows: name, relationship, and the consent to recognize
+/// their voice. New attributes about a person go here. No voice data: the voiceprint stays
+/// separate (KnownVoice, linked by `personID`) so biometric data can be deleted on its own.
 public struct Person: Codable, Equatable, Identifiable, Sendable {
     public var id: UUID
     public var name: String
@@ -62,6 +63,9 @@ public struct Person: Codable, Equatable, Identifiable, Sendable {
     /// The user wants OpenMic to offer "Remember voice" the next time this person is named.
     public var wantsVoice: Bool
     public var createdAt: Date
+    /// When the user confirmed this person agreed to be recognized by voice. Asked once;
+    /// nil = not asked or withdrawn (Forget). Required before any voiceprint is kept (BIPA).
+    public var voiceConsentAt: Date?
 
     public init(id: UUID = UUID(), name: String, relationship: Relationship = .other, label: String? = nil,
                 wantsVoice: Bool = false, createdAt: Date = Date()) {
@@ -81,6 +85,7 @@ public struct Person: Codable, Equatable, Identifiable, Sendable {
         label = try c.decodeIfPresent(String.self, forKey: .label)
         wantsVoice = try c.decodeIfPresent(Bool.self, forKey: .wantsVoice) ?? false
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        voiceConsentAt = try c.decodeIfPresent(Date.self, forKey: .voiceConsentAt)
     }
 
     /// "Wife", "Friend"… (nil for Other with no label).
@@ -122,6 +127,24 @@ public struct PeopleBook: Codable, Equatable, Sendable {
     }
 
     public mutating func remove(_ id: UUID) { people.removeAll { $0.id == id } }
+
+    /// Records, once, that this person agreed to be recognized (creates their profile if needed).
+    /// Keeps the first date if consent is already on file.
+    @discardableResult
+    public mutating func recordVoiceConsent(name: String, at date: Date) -> Person? {
+        var person = person(named: name) ?? Person(name: name, createdAt: date)
+        if person.voiceConsentAt == nil { person.voiceConsentAt = date }
+        return upsert(person)
+    }
+
+    /// Withdraws consent (Forget voice). The person stays; their voiceprint must be deleted too.
+    public mutating func clearVoiceConsent(_ id: UUID) {
+        guard let index = people.firstIndex(where: { $0.id == id }) else { return }
+        people[index].voiceConsentAt = nil
+    }
+
+    /// People with consent on file.
+    public var consented: [Person] { people.filter { $0.voiceConsentAt != nil } }
 
     /// People for the owner picker, A–Z: everyone in the book plus anyone named in a conversation
     /// or already owning a to-do. Raw labels ("You", "Speaker 2", "Unknown") never appear.

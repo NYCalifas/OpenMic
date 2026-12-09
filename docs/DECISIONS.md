@@ -4,6 +4,7 @@ Lightweight architecture/product decision records (ADR style): one row per decis
 
 | Date | Area | Decision | Why / alternatives |
 |---|---|---|---|
+| 2026-12-09 | Speakers | Consent to recognize someone is asked once per person and stored on their person profile (Person, dated, room for more attributes), not in the voice store; behind the scenes only | Harvey: "only one time per user", "saved in sort of like a profile for the user… later we can add more attributes", "shouldn't be something we see in the front end" |
 | 2026-12-09 | Speakers | Relabel confidence is a Settings picker (Learning Voices › Voice match): Stricter 0.80 / Balanced 0.72 default / More matches 0.66 | Harvey asked for a confidence control; chose the 3-word picker (V2) over a 0.62–0.85 slider (V1) from simulator mockups |
 | 2026-12-09 | Speakers | After naming, matching lines take the name only at ≥ 0.72 and only if closer to that person than anyone else named; changed lines flash yellow and an Undo toast says "Also labeled N lines as <name> by voice" | Harvey chose "Build as shown" from real simulator mockups; positional guessing ruled out (2026-12-08) |
 | 2026-12-09 | Design | Icon D wave bars use a dark fill in Tinted and Clear | Harvey chose "Stronger bars" from a before/after mockup; the pale bars nearly vanished at Home Screen size |
