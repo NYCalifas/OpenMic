@@ -559,7 +559,7 @@ struct RememberedVoicesView: View {
                 forgetting = nil
             }
         } message: {
-            Text("Their voice profile is deleted from this iPhone. Names already in conversations stay.")
+            Text("Their voice profile is deleted from this iPhone and their OK is withdrawn. Names already in conversations stay.")
         }
     }
 }

@@ -1051,6 +1051,9 @@ final class ConversationProcessor {
         case recognitionOff
         /// The audio is already deleted, so there's nothing to learn from.
         case noAudio
+        /// The audio is kept, but this person's lines don't hold enough clear speech yet
+        /// (under about 3 s, or no single voice found). Tagging more of their lines retries.
+        case notEnoughVoice
     }
 
     /// You said who spoke some lines: learn that voice for next time. Your own voice
@@ -1059,12 +1062,19 @@ final class ConversationProcessor {
         guard let name = conversation.speakerNames[key], !name.isEmpty else { return .needsConsent }
         guard !conversation.audioClips.isEmpty else { return .noAudio }
         if name == TaskOwner.me {
-            return await learnOwnerVoice(from: conversation, speakerKey: key) ? .learned : .noAudio
+            return await learnOwnerVoice(from: conversation, speakerKey: key) ? .learned : .notEnoughVoice
         }
         guard deps.settings.recognizeOthers else { return .recognitionOff }
         let known = deps.voiceProfiles?.loadPeople() ?? []
-        guard known.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else { return .needsConsent }
-        return await rememberVoice(of: name, from: conversation, speakerKey: key) == .noAudio ? .noAudio : .learned
+        let consented = peopleBook.person(named: name)?.voiceConsentAt != nil      // asked once, kept on their profile
+        guard consented || known.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
+            return .needsConsent
+        }
+        switch await rememberVoice(of: name, from: conversation, speakerKey: key) {
+        case .remembered, .updated: return .learned
+        case .noAudio: return .noAudio
+        case .notEnoughVoice: return .notEnoughVoice
+        }
     }
 
     /// One line moved to a new speaker, with the speaker it had before (for Undo).
@@ -1217,22 +1227,30 @@ final class ConversationProcessor {
         return true
     }
 
-    enum RememberResult: Equatable { case remembered, updated, noAudio }
+    /// noAudio = the audio is gone; notEnoughVoice = audio kept, but too little clear speech from this person.
+    enum RememberResult: Equatable { case remembered, updated, noAudio, notEnoughVoice }
 
     /// Remembers (or refines) a person's voice. Call only after the user confirmed
     /// that person agreed to be recognized. Without audio, nothing is stored.
     func rememberVoice(of name: String, from conversation: Conversation, speakerKey key: String) async -> RememberResult {
-        guard let store = deps.voiceProfiles, let voice = await voice(of: key, in: conversation) else { return .noAudio }
+        guard let store = deps.voiceProfiles, !conversation.audioClips.isEmpty else { return .noAudio }
+        guard let voice = await voice(of: key, in: conversation) else { return .notEnoughVoice }
         var people = store.loadPeople()
         let result: RememberResult
+        let profile = peopleBook.person(named: name)
         if let index = people.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
             people[index].profile.add(voice, at: deps.now())
+            if people[index].personID == nil { people[index].personID = profile?.id }
             result = .updated
         } else {
-            people.append(KnownVoice(name: name, profile: VoiceProfile(voice: voice, at: deps.now()), consentedAt: deps.now()))
+            people.append(KnownVoice(name: name, profile: VoiceProfile(voice: voice, at: deps.now()),
+                                     consentedAt: profile?.voiceConsentAt ?? deps.now(), personID: profile?.id))
             result = .remembered
         }
-        do { try store.savePeople(people) } catch { return .noAudio }
+        do { try store.savePeople(people) } catch {
+            log.error("Couldn't save a remembered voice: \(error.localizedDescription)")
+            return .notEnoughVoice
+        }
         return result
     }
 
@@ -1267,8 +1285,16 @@ final class ConversationProcessor {
                 let to = min(all.count, Int((offset + line.endedAt.timeIntervalSince(clip.startedAt)) * rate))
                 if from < to { samples.append(contentsOf: all[from..<to]) }
             }
-            guard samples.count >= Int(AudioFormat.sampleRate * minimumSeconds) else { return nil }   // too little to go on
-            return try await dominantVoice(in: samples)
+            let seconds = Int(Double(samples.count) / AudioFormat.sampleRate)
+            guard samples.count >= Int(AudioFormat.sampleRate * minimumSeconds) else {   // too little to go on
+                log.info("Voice sample too short: \(seconds) s from \(lines.count) lines")
+                return nil
+            }
+            guard let voice = try await dominantVoice(in: samples) else {
+                log.info("No single voice found in \(seconds) s from \(lines.count) lines")
+                return nil
+            }
+            return voice
         } catch {
             log.error("Couldn't read a voice: \(error.localizedDescription)")
             return nil

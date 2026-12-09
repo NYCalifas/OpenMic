@@ -7,12 +7,16 @@ public struct KnownVoice: Codable, Sendable, Identifiable, Equatable {
     public var profile: VoiceProfile
     /// When the user confirmed this person agreed to be recognized.
     public var consentedAt: Date
+    /// The person's profile in People (where the consent lives). nil only for voices saved
+    /// before profiles held consent; those are linked at launch.
+    public var personID: UUID?
 
-    public init(id: UUID = UUID(), name: String, profile: VoiceProfile, consentedAt: Date) {
+    public init(id: UUID = UUID(), name: String, profile: VoiceProfile, consentedAt: Date, personID: UUID? = nil) {
         self.id = id
         self.name = name
         self.profile = profile
         self.consentedAt = consentedAt
+        self.personID = personID
     }
 }
 
