@@ -4,6 +4,7 @@ Lightweight architecture/product decision records (ADR style): one row per decis
 
 | Date | Area | Decision | Why / alternatives |
 |---|---|---|---|
+| 2026-12-09 | Places | No change to the Places map view on iPhone Duo (folded or open); backlog polish item dropped | Harvey reviewed real simulator screenshots of the current layout and two bottom-control options |
 | 2026-12-09 | Design | Icon D wave bars use a dark fill in Tinted and Clear | Harvey chose "Stronger bars" from a before/after mockup; the pale bars nearly vanished at Home Screen size |
 | 2026-12-09 | Design | App icon is option D, Wave + Transcript: a glass transcript card with the coral waveform pill in front, built as a layered Icon Composer `.icon` (replaces the flat 2026-12-05 icon) | Harvey picked D from 4 Liquid Glass mockups (A Glass Wave was recommended for continuity; B Talk Bubble; C Listening Rings) |
 | 2026-12-08 | Audio | Tap-to-play is hidden while Delete audio after is Right away (default); it shows only after the user picks 7 days or longer, never for the 24 h voice-learning hold | Harvey: no reference to tap-to-play until the user changes the default in Settings |

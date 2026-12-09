@@ -18,7 +18,7 @@ Last reviewed against `main`, the CHANGELOG and the timeline on 2026-12-08 (thro
 - **More conversation types.** Phone call and lecture or class formats (shown as "Coming later" in the type menu). Meeting minutes and the Gist shipped 2026-12-06.
 
 ## Places
-- **Folded iPhone Duo polish.** On the folded screen, the filter chips sit too close to the status bar, and the location button covers a map pin. Fix the top padding and the button position.
+- ~~**Folded iPhone Duo polish.**~~ Dropped 2026-12-09: Harvey reviewed real Duo simulator screenshots (folded/open, upright/sideways; current vs. bottom-panel and one-row options) and decided the Places map view needs no change.
 
 ## Ask
 - ~~**Smarter Ask: matching by meaning.**~~ Built 2026-12-08 with a bundled MiniLM model (Harvey chose it over Apple's NLContextualEmbedding and an AI re-check). Still open: an on-device AI re-check of the top 20 passages if answers need it.
