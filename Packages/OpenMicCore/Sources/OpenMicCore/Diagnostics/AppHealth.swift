@@ -197,7 +197,8 @@ public struct HealthLog: Codable, Equatable, Sendable {
         let iso = ISO8601DateFormatter()
         func num(_ value: Double?) -> String { value.map { String(format: "%.1f", $0) } ?? "" }
         func clean(_ text: String) -> String { "\"" + text.replacingOccurrences(of: "\"", with: "'") + "\"" }
-        var rows = ["type,start,end,device,os,app,reason_or_kind,foreground_count,background_count,cpu_s,peak_mem_mb,fg_s,bg_s,bg_audio_s,detail"]
+        var rows = ["type,start,end,device,os,app,reason_or_kind,foreground_count,background_count,"
+                    + "cpu_s,peak_mem_mb,fg_s,bg_s,bg_audio_s,detail"]
         for day in days {
             let base = [ "day", iso.string(from: day.start), iso.string(from: day.end), day.deviceType, day.osVersion, day.appVersion ]
             let metrics = [num(day.cpuSeconds), num(day.peakMemoryMB), num(day.foregroundSeconds),

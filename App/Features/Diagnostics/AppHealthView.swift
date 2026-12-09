@@ -11,7 +11,9 @@ struct AppHealthView: View {
         let log = collector.log
         List {
             Section {
-                LabeledContent("Summary", value: log.headline)
+                if !log.days.isEmpty || !log.events.isEmpty {
+                    LabeledContent("Summary", value: log.headline)
+                }
                 if let last = collector.lastReportAt {
                     LabeledContent("Last report", value: last.formatted(date: .abbreviated, time: .shortened))
                 }
