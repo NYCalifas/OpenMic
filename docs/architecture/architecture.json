@@ -234,8 +234,8 @@
       "kind": "data",
       "name": "People list",
       "lines": [
-        "You add: name, relationship",
-        "No voice data (peopleBook)"
+        "Name, relationship; voice consent",
+        "Voiceprint linked, removed with them"
       ]
     },
     {
