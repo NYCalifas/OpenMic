@@ -4,6 +4,7 @@ Lightweight architecture/product decision records (ADR style): one row per decis
 
 | Date | Area | Decision | Why / alternatives |
 |---|---|---|---|
+| 2026-12-09 | Speakers | Relabel confidence is a Settings picker (Learning Voices › Voice match): Stricter 0.80 / Balanced 0.72 default / More matches 0.66 | Harvey asked for a confidence control; chose the 3-word picker (V2) over a 0.62–0.85 slider (V1) from simulator mockups |
 | 2026-12-09 | Speakers | After naming, matching lines take the name only at ≥ 0.72 and only if closer to that person than anyone else named; changed lines flash yellow and an Undo toast says "Also labeled N lines as <name> by voice" | Harvey chose "Build as shown" from real simulator mockups; positional guessing ruled out (2026-12-08) |
 | 2026-12-09 | Design | Icon D wave bars use a dark fill in Tinted and Clear | Harvey chose "Stronger bars" from a before/after mockup; the pale bars nearly vanished at Home Screen size |
 | 2026-12-09 | Design | App icon is option D, Wave + Transcript: a glass transcript card with the coral waveform pill in front, built as a layered Icon Composer `.icon` (replaces the flat 2026-12-05 icon) | Harvey picked D from 4 Liquid Glass mockups (A Glass Wave was recommended for continuity; B Talk Bubble; C Listening Rings) |

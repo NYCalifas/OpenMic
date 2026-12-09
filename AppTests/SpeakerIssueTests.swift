@@ -173,6 +173,18 @@ struct SpeakerIssuePipelineTests {
         #expect(await processor.relabelByVoice(toward: "1", in: conversation, threshold: 0.55).count == 1)
     }
 
+    @Test func voiceMatchSettingSetsTheBar() async throws {
+        let strict = makeProcessor(settings: isolatedSettings([SettingsKey.voiceLearning: true,
+                                                               SettingsKey.voiceMatch: VoiceMatchLevel.stricter.rawValue]))
+        let conversation = try await recordTwoVoices(strict)
+        conversation.speakerNames["1"] = "Maya"
+        diarizer.voicesBySeconds = [6: ["1": [1, 0, 0]], 2: ["2": [0.75, 0.66, 0]]]  // about 0.75
+        diarizer.turns = [SpeakerTurn(speakerKey: "1", start: 0, end: 10), SpeakerTurn(speakerKey: "2", start: 0, end: 10)]
+        #expect(await strict.relabelByVoice(toward: "1", in: conversation).isEmpty)       // Stricter needs 0.80
+        let balanced = makeProcessor(settings: isolatedSettings([SettingsKey.voiceLearning: true]))
+        #expect(await balanced.relabelByVoice(toward: "1", in: conversation).count == 1)  // Balanced: 0.72
+    }
+
     @Test func namingNeedsAudio() async throws {
         let processor = makeProcessor()                                           // audio deleted after processing
         let conversation = try await recordTwoVoices(processor)

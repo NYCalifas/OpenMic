@@ -1078,7 +1078,8 @@ final class ConversationProcessor {
     /// whose voice is a strong match (≥ 0.72, the same bar as "Me") for this speaker,
     /// and closer to them than to anyone else named here, take the name. Never by position.
     func relabelByVoice(toward key: String, in conversation: Conversation,
-                        threshold: Float = VoiceProfile.matchThreshold) async -> [Relabel] {
+                        threshold: Float? = nil) async -> [Relabel] {
+        let bar = threshold ?? deps.settings.voiceMatch.threshold
         guard !conversation.isGone, let name = conversation.speakerNames[key], !name.isEmpty,
               !conversation.audioClips.isEmpty, let target = await voice(of: key, in: conversation) else { return [] }
         let present = Set(conversation.segments.compactMap(\.speakerKey))
@@ -1088,7 +1089,7 @@ final class ConversationProcessor {
             if let voice = await voice(of: other, in: conversation) { namedVoices[other] = voice }
         }
         func belongs(_ voice: [Float]) -> Bool {
-            VoiceByLine.match(voice, among: namedVoices, threshold: threshold)?.key == key
+            VoiceByLine.match(voice, among: namedVoices, threshold: bar)?.key == key
         }
 
         var changes: [Relabel] = []
