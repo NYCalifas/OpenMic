@@ -347,6 +347,16 @@
       "stage": "next",
       "status": "next",
       "when": "Approved",
+      "title": "Relabel after naming",
+      "detail": [
+        "Name one line, fix the rest",
+        "Strong voice matches only"
+      ]
+    },
+    {
+      "stage": "next",
+      "status": "next",
+      "when": "Approved",
       "title": "Email minutes auto-send",
       "detail": [
         "Phase 2: send rules, no tap",
