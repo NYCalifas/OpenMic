@@ -2,7 +2,7 @@
 
 Ideas and decisions parked for later. Move an item into a PR when it's picked up, and remove it (or mark it built) in the same PR.
 
-Last reviewed against `main`, the CHANGELOG and the timeline on 2026-12-09 (through PR 14, TestFlight 202612081804).
+Last reviewed against `main`, the CHANGELOG and the timeline on 2026-12-09 (through PR 20 and App health, TestFlight 202612090548).
 
 ## Release
 - **Privacy policy and legal review of voiceprint consent before public launch.** Remembering other people's voices uses an in-app checkbox ("I confirm [name] agreed to be recognized") for personal testing. Before launch, get counsel to review it against biometric laws (Illinois BIPA, Texas CUBI, Washington), write the retention and deletion policy, and update the privacy policy and App Store privacy labels.
