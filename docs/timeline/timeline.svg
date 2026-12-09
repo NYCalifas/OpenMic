@@ -18,15 +18,15 @@
 <text x="858" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">Phase 1 foundation</text>
 <rect x="1014" y="248" width="888" height="28" rx="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
 <text x="1458" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">TestFlight builds 1-14</text>
-<rect x="1914" y="248" width="3288" height="28" rx="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
-<text x="3558" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">Watch + summaries</text>
-<rect x="5214" y="248" width="588" height="28" rx="14" fill="#FEF3C7" stroke="#D97706" stroke-width="1.5"/>
-<text x="5508" y="267" font-size="13" font-weight="700" fill="#D97706" text-anchor="middle">Next (approved)</text>
+<rect x="1914" y="248" width="3438" height="28" rx="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
+<text x="3633" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">Watch + summaries</text>
+<rect x="5364" y="248" width="438" height="28" rx="14" fill="#FEF3C7" stroke="#D97706" stroke-width="1.5"/>
+<text x="5583" y="267" font-size="13" font-weight="700" fill="#D97706" text-anchor="middle">Next (approved)</text>
 <rect x="5814" y="248" width="888" height="28" rx="14" fill="#E5E7EB" stroke="#6B7280" stroke-width="1.5"/>
 <text x="6258" y="267" font-size="13" font-weight="700" fill="#6B7280" text-anchor="middle">Roadmap</text>
-<line x1="5208" y1="212" x2="5208" y2="312" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="5 4"/>
-<path d="M5208 253 l9 9 l-9 9 l-9 -9 z" fill="#DC2626"/>
-<text x="5200" y="224" font-size="13" font-weight="700" fill="#DC2626" text-anchor="end">Today</text>
+<line x1="5358" y1="212" x2="5358" y2="312" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="5 4"/>
+<path d="M5358 253 l9 9 l-9 9 l-9 -9 z" fill="#DC2626"/>
+<text x="5350" y="224" font-size="13" font-weight="700" fill="#DC2626" text-anchor="end">Today</text>
 <line x1="183" y1="192" x2="183" y2="248" stroke="#2563EB" stroke-width="1.5"/>
 <circle cx="183" cy="248" r="4.5" fill="#2563EB"/>
 <rect x="48" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
@@ -299,11 +299,11 @@
 <text x="5016" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">App health (MetricKit)</text>
 <text x="5016" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Why iOS stopped the app</text>
 <text x="5016" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">15 Pro check, shareable</text>
-<line x1="5283" y1="192" x2="5283" y2="248" stroke="#D97706" stroke-width="1.5"/>
-<circle cx="5283" cy="248" r="4.5" fill="#D97706"/>
-<rect x="5148" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
-<rect x="5148" y="96" width="6" height="96" rx="3" fill="#D97706"/>
-<text x="5166" y="118" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">35. Next build</text>
+<line x1="5283" y1="192" x2="5283" y2="248" stroke="#2563EB" stroke-width="1.5"/>
+<circle cx="5283" cy="248" r="4.5" fill="#2563EB"/>
+<rect x="5148" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+<rect x="5148" y="96" width="6" height="96" rx="3" fill="#2563EB"/>
+<text x="5166" y="118" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">35. Build 202612092221</text>
 <text x="5166" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Whisper + Re-transcribe</text>
 <text x="5166" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Apple or Whisper in Settings</text>
 <text x="5166" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Redo old audio, keeps edits</text>

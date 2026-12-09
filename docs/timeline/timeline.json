@@ -374,9 +374,9 @@
       ]
     },
     {
-      "stage": "next",
-      "status": "next",
-      "when": "Next build",
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612092221",
       "title": "Whisper + Re-transcribe",
       "detail": [
         "Apple or Whisper in Settings",

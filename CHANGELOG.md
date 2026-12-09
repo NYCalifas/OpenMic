@@ -8,7 +8,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - **Tap-to-play stays hidden until you keep audio** (Harvey 2026-12-08). With Delete audio after set to Right away (the default), there is no Play option, swipe or "tap to play" hint, even while audio is held 24 hours for voice learning. Choosing 7 days or longer turns it on for lines whose audio is still kept.
 
 ### Added (next build)
-- **Choose the transcription engine: Apple or Whisper** (Harvey 2026-12-09: "a configuration in settings that chooses what we have now or this other option"; one choice for new conversations and Re-transcribe). Settings › **Transcription engine**:
+- **Choose the transcription engine: Apple or Whisper** (TestFlight 202612092221; Harvey 2026-12-09: "a configuration in settings that chooses what we have now or this other option"; one choice for new conversations and Re-transcribe). Settings › **Transcription engine**:
   - **Apple (built-in)**, the default: fast, no download.
   - **Whisper large-v3 turbo** (OpenAI's open model, run by WhisperKit on the Neural Engine): usually better with accents, noise and names, but slower and uses more battery. Picking it downloads the model once (about 632 MB, Wi-Fi only, not backed up). Until it's downloaded, or if it ever fails, Apple keeps transcribing. **Delete Whisper Model** frees the space.
   - Audio never leaves the iPhone; only the model is downloaded.
