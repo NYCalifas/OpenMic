@@ -7,6 +7,11 @@ options:
     iOS: "27.0"
     watchOS: "27.0"
   createIntermediateGroups: true
+  # Icon Composer app icon (App/Resources/AppIcon.icon) is one file in Copy Bundle Resources, not a folder.
+  fileTypes:
+    icon:
+      file: true
+      buildPhase: resources
   postGenCommand: echo "Generated OpenMic.xcodeproj"
 settings:
   base:

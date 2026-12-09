@@ -1,6 +1,6 @@
 {
   "title": "OpenMic: how it was built, and what's next",
-  "updated": "2026-12-08",
+  "updated": "2026-12-09",
   "notes": "Order matters, spacing doesn't. Add new items in the order they happened. status: shipped | next | later. Run `make diagrams` after editing.",
   "stages": [
     {
@@ -344,6 +344,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Next build",
+      "title": "Liquid Glass app icon",
+      "detail": [
+        "Glass card + wave (option D)",
+        "Default, Dark, Tinted, Clear"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
@@ -420,7 +430,7 @@
       "title": "Legal + privacy review",
       "detail": [
         "Voiceprint consent (BIPA)",
-        "Privacy policy, labels, icon"
+        "Privacy policy, App Store labels"
       ]
     },
     {
