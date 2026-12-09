@@ -28,4 +28,11 @@ struct VoiceByLineTests {
         #expect(VoiceByLine.match([1, 0], among: speakers) == nil)             // wrong size
         #expect(VoiceByLine.match([], among: speakers) == nil)
     }
+
+    @Test func voiceMatchLevels() {
+        #expect(VoiceMatchLevel.allCases.map(\.threshold) == [0.80, 0.72, 0.66])
+        #expect(VoiceMatchLevel.stored(nil) == .balanced)
+        #expect(VoiceMatchLevel.stored("junk") == .balanced)
+        #expect(VoiceMatchLevel.stored("moreMatches").title == "More matches")
+    }
 }
