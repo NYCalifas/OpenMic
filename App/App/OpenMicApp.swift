@@ -11,6 +11,9 @@ final class AppSession {
     let container: ModelContainer
     let coordinator: RecordingCoordinator
     let needsConsent: Bool
+    /// Apple's MetricKit reports (why iOS stopped the app, CPU, memory, hangs). Started here,
+    /// after the first unlock, because it saves to app files.
+    let health = MetricKitCollector()
 
     init() {
         container = Persistence.makeContainer()
@@ -18,6 +21,7 @@ final class AppSession {
         coordinator = RecordingCoordinator(services: .live(settings: settings), context: container.mainContext)
         needsConsent = settings.needsConsent
         AppDelegate.coordinator = coordinator
+        health.start()
     }
 }
 
@@ -59,6 +63,7 @@ struct OpenMicApp: App {
             if let session {
                 RootView()
                     .environment(session.coordinator)
+                    .environment(session.health)
                     .modelContainer(session.container)
                     .fullScreenCover(isPresented: $needsConsent) {
                         OnboardingView { needsConsent = false }
