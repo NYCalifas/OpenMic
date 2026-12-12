@@ -4,6 +4,14 @@ import OpenMicCore
 
 // MARK: - Guided-generation output
 
+private let ownerGuide = """
+    Who committed to doing it, exactly as labeled in the transcript (for example "Me", "Maya" or "Speaker 2"). \
+    "Unassigned" when nobody took it on ("someone needs to…").
+    """
+private let decisionsGuide = """
+    Outcomes and decisions the group agreed on ("so we're agreed", "let's go with", "the decision is", "we're not doing"), \
+    one short sentence each. Empty if none.
+    """
 private let linesGuide = "Numbers of the transcript lines this comes from, for example [3, 4]. Use the [n] at the start of each line."
 
 @Generable
@@ -28,7 +36,7 @@ struct SummaryPart {
 
 @Generable
 struct ActionItemDigest {
-    @Guide(description: "Who committed to doing it, exactly as labeled in the transcript (for example \"Me\", \"Maya\" or \"Speaker 2\"). \"Unassigned\" when nobody took it on (\"someone needs to…\").")
+    @Guide(description: ownerGuide)
     var owner: String
 
     @Guide(description: "The task, starting with a verb. Include any deadline that was said.")
@@ -75,7 +83,7 @@ struct MeetingDigest {
     @Guide(description: discussionGuide, .maximumCount(3))
     var discussion: [SummaryPart]
 
-    @Guide(description: "Outcomes and decisions the group agreed on (\"so we're agreed\", \"let's go with\", \"the decision is\", \"we're not doing\"), one short sentence each. Empty if none.", .maximumCount(6))
+    @Guide(description: decisionsGuide, .maximumCount(6))
     var decisions: [SourcedSentence]
 
     @Guide(description: tasksGuide, .maximumCount(8))

@@ -51,7 +51,7 @@ struct MeetingCueTests {
 
 @Suite("Meeting boundaries")
 struct MeetingBoundaryTests {
-    @Test func findsMeetingInsideLongerChat() {
+    @Test func findsMeetingInsideLongerChat() throws {
         var entries: [(Double, String?, String)] = [
             (0, "1", "Did you see the game last night"), (20, "2", "Yeah it was great"),
             (40, "1", "Want a coffee before this"), (60, "2", "Sure"),
@@ -65,7 +65,7 @@ struct MeetingBoundaryTests {
         let lines = script(entries)
         let spans = MeetingBoundaryDetector.detect(lines)
         #expect(spans.count == 1)
-        let span = try! #require(spans.first)
+        let span = try #require(spans.first)
         #expect(span.firstLine == 4)
         #expect(lines[span.lastLine].text == "Talk soon")
         #expect(span.confidence == .high)
@@ -95,52 +95,52 @@ struct MeetingBoundaryTests {
         #expect(MeetingBoundaryDetector.detect(lines, settings: more).count == 1)
     }
 
-    @Test func lateArrivalMovesStartBack() {
+    @Test func lateArrivalMovesStartBack() throws {
         var entries = discussion(from: 0, to: 400)
         entries.append((400, "4", "Sorry I'm late, what did I miss"))
         entries += discussion(from: 415, to: 1200, speakers: ["1", "2", "4"])
         let spans = MeetingBoundaryDetector.detect(script(entries))
-        let span = try! #require(spans.first)
+        let span = try #require(spans.first)
         #expect(span.firstLine < 30)                     // moved back toward the start of the talk
         #expect(span.startReason.hasPrefix("already underway"))
     }
 
-    @Test func noClosingEndsAfterLongQuietWithLowConfidence() {
+    @Test func noClosingEndsAfterLongQuietWithLowConfidence() throws {
         var entries: [(Double, String?, String)] = [(0, "1", "Can everyone hear me? Let's get started")]
         entries += discussion(from: 15, to: 900)
         entries += [(1200.0, "1", "Anyone want lunch")]
         let lines = script(entries)
-        let span = try! #require(MeetingBoundaryDetector.detect(lines).first)
+        let span = try #require(MeetingBoundaryDetector.detect(lines).first)
         #expect(span.confidence == .low)
         #expect(span.endReason.contains("min quiet"))
         #expect(span.lastLine == lines.count - 2)
     }
 
-    @Test func recordingEndingWithoutClosingIsOpen() {
+    @Test func recordingEndingWithoutClosingIsOpen() throws {
         let lines = script([(0, "1", "Okay let's get started, can you all hear me")] + discussion(from: 15, to: 900))
-        let span = try! #require(MeetingBoundaryDetector.detect(lines).first)
+        let span = try #require(MeetingBoundaryDetector.detect(lines).first)
         #expect(span.openAtEnd)
         #expect(span.confidence == .low)
     }
 
-    @Test func oneThanksMidMeetingIsNotTheEnd() {
+    @Test func oneThanksMidMeetingIsNotTheEnd() throws {
         var entries: [(Double, String?, String)] = [(0, "1", "Let's get started. Can everyone hear me")]
         entries += discussion(from: 15, to: 600)
         entries.append((600, "2", "Thanks everyone for the input on that"))
         entries += discussion(from: 615, to: 1800)                   // keeps going, no quiet
         entries += [(1800, "1", "Let's wrap up. Thanks everyone"), (1810, "2", "Talk soon")]
         let lines = script(entries)
-        let span = try! #require(MeetingBoundaryDetector.detect(lines).first)
+        let span = try #require(MeetingBoundaryDetector.detect(lines).first)
         #expect(span.lastLine == lines.count - 1)
     }
 
-    @Test func iHaveToDropAloneIsNotTheEnd() {
+    @Test func iHaveToDropAloneIsNotTheEnd() throws {
         var entries: [(Double, String?, String)] = [(0, "1", "Let's get started. Can everyone hear me")]
         entries += discussion(from: 15, to: 600)
         entries.append((600, "3", "I have to drop, sorry"))
         entries += discussion(from: 680, to: 1200, speakers: ["1", "2"])
         let lines = script(entries)
-        let span = try! #require(MeetingBoundaryDetector.detect(lines).first)
+        let span = try #require(MeetingBoundaryDetector.detect(lines).first)
         #expect(span.lastLine == lines.count - 1)
     }
 
@@ -157,7 +157,7 @@ struct MeetingBoundaryTests {
         #expect(spans.first?.confidence == .high)
     }
 
-    @Test func closingNearTypicalLengthCountsMore() {
+    @Test func closingNearTypicalLengthCountsMore() throws {
         var settings = MeetingSettings()
         #expect(settings.isNearTypicalLength(29 * 60))
         #expect(!settings.isNearTypicalLength(45 * 60))
@@ -168,7 +168,7 @@ struct MeetingBoundaryTests {
         entries += discussion(from: 15, to: 1790)
         entries += [(1790, "2", "I have to drop"), (1800, "1", "Okay have a good one")]
         entries += [(1900, "1", "So anyway, about dinner")]
-        let span = try! #require(MeetingBoundaryDetector.detect(script(entries)).first)
+        let span = try #require(MeetingBoundaryDetector.detect(script(entries)).first)
         #expect(span.confidence == .high)
     }
 
