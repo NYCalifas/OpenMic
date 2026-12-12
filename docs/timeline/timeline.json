@@ -434,6 +434,16 @@
       ]
     },
     {
+      "stage": "next",
+      "status": "next",
+      "when": "Next build",
+      "title": "Processing-done alerts",
+      "detail": [
+        "\"44 of 44 completed\" (testing)",
+        "Tap: what it is, open setting"
+      ]
+    },
+    {
       "stage": "roadmap",
       "status": "later",
       "when": "Backlog",

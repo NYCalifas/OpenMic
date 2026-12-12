@@ -145,6 +145,12 @@ Reference for what the app does, how each part works, and why it was built that 
 - **Stays responsive.** Diarization audio loading and search embeddings run off the main thread; the legacy-summary upgrade runs once per launch; Reminders changes are pulled at most every 5 minutes.
 - **Setup permission steps show the real state.** Each step shows Allowed (Places also says While Using or Always), Turned off with Open Settings, or a button to turn it on, and refreshes after you return from the Settings app. iOS shows each permission prompt only once per app, so already-granted permissions just show Allowed. Settings › Location shows Always / While Using / Off in iOS Settings / Not asked yet. Calendar isn't a setup step; it's asked when you turn on Settings › Meeting Minutes.
 
+### Testing: "processing finished" notifications (2026-12-12)
+- Settings › **Testing** › **Notify when processing finishes** (on by default while in TestFlight). One local notification per run, from `ProcessingNotifier`; the text and rules are core `ProcessingNotice`.
+- Jobs: new conversations (transcribe, speakers, cleanup, meetings, summary), Re-transcribe, Redo older conversations, Update older summaries, Check older conversations (meetings). Example: "Processing finished · 44 of 44 conversations have completed processing." Failures are counted ("1 couldn't be processed"); a run that stops early says "paused" with how many are done. The conversation still being recorded isn't counted.
+- **Notify for:** Runs of 3 or more (default), Every run, or Only runs I start. Runs started by hand always notify. Each job replaces its own previous banner.
+- **Tap** opens a **What's this?** sheet (definition, result, Settings path, Open Setting, Notification settings). **Press and hold** offers **What's this?** and **Open Setting**, which opens Settings at that section (Meetings opens Settings › Meetings).
+
 ### Data
 | Data | Where | Kept |
 |---|---|---|

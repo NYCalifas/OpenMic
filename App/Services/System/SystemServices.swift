@@ -83,7 +83,7 @@ struct NotificationService: NotificationScheduling {
         let resume = UNNotificationAction(identifier: Self.resumeAction, title: "Resume Listening",
                                           options: [.foreground])
         let category = UNNotificationCategory(identifier: Self.category, actions: [resume], intentIdentifiers: [])
-        UNUserNotificationCenter.current().setNotificationCategories([category, MinutesNotifier.category()])
+        UNUserNotificationCenter.current().setNotificationCategories([category, MinutesNotifier.category(), ProcessingNotifier.category()])
     }
 
     func notifyPaused(_ reason: ListeningSupervisor.PauseReason) {

@@ -57,6 +57,10 @@ struct RootView: View {
         .sheet(item: Binding(get: { coordinator.minutesRequest }, set: { coordinator.minutesRequest = $0 })) { request in
             MinutesReviewSheet(request: request)
         }
+        .sheet(item: Binding(get: { coordinator.processingInfoRequest },
+                             set: { coordinator.processingInfoRequest = $0 })) { request in
+            ProcessingInfoSheet(request: request)
+        }
     }
 }
 
