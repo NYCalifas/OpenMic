@@ -21,17 +21,11 @@ struct FileAudioStore: AudioStoring {
             let url = url(for: clip.fileName)
             guard FileManager.default.fileExists(atPath: url.path()) else { continue }
             let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
+                                                frameCapacity: AVAudioFrameCount(file.length)) else { continue }
+            try file.read(into: buffer)
             offsets[clip.fileName] = Double(samples.count) / AudioFormat.sampleRate
-            // Read in chunks until the end. Clips are ADTS AAC (no index), so `file.length`
-            // can be 0 or an estimate; sizing one buffer from it read nothing, and every
-            // conversation then looked like its audio was gone (Javier 2026-12-12).
-            guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 16_384) else { continue }
-            while true {
-                do { try file.read(into: buffer) } catch {
-                    if samples.count > Int(offsets[clip.fileName, default: 0] * AudioFormat.sampleRate) { break }  // cut-off clip: keep what was read
-                    throw error
-                }
-                guard buffer.frameLength > 0, let channel = buffer.floatChannelData?[0] else { break }
+            if let channel = buffer.floatChannelData?[0] {
                 samples.append(contentsOf: UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
             }
         }
