@@ -66,6 +66,12 @@ Last reviewed against `main`, the CHANGELOG and the timeline on 2026-12-09 (thro
     - Read the call's start time from the file's metadata or creation date, or ask the user.
     - The other caller's consent: Apple's call recording already announces itself to everyone on the call.
 
+## Layout and labels (saved for the end)
+- **Clearer labels for the two "redo" rows in Settings** (Harvey 2026-12-10, from a screenshot; no app change now). "Re-transcribe kept audio · Start" and "Redoing 1 of 30…" sit close together and read like the same thing.
+  - **Re-transcribe kept audio** (Re-transcribe section): hears the saved audio again with the chosen engine (Apple or Whisper). Counts conversations that still have audio (42 in the screenshot). Queued, runs only while charging.
+  - **Redo older conversations** (Transcripts section): keeps the words, re-runs cleanup and the summary check on conversations summarized before checks existed (30 in the screenshot). It runs only when the user taps "Redo N Older Conversations", right away, not on the charger.
+  - Ideas: rename to "Hear again with Whisper/Apple" vs. "Tidy up older transcripts"; put both under one "Older conversations" header with one-line explanations; show both counts the same way. Mockups before building.
+
 ## Apple Watch app
 Options A and B are built (A in build 202612060335, B in build 202612080402). What's left is marked below. Mockups: [gallery](https://claude.ai/artifact/FyCuJ7et4f6CJbRNLJxhx5), PNGs in the project files under `OpenMic-mockups/watch/` (W1–W10, D1). Next: the Option B battery test, then decide whether C is worth it. Battery numbers are estimates until measured.
 
