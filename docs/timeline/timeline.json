@@ -396,11 +396,51 @@
     {
       "stage": "dec6",
       "status": "shipped",
+      "when": "Build 202612120225",
+      "title": "Ignore typing noise",
+      "detail": [
+        "No more \"Thank you\" from keys",
+        "Speech check before transcribing"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612120731",
+      "title": "Processing-done alerts",
+      "detail": [
+        "\"44 of 44 completed\" (testing)",
+        "Tap: what it is, open setting"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
       "when": "Build 202612121423",
       "title": "Speakers found again",
       "detail": [
         "Clip lookup bug fixed",
         "Find Speakers Again"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612121451",
+      "title": "\"Meeting:\" titles",
+      "detail": [
+        "Meetings named \"Meeting: …\"",
+        "Older ones renamed too"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612121451",
+      "title": "Tap to play, hold to edit",
+      "detail": [
+        "Tap a sentence: plays from there",
+        "Hold: Edit Line, Copy at thumb"
       ]
     },
     {
@@ -431,46 +471,6 @@
       "detail": [
         "\"Harvey:\" instead of \"you\"",
         "in Share (email does it)"
-      ]
-    },
-    {
-      "stage": "next",
-      "status": "next",
-      "when": "Bug fix",
-      "title": "Ignore typing noise",
-      "detail": [
-        "No more \"Thank you\" from keys",
-        "Speech check before transcribing"
-      ]
-    },
-    {
-      "stage": "next",
-      "status": "next",
-      "when": "Next build",
-      "title": "Processing-done alerts",
-      "detail": [
-        "\"44 of 44 completed\" (testing)",
-        "Tap: what it is, open setting"
-      ]
-    },
-    {
-      "stage": "next",
-      "status": "next",
-      "when": "Next build",
-      "title": "\"Meeting:\" titles",
-      "detail": [
-        "Meetings named \"Meeting: …\"",
-        "Older ones renamed too"
-      ]
-    },
-    {
-      "stage": "next",
-      "status": "next",
-      "when": "Next build",
-      "title": "Tap to play, hold to edit",
-      "detail": [
-        "Tap a sentence: plays from there",
-        "Hold: Edit Line, Copy at thumb"
       ]
     },
     {
