@@ -394,6 +394,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612121423",
+      "title": "Speakers found again",
+      "detail": [
+        "Clip lookup bug fixed",
+        "Find Speakers Again"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
