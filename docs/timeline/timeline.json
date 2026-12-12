@@ -1,6 +1,6 @@
 {
   "title": "OpenMic: how it was built, and what's next",
-  "updated": "2026-12-09",
+  "updated": "2026-12-12",
   "notes": "Order matters, spacing doesn't. Add new items in the order they happened. status: shipped | next | later. Run `make diagrams` after editing.",
   "stages": [
     {
@@ -386,6 +386,16 @@
     {
       "stage": "next",
       "status": "next",
+      "when": "Next build",
+      "title": "Find meetings + Outcomes",
+      "detail": [
+        "Unscheduled start/end, split",
+        "Decisions, action items, follow-ups"
+      ]
+    },
+    {
+      "stage": "next",
+      "status": "next",
       "when": "Approved",
       "title": "Email minutes auto-send",
       "detail": [
@@ -411,6 +421,26 @@
       "detail": [
         "\"Harvey:\" instead of \"you\"",
         "in Share (email does it)"
+      ]
+    },
+    {
+      "stage": "next",
+      "status": "next",
+      "when": "Bug fix",
+      "title": "Ignore typing noise",
+      "detail": [
+        "No more \"Thank you\" from keys",
+        "Speech check before transcribing"
+      ]
+    },
+    {
+      "stage": "next",
+      "status": "next",
+      "when": "Next build",
+      "title": "Processing-done alerts",
+      "detail": [
+        "\"44 of 44 completed\" (testing)",
+        "Tap: what it is, open setting"
       ]
     },
     {

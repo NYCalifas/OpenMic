@@ -151,6 +151,11 @@ struct TaskRowView: View {
                 .fontWeight(.semibold)
                 .foregroundStyle(item.isMine && detail == nil ? Color.accentColor : .secondary)
                 .lineLimit(1)
+            if item.needsReview, !item.isDone {
+                Label("Check", systemImage: "questionmark.circle")
+                    .foregroundStyle(.orange)
+                    .accessibilityLabel("Waiting for your review")
+            }
             if let due = item.dueDate {
                 Label(due.formatted(.dateTime.month(.abbreviated).day()), systemImage: "calendar")
                     .foregroundStyle(due < .now && !item.isDone ? .red : .secondary)

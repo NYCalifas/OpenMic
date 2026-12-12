@@ -25,6 +25,14 @@ struct SettingsStore: @unchecked Sendable {
     var retentionDays: Int {
         defaults.object(forKey: SettingsKey.retentionDays) == nil ? 30 : defaults.integer(forKey: SettingsKey.retentionDays)
     }
+    /// Settings › Meetings (defaults until changed).
+    var meetings: MeetingSettings {
+        get {
+            defaults.data(forKey: SettingsKey.meetingSettings)
+                .flatMap { try? JSONDecoder().decode(MeetingSettings.self, from: $0) } ?? MeetingSettings()
+        }
+        nonmutating set { defaults.set(try? JSONEncoder().encode(newValue), forKey: SettingsKey.meetingSettings) }
+    }
     var conversationGap: TimeInterval {
         let value = defaults.double(forKey: SettingsKey.conversationGapSeconds)
         return value > 0 ? value : 120
@@ -41,6 +49,12 @@ struct SettingsStore: @unchecked Sendable {
 
     /// Settings › Summaries › Check against transcript (default on).
     var checkSummaries: Bool { defaults.object(forKey: SettingsKey.checkSummaries) as? Bool ?? true }
+
+    /// Settings › Testing › Notify when processing finishes (default on) and how often.
+    var processingNotice: Bool { defaults.object(forKey: SettingsKey.processingNotice) as? Bool ?? true }
+    var processingNoticeLevel: ProcessingNoticeLevel {
+        ProcessingNoticeLevel.stored(defaults.string(forKey: SettingsKey.processingNoticeLevel))
+    }
 
     /// Names from People (Settings › Other People), as recognition and cleanup hints.
     var peopleNames: [String] {

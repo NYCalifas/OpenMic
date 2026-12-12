@@ -13,6 +13,8 @@ public enum SettingsKey {
     /// Bool, set once the Watch reports in; missing = not known yet.
     public static let watchSupportsDoubleTap = "watchSupportsDoubleTap"
     public static let conversationGapSeconds = "conversationGapSeconds"
+    /// MeetingSettings JSON (Settings › Meetings): finding unscheduled meetings, split, thresholds.
+    public static let meetingSettings = "meetingSettings"
     public static let vadSensitivity = "vadSensitivity"
     public static let intelligenceProvider = "intelligenceProvider"
     public static let locationTagging = "locationTagging"
@@ -68,6 +70,10 @@ public enum SettingsKey {
     public static let minutesIncludeDiscussion = "minutesIncludeDiscussion"
     public static let minutesUseName = "minutesUseName"
     public static let minutesIncludeTranscript = "minutesIncludeTranscript"
+    /// Settings › Testing › Notify when processing finishes (absent = on).
+    public static let processingNotice = "processingNotice"
+    /// ProcessingNoticeLevel raw value; Runs of 3 or more when unset.
+    public static let processingNoticeLevel = "processingNoticeLevel"
 }
 
 public enum ProcessingMode: String, CaseIterable, Identifiable, Sendable {

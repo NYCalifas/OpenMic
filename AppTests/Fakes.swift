@@ -249,3 +249,23 @@ final class Box<Value>: @unchecked Sendable {
     var value: Value
     init(_ value: Value) { self.value = value }
 }
+
+/// Speech-presence results by file name; files not listed get no result (unknown).
+final class FakeSpeechCheck: SpeechPresenceChecking, @unchecked Sendable {
+    var byFile: [String: SpeechPresence] = [:]
+    func check(fileURL: URL) async throws -> SpeechPresence {
+        guard let heard = byFile[fileURL.lastPathComponent] else { throw OpenMicError.transcriptionFailed("no result") }
+        return heard
+    }
+
+    static let typing = SpeechPresence(windows: [.init(start: 0, end: 20, speech: 0.02, typing: 0.9)])
+    static func speech(_ ranges: [ClosedRange<Double>]) -> SpeechPresence {
+        SpeechPresence(windows: ranges.map { .init(start: $0.lowerBound, end: $0.upperBound, speech: 0.9, typing: 0) })
+    }
+}
+
+@MainActor
+final class FakeProcessingNotifier: ProcessingNotifying {
+    var notices: [ProcessingNotice] = []
+    func processingFinished(_ notice: ProcessingNotice) { notices.append(notice) }
+}

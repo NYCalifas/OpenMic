@@ -66,7 +66,9 @@ final class RecordingCoordinator {
             calendar: services.calendar,
             voiceProfiles: voiceProfiles,
             minutes: MinutesNotifier(),
-            cleaner: FoundationModelsTranscriptCleaner()))
+            processingDone: ProcessingNotifier(),
+            cleaner: FoundationModelsTranscriptCleaner(),
+            speechCheck: SoundAnalysisSpeechCheck()))
         self.ownerVoice = voiceProfiles.load()
         self.rememberedPeople = voiceProfiles.loadPeople()
         self.batteryLogger = BatteryTestLogger(container: context.container)
@@ -178,6 +180,8 @@ final class RecordingCoordinator {
     var queue: ProcessingQueue { processor.queue }
     /// Opened from a "Minutes ready" notification: show the minutes (and the email sheet for Send).
     var minutesRequest: MinutesRequest?
+    /// Opened from a "processing finished" notification: What's this? or Open Setting.
+    var processingInfoRequest: ProcessingInfoRequest?
     /// Try Again on a failed conversation, then process (now, or while charging in Battery Saver).
     @discardableResult
     func retry(_ conversation: Conversation) -> Bool {
@@ -286,6 +290,21 @@ final class RecordingCoordinator {
     /// The user picked a type from the badge: rewrite the summary in that format.
     func setKind(_ kind: ConversationKind, for conversation: Conversation) async {
         await processor.setKind(kind, for: conversation)
+    }
+    // Unscheduled meetings (Settings › Meetings)
+    func meetingBackfillCount() -> Int { processor.meetingBackfillCount() }
+    func findMeetingsInOlderConversations(progress: (Int, Int) -> Void) async {
+        await processor.findMeetingsInOlderConversations(progress: progress)
+        publishToWatch()
+    }
+    /// One-tap Split on a meeting band.
+    func splitOutMeeting(_ span: MeetingSpan, from conversation: Conversation) async {
+        await processor.splitOutMeeting(span, from: conversation)
+        publishToWatch()
+    }
+    /// "Not a meeting".
+    func dismissMeetings(in conversation: Conversation) async {
+        await processor.dismissMeetings(in: conversation)
     }
     func purge(olderThanDays days: Int) { processor.purge(olderThanDays: days) }
     /// Call after "Use voice to learn who's speaking" or "Keep audio" changes.

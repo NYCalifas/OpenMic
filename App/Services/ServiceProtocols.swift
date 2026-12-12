@@ -72,6 +72,13 @@ extension TranscriptionProviding {
     }
 }
 
+/// Hears whether a clip has anyone speaking in it (vs. keyboard typing, clicks, music),
+/// so noise isn't transcribed into made-up lines like "Thank you. Thank you."
+protocol SpeechPresenceChecking: Sendable {
+    /// Speech and typing confidence for each second of the file. Times are seconds into it.
+    func check(fileURL: URL) async throws -> SpeechPresence
+}
+
 /// Tidies transcript lines after recognition (Settings › Transcripts › Cleanup).
 /// Results still pass `TranscriptCleanup.accept` before they're used.
 protocol TranscriptCleaning: Sendable {
@@ -165,10 +172,14 @@ protocol Summarizing: Sendable {
     /// - Parameter date: when the conversation happened (to resolve "Friday" into a due date).
     /// - Parameter context: meeting minutes vs. the Gist, plus the calendar event if any.
     func digest(for numberedTranscript: String, date: Date, context: SummaryContext) async throws -> SummaryDigest
+    /// Which numbered lines ("[n] Speaker: text") open a meeting, show it was already underway,
+    /// say it is nearing its end, or close it. Lines it isn't sure of are left out.
+    func meetingCues(for numberedLines: String) async throws -> [Int: MeetingCueKind]
 }
 
 extension Summarizing {
     var unavailableError: OpenMicError? { nil }
+    func meetingCues(for numberedLines: String) async throws -> [Int: MeetingCueKind] { [:] }
 }
 
 struct RecallExcerpt: Sendable, Equatable {
@@ -251,6 +262,12 @@ protocol DeviceConditionsProviding {
 @MainActor
 protocol MinutesNotifying {
     func minutesReady(conversationID: UUID, title: String)
+}
+
+/// Settings › Testing: "44 of 44 conversations have completed processing."
+@MainActor
+protocol ProcessingNotifying {
+    func processingFinished(_ notice: ProcessingNotice)
 }
 
 @MainActor

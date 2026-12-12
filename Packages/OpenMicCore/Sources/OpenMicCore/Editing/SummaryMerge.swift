@@ -36,6 +36,8 @@ public enum SummaryMerge {
             merged.dueDate = old.dueDate ?? item.dueDate
             merged.snoozedUntil = old.snoozedUntil
             merged.reminderID = old.reminderID
+            // Only new to-dos wait for review; ones already in To-dos or touched by the user stay put.
+            merged.needsReview = item.needsReview && old.needsReview && !old.hasUserState
             if old.isUserEdited {
                 merged.task = old.task
                 merged.owner = old.owner

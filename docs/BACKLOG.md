@@ -28,6 +28,11 @@ Last reviewed against `main`, the CHANGELOG and the timeline on 2026-12-09 (thro
   - Phase 2, auto-send (C): needs a sender. Option 1 is an OpenMic mail service (`minutes@openmic.app` via SES or Postmark, SPF, DKIM and DMARC, about $0.10 per 1,000 emails), which sends minutes text only, never audio or transcripts. Option 2 is the user's own account through OAuth (Microsoft Graph `Mail.Send`, Gmail API `gmail.send`), which needs app verification and per-provider work. Rules: work calendar, attendee domain, or any meeting. Each meeting shows "Sent to work · time".
   - Before C: privacy policy update (minutes leave the device), opt-in consent, a delivery log, and rate limits.
 - **More conversation types.** Phone call and lecture or class formats (shown as "Coming later" in the type menu). Meeting minutes and the Gist shipped 2026-12-06.
+- **Meeting detection follow-ups (parked 2026-12-12).** Shipped: unscheduled meeting start/end, split, Outcomes, Settings › Meetings. Later:
+  - Optional consent notice for calls ("this call is being recorded"), Harvey's idea on the 2026-12-12 call.
+  - Drag to move a detected meeting's start or end (today: Split or Not a meeting only).
+  - Learn the thresholds from your fixes (Split / Not a meeting) instead of fixed numbers.
+  - Topic change as a back-to-back signal (today: greetings, closings, new voices, typical lengths).
 
 ## Places
 - ~~**Folded iPhone Duo polish.**~~ Dropped 2026-12-09: Harvey reviewed real Duo simulator screenshots (folded/open, upright/sideways; current vs. bottom-panel and one-row options) and decided the Places map view needs no change.

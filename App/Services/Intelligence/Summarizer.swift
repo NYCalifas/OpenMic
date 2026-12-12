@@ -4,6 +4,14 @@ import OpenMicCore
 
 // MARK: - Guided-generation output
 
+private let ownerGuide = """
+    Who committed to doing it, exactly as labeled in the transcript (for example "Me", "Maya" or "Speaker 2"). \
+    "Unassigned" when nobody took it on ("someone needs to…").
+    """
+private let decisionsGuide = """
+    Outcomes and decisions the group agreed on ("so we're agreed", "let's go with", "the decision is", "we're not doing"), \
+    one short sentence each. Empty if none.
+    """
 private let linesGuide = "Numbers of the transcript lines this comes from, for example [3, 4]. Use the [n] at the start of each line."
 
 @Generable
@@ -28,7 +36,7 @@ struct SummaryPart {
 
 @Generable
 struct ActionItemDigest {
-    @Guide(description: "Who committed to doing it, exactly as labeled in the transcript (for example \"Me\", \"Maya\" or \"Speaker 2\").")
+    @Guide(description: ownerGuide)
     var owner: String
 
     @Guide(description: "The task, starting with a verb. Include any deadline that was said.")
@@ -75,7 +83,7 @@ struct MeetingDigest {
     @Guide(description: discussionGuide, .maximumCount(3))
     var discussion: [SummaryPart]
 
-    @Guide(description: "Decisions the group agreed on, one short sentence each. Empty if none.", .maximumCount(6))
+    @Guide(description: decisionsGuide, .maximumCount(6))
     var decisions: [SourcedSentence]
 
     @Guide(description: tasksGuide, .maximumCount(8))
@@ -83,6 +91,10 @@ struct MeetingDigest {
 
     @Guide(description: "Questions raised but not answered, one each. Empty if none.", .maximumCount(4))
     var openQuestions: [SourcedSentence]
+
+    @Guide(description: "Things to check back on or revisit later (\"let's follow up on…\", \"revisit in January\"), not action items already listed. Empty if none.",
+           .maximumCount(4))
+    var followUps: [FollowUpNote]
 
     @Guide(description: "When the next meeting is, if one was mentioned, as a short phrase like \"Thursday 11 AM\". Empty if none.")
     var nextMeeting: String
@@ -366,6 +378,9 @@ struct FoundationModelsSummarizer: Summarizing {
 
     static func makeDigest(_ digest: MeetingDigest) -> SummaryDigest {
         var notes = lines(digest.purpose, .purpose) + lines(digest.decisions, .decision) + lines(digest.openQuestions, .openQuestion)
+        notes += digest.followUps.map {
+            SourcedLine(text: $0.text, lines: $0.lines, section: .followUp, date: DueDateParser.parse($0.date))
+        }
         let next = digest.nextMeeting.trimmingCharacters(in: .whitespacesAndNewlines)
         if !next.isEmpty { notes.append(SourcedLine(text: next, section: .nextMeeting, date: DueDateParser.parse(digest.nextMeetingDate))) }
         return SummaryDigest(title: digest.title,
@@ -389,6 +404,62 @@ struct FoundationModelsSummarizer: Summarizing {
                              actionItems: tasks(digest.promises),
                              topics: digest.topics,
                              notes: remember + followUps)
+    }
+}
+
+// MARK: - Meeting cues
+
+@Generable
+struct MeetingCueGuess {
+    @Guide(description: "The line's number, from the [n] at its start.")
+    var line: Int
+
+    @Guide(description: "start: opens a meeting. late: someone arrives after it began. nearEnd: the meeting is close to ending. end: closes the meeting.",
+           .anyOf(MeetingCueKind.allCases.map(\.rawValue)))
+    var kind: String
+}
+
+@Generable
+struct MeetingCueGuesses {
+    @Guide(description: "Only lines that clearly do one of these things. Empty if none.", .maximumCount(16))
+    var cues: [MeetingCueGuess]
+}
+
+extension FoundationModelsSummarizer {
+    private static let cueInstructions = """
+    You read numbered lines from a transcript of the user's day and mark where a meeting (a call or an in-person meeting) \
+    starts or ends. Judge by meaning, not exact words. Examples of each kind:
+    start: "Hi, how's everyone doing?", "Let's wait a few minutes for others to join", "Can everyone hear me?", \
+    "Okay, let's get started", "Are we ready?". "How was everybody's weekend?" only counts next to other start lines.
+    late: "Sorry I'm late" (the meeting was already underway).
+    nearEnd: "I have to drop" (may be one person leaving), scheduling the next meeting.
+    end: "Our meeting is about to wrap up", "Thanks, everyone", "Let's wrap up here", \
+    "I'll send out the notes / minutes / an update", "Talk soon", "Have a good one".
+    Casual chat between friends or family is not a meeting. Leave out lines you aren't sure of.
+    """
+
+    func meetingCues(for numberedLines: String) async throws -> [Int: MeetingCueKind] {
+        guard isAvailable else { return [:] }
+        var result: [Int: MeetingCueKind] = [:]
+        for slice in Chunker.lineSlices(of: numberedLines, maxWords: 900) {
+            try Task.checkCancellation()
+            try await ModelFactory.beginRequest(.background)
+            defer { ModelFactory.endRequest() }
+            do {
+                let response = try await ModelFactory.session(instructions: Self.cueInstructions)
+                    .respond(to: "Mark the meeting start and end lines:\n\n\(slice)", generating: MeetingCueGuesses.self)
+                for guess in response.content.cues {
+                    if let kind = MeetingCueKind(rawValue: guess.kind) { result[guess.line] = kind }
+                }
+            } catch let error as LanguageModelSession.GenerationError {
+                // Declined or too long: the phrase hints still work without the model.
+                switch error {
+                case .exceededContextWindowSize, .guardrailViolation, .refusal: continue
+                default: throw ModelFactory.userFacing(error)
+                }
+            }
+        }
+        return result
     }
 }
 
