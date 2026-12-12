@@ -183,7 +183,7 @@ private struct EditMenuPresenter: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, UIEditMenuInteractionDelegate {
+    final class Coordinator: NSObject, @MainActor UIEditMenuInteractionDelegate {
         weak var interaction: UIEditMenuInteraction?
         weak var view: UIView?
         var menu: UIMenu?
