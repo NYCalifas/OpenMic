@@ -44,6 +44,8 @@ final class ConversationProcessor {
         var voiceProfiles: VoiceProfileStoring? = nil
         /// "Minutes ready" notifications (Settings › Meeting Minutes). Nil = off.
         var minutes: MinutesNotifying? = nil
+        /// Settings › Testing: "44 of 44 conversations have completed processing." Nil = off.
+        var processingDone: ProcessingNotifying? = nil
         /// Transcript cleanup (Settings › Transcripts). Nil = off.
         var cleaner: TranscriptCleaning? = nil
         /// Hears typing and other noise so it isn't transcribed. Nil = off (text filter only).
@@ -215,15 +217,39 @@ final class ConversationProcessor {
         do {
             if deps.conditions.isCharging { resetFailedClips(olderThan: 3600) }   // retry by themselves while charging
             try await processQueue()
+            announce(queueNotice(paused: false))
             await retryWaitingSummaries()
             if deps.conditions.isCharging { await runRetranscribeQueue(fromProcessing: true) }
         } catch is CancellationError {
             log.info("Processing cancelled (will resume next time)")
+            announce(queueNotice(paused: true))
         } catch let error as OpenMicError {
             report(error)
+            announce(queueNotice(paused: true))
         } catch {
             report(.transcriptionFailed(error.localizedDescription))
+            announce(queueNotice(paused: true))
         }
+    }
+
+    // MARK: Processing-finished notification (Settings › Testing)
+
+    /// Sends the notice if Settings › Testing allows it.
+    func announce(_ notice: ProcessingNotice?) {
+        guard let notice, let notifier = deps.processingDone,
+              notice.shouldNotify(isOn: deps.settings.processingNotice, level: deps.settings.processingNoticeLevel)
+        else { return }
+        notifier.processingFinished(notice)
+    }
+
+    /// This run's counts. The conversation still being recorded isn't finished, so it isn't counted.
+    private func queueNotice(paused: Bool) -> ProcessingNotice? {
+        let ids = queue.order.filter { $0 != currentConversation?.id }
+        guard !ids.isEmpty else { return nil }
+        let finished = ids.filter { queue.finished.contains($0) }
+        let failed = finished.filter { fetchConversation($0)?.status == .failed }.count
+        return ProcessingNotice(job: .newConversations, total: ids.count, done: finished.count - failed,
+                                failed: failed, paused: paused)
     }
 
     /// One conversation at a time, oldest first: transcribe all its clips, then (once it has
@@ -672,13 +698,23 @@ final class ConversationProcessor {
         guard !isRetranscribing else { return }
         isRetranscribing = true
         defer { isRetranscribing = false }
+        let total = retranscribeQueueCount()
+        var done = 0, failed = 0
         while !Task.isCancelled, deps.conditions.isCharging, !deps.conditions.thermalIsSerious {
             // New audio first: re-transcribing never holds up today's conversations.
             while !fromProcessing, isProcessing, !Task.isCancelled { try? await Task.sleep(for: .seconds(5)) }
-            guard let next = try? context.fetch(retranscribeQueueDescriptor()).first else { return }
-            if await !retranscribe(next) { next.retranscribeRequestedAt = nil; save() }
+            guard let next = try? context.fetch(retranscribeQueueDescriptor()).first else {
+                announce(ProcessingNotice(job: .retranscribe, total: done + failed, done: done, failed: failed))
+                return
+            }
+            if await retranscribe(next) { done += 1 } else { failed += 1; next.retranscribeRequestedAt = nil; save() }
         }
-        if retranscribeQueueCount() > 0 { deps.background.scheduleProcessing() }
+        let left = retranscribeQueueCount()
+        if left > 0 { deps.background.scheduleProcessing() }
+        if done + failed > 0 {
+            announce(ProcessingNotice(job: .retranscribe, total: max(total, done + failed + left), done: done,
+                                      failed: failed, paused: left > 0))
+        }
     }
 
     private func retranscribeQueueDescriptor() -> FetchDescriptor<Conversation> {
@@ -847,12 +883,15 @@ final class ConversationProcessor {
     func redoAccuracy(progress: (Int, Int) -> Void) async {
         let conversations = ((try? context.fetch(accuracyRedoDescriptor())) ?? []).filter { !$0.segments.isEmpty }
         for (index, conversation) in conversations.enumerated() {
-            guard !Task.isCancelled, deps.summarizer.isAvailable else { return }
+            guard !Task.isCancelled, deps.summarizer.isAvailable else {
+                return announce(ProcessingNotice(job: .redoAccuracy, total: conversations.count, done: index, paused: true))
+            }
             progress(index + 1, conversations.count)
             await cleanTranscript(of: conversation)
             await summarize(conversation)
             save()
         }
+        announce(ProcessingNotice(job: .redoAccuracy, total: conversations.count, done: conversations.count))
     }
 
     private func accuracyRedoDescriptor() -> FetchDescriptor<Conversation> {
@@ -871,11 +910,14 @@ final class ConversationProcessor {
     func updateOlderSummaries(progress: (Int, Int) -> Void) async {
         let conversations = (try? context.fetch(olderSummariesDescriptor())) ?? []
         for (index, conversation) in conversations.enumerated() {
-            guard !Task.isCancelled, deps.summarizer.isAvailable else { return }
+            guard !Task.isCancelled, deps.summarizer.isAvailable else {
+                return announce(ProcessingNotice(job: .olderSummaries, total: conversations.count, done: index, paused: true))
+            }
             progress(index + 1, conversations.count)
             await summarize(conversation)
             save()
         }
+        announce(ProcessingNotice(job: .olderSummaries, total: conversations.count, done: conversations.count))
     }
 
     private func olderSummariesDescriptor() -> FetchDescriptor<Conversation> {
