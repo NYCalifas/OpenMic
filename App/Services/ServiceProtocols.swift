@@ -165,10 +165,14 @@ protocol Summarizing: Sendable {
     /// - Parameter date: when the conversation happened (to resolve "Friday" into a due date).
     /// - Parameter context: meeting minutes vs. the Gist, plus the calendar event if any.
     func digest(for numberedTranscript: String, date: Date, context: SummaryContext) async throws -> SummaryDigest
+    /// Which numbered lines ("[n] Speaker: text") open a meeting, show it was already underway,
+    /// say it is nearing its end, or close it. Lines it isn't sure of are left out.
+    func meetingCues(for numberedLines: String) async throws -> [Int: MeetingCueKind]
 }
 
 extension Summarizing {
     var unavailableError: OpenMicError? { nil }
+    func meetingCues(for numberedLines: String) async throws -> [Int: MeetingCueKind] { [:] }
 }
 
 struct RecallExcerpt: Sendable, Equatable {

@@ -282,7 +282,7 @@ struct TasksView: View {
     }
 
     private func assign(_ entry: TaskEntry, to owner: String) {
-        withAnimation { update(entry) { $0.owner = owner; $0.isUserEdited = true } }
+        withAnimation { update(entry) { $0.owner = owner; $0.isUserEdited = true; $0.needsReview = false } }
     }
 
     private func conversation(for entry: TaskEntry) -> Conversation? {
@@ -329,7 +329,7 @@ struct ReviewTodosSheet: View {
             List {
                 if entries.isEmpty {
                     ContentUnavailableView("All reviewed", systemImage: "checkmark.circle",
-                                           description: Text("Every open to-do has an owner."))
+                                           description: Text("Every open to-do has an owner and looks real."))
                 }
                 ForEach(entries) { entry in
                     VStack(alignment: .leading, spacing: 8) {
@@ -341,11 +341,20 @@ struct ReviewTodosSheet: View {
                             Label("Sounds like an idea, not a task", systemImage: "exclamationmark.triangle.fill")
                                 .font(.footnote)
                                 .foregroundStyle(.yellow)
+                        } else if entry.item.needsReview {
+                            Label("Not sure this was a commitment", systemImage: "questionmark.circle.fill")
+                                .font(.footnote)
+                                .foregroundStyle(.orange)
                         }
                         HStack(spacing: 8) {
-                            Button("It's mine") { withAnimation { onAssign(entry, TaskOwner.me) } }
-                                .buttonStyle(.borderedProminent)
-                                .disabled(entry.item.isMine)
+                            if entry.item.needsReview, !entry.item.isUnassigned, !entry.item.isMine {
+                                Button("Keep") { withAnimation { onAssign(entry, entry.item.owner) } }
+                                    .buttonStyle(.borderedProminent)
+                            } else {
+                                Button("It's mine") { withAnimation { onAssign(entry, TaskOwner.me) } }
+                                    .buttonStyle(.borderedProminent)
+                                    .disabled(entry.item.isMine && !entry.item.needsReview)
+                            }
                             Menu("Assign…") {
                                 OwnerMenuItems(choices: owners, selected: entry.item.owner,
                                                onPick: { owner in withAnimation { onAssign(entry, owner) } },

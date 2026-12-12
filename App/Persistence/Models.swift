@@ -53,6 +53,10 @@ final class Conversation {
     var summaryCorrections: Int = 0
     /// Transcript removed by retention; summary, key points and to-dos are kept (and searchable).
     var isArchived: Bool = false
+    /// [MeetingSpan] JSON: unscheduled meetings found in this conversation (Settings › Meetings).
+    var meetingSpansData: Data?
+    /// When meeting detection last ran on it (nil = not yet; older conversations wait for the backfill).
+    var meetingCheckedAt: Date?
 
     var statusRaw: String = ConversationStatus.recording.rawValue
 
@@ -150,6 +154,24 @@ final class Conversation {
     }
 
     func notes(_ section: SummarySection) -> [SourcedText] { noteItems.filter { $0.section == section } }
+
+    /// Meetings found in the transcript (start and end cues, turn-taking, quiet).
+    var meetingSpans: [MeetingSpan] {
+        get { meetingSpansData.flatMap { try? JSONDecoder().decode([MeetingSpan].self, from: $0) } ?? [] }
+        set { meetingSpansData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
+    }
+
+    /// The meeting that makes up most (60%+) of this conversation, if one was found.
+    var detectedMeeting: MeetingSpan? {
+        let length = max(duration, 1)
+        return meetingSpans.first { $0.duration / length >= 0.6 }
+    }
+
+    /// Meetings that are only part of this conversation and weren't split out (shown as a band with Split).
+    var meetingBands: [MeetingSpan] {
+        let main = detectedMeeting
+        return meetingSpans.filter { $0 != main }
+    }
 
     /// To-dos the user hasn't deleted.
     var visibleTasks: [TaskItem] { taskItems.filter { !$0.isDeleted } }

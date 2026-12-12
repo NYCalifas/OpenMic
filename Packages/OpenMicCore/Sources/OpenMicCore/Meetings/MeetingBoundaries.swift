@@ -134,7 +134,7 @@ public enum MeetingConfidence: String, Codable, Sendable {
 }
 
 /// A meeting found inside a conversation.
-public struct MeetingSpan: Codable, Equatable, Sendable {
+public struct MeetingSpan: Codable, Equatable, Sendable, Identifiable {
     public var firstLine: Int
     public var lastLine: Int
     public var start: Date
@@ -164,6 +164,7 @@ public struct MeetingSpan: Codable, Equatable, Sendable {
     }
 
     public var duration: TimeInterval { end.timeIntervalSince(start) }
+    public var id: Date { start }
 }
 
 public enum MeetingBoundaryDetector {
