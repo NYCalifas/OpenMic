@@ -110,4 +110,15 @@ struct MeetingProcessingTests {
         await makeProcessor().resummarize(other)
         #expect(other.taskItems.first?.needsReview == false)
     }
+
+    @Test func meetingTitlesStartWithMeeting() async throws {
+        let processor = makeProcessor()
+        _ = insertDayWithMeeting()
+        await processor.findMeetingsInOlderConversations { _, _ in }
+        let all = try conversations()
+        #expect(all[1].title == "Meeting: Launch sync")
+        #expect(all[0].title == "Launch sync")
+        await processor.dismissMeetings(in: all[1])             // Not a meeting → prefix goes away
+        #expect(all[1].title == "Launch sync")
+    }
 }

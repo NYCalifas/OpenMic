@@ -384,9 +384,9 @@
       ]
     },
     {
-      "stage": "next",
-      "status": "next",
-      "when": "Next build",
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612120216",
       "title": "Find meetings + Outcomes",
       "detail": [
         "Unscheduled start/end, split",
@@ -441,6 +441,16 @@
       "detail": [
         "\"44 of 44 completed\" (testing)",
         "Tap: what it is, open setting"
+      ]
+    },
+    {
+      "stage": "next",
+      "status": "next",
+      "when": "Next build",
+      "title": "\"Meeting:\" titles",
+      "detail": [
+        "Meetings named \"Meeting: …\"",
+        "Older ones renamed too"
       ]
     },
     {
