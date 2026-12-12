@@ -1329,7 +1329,14 @@ final class ConversationProcessor {
                 await labelUnknownLinesByVoice(in: conversation, window: window, samples: samples,
                                                offsets: offsets, speakers: stitcher.speakerVoices)
             }
-            if !heardAudio { issue = .noAudio }
+            if !heardAudio {
+                // Only say the audio is gone when the files really are. Clips that exist but
+                // gave no samples are a read failure, which "Find Speakers Again" can retry.
+                let store = deps.audioStore
+                let onDisk = clips.filter { FileManager.default.fileExists(atPath: store.url(for: $0.fileName).path(percentEncoded: false)) }.count
+                log.error("No audio read for speakers: \(onDisk) of \(clips.count) clip files on disk")
+                issue = onDisk == 0 ? .noAudio : .failed
+            }
         } catch OpenMicError.diarizationUnavailable {
             log.error("Diarization models unavailable")
             issue = .modelsUnavailable
@@ -1506,8 +1513,16 @@ final class ConversationProcessor {
         guard let store = deps.voiceProfiles, !voices.isEmpty else { return }
         let owner = store.load().flatMap { $0.isUsable ? $0 : nil }
         var people = deps.settings.recognizeOthers ? store.loadPeople() : []
-        guard owner != nil || !people.isEmpty else { return }
+        guard owner != nil || !people.isEmpty else {
+            log.info("Voice check: no Your Voice profile and no remembered people, so no names applied")
+            return
+        }
         let present = Set(conversation.segments.compactMap(\.speakerKey))
+        if let owner {
+            // Closest any speaker came to "Me", so a miss (e.g. 0.65 vs the 0.72 bar) shows in the log.
+            let best = voices.filter { present.contains($0.key) }.values.map { owner.similarity($0) }.max() ?? 0
+            log.info("Voice check: \(present.count) speakers, closest to Me \(best, format: .fixed(precision: 2))")
+        }
         let matches = VoiceMatcher.assign(speakers: voices.filter { present.contains($0.key) }, owner: owner,
                                           people: people, taken: conversation.speakerNames)
         var ownerProfile = owner

@@ -60,7 +60,14 @@ actor FluidAudioDiarizer: SpeakerDiarizing {
     func diarizeWithVoices(samples: [Float]) async throws -> (turns: [SpeakerTurn], voices: [String: [Float]]) {
         if prepared == nil { try await prepare() }
         guard let prepared, !samples.isEmpty else { return ([], [:]) }
-        let result = try await prepared.manager.process(audio: samples)
+        let result: DiarizationResult
+        do {
+            result = try await prepared.manager.process(audio: samples)
+        } catch OfflineDiarizationError.noSpeechDetected {
+            // A window with no clear speech (noise, music, a long pause) is not a failure:
+            // return no turns so labeling moves on to the next window instead of stopping.
+            return ([], [:])
+        }
         let turns = SpeakerTurns.normalize(result.segments.map {
             (id: "\($0.speakerId)", start: Double($0.startTimeSeconds), end: Double($0.endTimeSeconds))
         })
