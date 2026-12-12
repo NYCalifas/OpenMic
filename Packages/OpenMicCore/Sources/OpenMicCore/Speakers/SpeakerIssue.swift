@@ -38,6 +38,9 @@ public enum SpeakerIssue: String, Codable, Sendable, CaseIterable {
     public static func resolve(stored: SpeakerIssue?, hasSpeakers: Bool, hasAudio: Bool) -> SpeakerIssue? {
         guard !hasSpeakers else { return nil }
         if !hasAudio { return .noAudio }
+        // Audio is still kept, so an older "audio deleted" can't be right (Javier 2026-12-12):
+        // offer Find Speakers Again instead.
+        if stored == .noAudio { return .failed }
         return stored ?? .noVoices
     }
 }
