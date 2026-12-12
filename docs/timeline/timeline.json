@@ -386,6 +386,16 @@
     {
       "stage": "next",
       "status": "next",
+      "when": "Next build",
+      "title": "Find meetings + Outcomes",
+      "detail": [
+        "Unscheduled start/end, split",
+        "Decisions, action items, follow-ups"
+      ]
+    },
+    {
+      "stage": "next",
+      "status": "next",
       "when": "Approved",
       "title": "Email minutes auto-send",
       "detail": [

@@ -200,7 +200,7 @@ struct StatsRow: View {
     @State private var showInsights = false
 
     private var myOpenTodos: Int {
-        everything.reduce(0) { $0 + $1.visibleTasks.filter { $0.isMine && !$0.isDone }.count }
+        everything.reduce(0) { $0 + $1.visibleTasks.filter { $0.isMine && !$0.isDone && !$0.needsReview }.count }
     }
 
     var body: some View {

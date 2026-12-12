@@ -13,6 +13,8 @@ public enum SettingsKey {
     /// Bool, set once the Watch reports in; missing = not known yet.
     public static let watchSupportsDoubleTap = "watchSupportsDoubleTap"
     public static let conversationGapSeconds = "conversationGapSeconds"
+    /// MeetingSettings JSON (Settings › Meetings): finding unscheduled meetings, split, thresholds.
+    public static let meetingSettings = "meetingSettings"
     public static let vadSensitivity = "vadSensitivity"
     public static let intelligenceProvider = "intelligenceProvider"
     public static let locationTagging = "locationTagging"

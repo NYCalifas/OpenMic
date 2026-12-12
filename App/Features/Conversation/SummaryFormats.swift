@@ -32,7 +32,7 @@ struct ConversationKindBadge: View {
                 Button("Phone call", systemImage: "phone") {}.disabled(true)
                 Button("Lecture or class", systemImage: "graduationcap") {}.disabled(true)
             }
-            Section("OpenMic picks the type from your calendar, the length, who spoke and where.") {}
+            Section("OpenMic picks the type from your calendar, start and closing words, who spoke, the length and where.") {}
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: kind.symbol)
@@ -119,7 +119,7 @@ struct MeetingMinutesView: View {
                 SummarySectionTitle("Discussion")
                 SummaryBlocksView(items: conversation.summaryItems)
             }
-            section(.decision)
+            // Decisions and follow-ups are in the Outcomes card.
             section(.openQuestion)
             if let next = conversation.notes(.nextMeeting).first {
                 SummarySectionTitle(SummarySection.nextMeeting.title)
@@ -169,6 +169,8 @@ struct MeetingMinutesView: View {
 /// Promises are the to-dos below.
 struct GistView: View {
     let conversation: Conversation
+    /// False when the Outcomes card shows them instead.
+    var showsFollowUps = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -191,7 +193,7 @@ struct GistView: View {
                     }
                 }
             }
-            let followUps = conversation.notes(.followUp)
+            let followUps = showsFollowUps ? conversation.notes(.followUp) : []
             if !followUps.isEmpty {
                 SummarySectionTitle(SummarySection.followUp.title)
                 SourcedBullets(items: followUps) { item in
@@ -218,6 +220,7 @@ extension SummaryLayout {
             if let purpose = conversation.notes(.purpose).first { parts.append("Purpose: " + purpose.text) }
             if !summary.isEmpty { parts.append("Discussion:\n" + summary) }
             bullets(.decision)
+            bullets(.followUp)
             bullets(.openQuestion)
             if let next = conversation.notes(.nextMeeting).first { parts.append("Next meeting: " + next.text) }
         case .everyday:

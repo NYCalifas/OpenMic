@@ -46,13 +46,13 @@ public enum SummarySection: String, Codable, CaseIterable, Sendable {
         case .openQuestion: "Open questions"
         case .nextMeeting: "Next meeting"
         case .remember: "Worth remembering"
-        case .followUp: "Follow up"
+        case .followUp: "Follow-ups"
         }
     }
 
     public static func sections(for kind: ConversationKind) -> [SummarySection] {
         switch kind {
-        case .meeting: [.purpose, .decision, .openQuestion, .nextMeeting]
+        case .meeting: [.purpose, .decision, .openQuestion, .nextMeeting, .followUp]
         case .everyday: [.remember, .followUp]
         }
     }

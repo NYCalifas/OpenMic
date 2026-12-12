@@ -61,7 +61,7 @@ final class ConversationProcessor {
     static let voiceLearningHold: TimeInterval = 24 * 3600
 
     let context: ModelContext
-    private let deps: Dependencies
+    let deps: Dependencies
     private let processingRetry = RetryPolicy.processing
     private let log = Logger(subsystem: "app.openmic", category: "pipeline")
     private var currentConversation: Conversation?
@@ -506,14 +506,18 @@ final class ConversationProcessor {
         let holdForRetry = conversation.speakerIssue?.holdsAudio == true
         if !deps.settings.keepsAudio, !deps.settings.voiceLearning, !holdForRetry { deleteAudio(of: conversation) }
         await cleanTranscript(of: conversation)      // speakers first, so cleanup sees who said what
-        await summarize(conversation)
-        recordTalkTime(of: [conversation])
-        promptMinutesIfNeeded(for: conversation)
+        // Unscheduled meetings: may join this to a meeting cut by a pause, or split out the chat before and after.
+        let pieces = await findMeetings(in: conversation)
+        for piece in pieces {
+            await summarize(piece)
+            promptMinutesIfNeeded(for: piece)
+        }
+        recordTalkTime(of: pieces)
         save()
     }
 
     /// Ask mode: "Minutes ready" once per meeting, only after a work email is set.
-    private func promptMinutesIfNeeded(for conversation: Conversation) {
+    func promptMinutesIfNeeded(for conversation: Conversation) {
         let defaults = deps.settings.defaults
         let email = defaults.string(forKey: SettingsKey.minutesEmail)?.trimmingCharacters(in: .whitespaces) ?? ""
         let mode = MinutesSendMode(rawValue: defaults.string(forKey: SettingsKey.minutesSendMode) ?? "") ?? .ask
@@ -900,7 +904,10 @@ final class ConversationProcessor {
             conversation.calendarStart = event.start
             conversation.calendarEnd = event.end
         }
-        if !conversation.kindIsUserSet {
+        if !conversation.kindIsUserSet, event == nil, let meeting = conversation.detectedMeeting {
+            conversation.kind = .meeting
+            conversation.kindReason = meeting.confidence == .high ? "detected" : "probably a meeting"
+        } else if !conversation.kindIsUserSet {
             let lines = conversation.orderedSegments
             let result = ConversationKindDetector.detect(
                 start: conversation.startedAt, end: conversation.endedAt,
@@ -937,7 +944,7 @@ final class ConversationProcessor {
         return name.isEmpty ? nil : name
     }
 
-    private func summarize(_ conversation: Conversation) async {
+    func summarize(_ conversation: Conversation) async {
         if deps.summarizer.isAvailable {
             do {
                 let numbered = NumberedTranscript(lines: conversation.transcriptLines, speakerName: conversation.speakerName(for:))
@@ -1004,6 +1011,7 @@ final class ConversationProcessor {
         // Skip anything like a to-do the user already marked "Not a to-do".
         let dismissed = dismissedTasks
         let actionItems = digest.actionItems.filter { !dismissed.matches($0.task) }
+        let lineText = Dictionary(conversation.segments.map { ($0.id, $0.text) }, uniquingKeysWith: { first, _ in first })
         conversation.taskItems = SummaryMerge.mergeTasks(existing: conversation.taskItems, fresh: actionItems.map {
             // The owner's own first name means "Me". Raw labels like "Speaker 2" are kept as written,
             // so naming that speaker later moves the to-do to them; until then it shows as Unassigned.
@@ -1011,7 +1019,11 @@ final class ConversationProcessor {
             return TaskItem(task: OwnerVoice.rewrite($0.task, ownerName: ownerName), owner: owner, sourceIDs: numbered.sourceIDs(for: $0.lines),
                             dueDate: $0.dueDate,
                             tags: TaskTagRules.adjust($0.tags, kind: conversation.kind,
-                                                      isWorkContext: workContext || people.isCoworker(owner)))
+                                                      isWorkContext: workContext || people.isCoworker(owner)),
+                            // Sure ones go straight to To-dos; unsure ones wait in Review To-dos.
+                            needsReview: TaskConfidence.needsReview(
+                                task: $0.task, hasDueDate: $0.dueDate != nil,
+                                sourceText: numbered.sourceIDs(for: $0.lines).compactMap { lineText[$0] }.joined(separator: " ")))
         })
         conversation.topics = digest.topics
         conversation.needsSummaryUpdate = false
@@ -1145,7 +1157,7 @@ final class ConversationProcessor {
 
     // MARK: Talk time
 
-    private func recordTalkTime(of conversations: [Conversation]) {
+    func recordTalkTime(of conversations: [Conversation]) {
         var ledger = deps.settings.talkTimeLedger
         for conversation in conversations {
             ledger.record(conversation.id, start: conversation.startedAt, duration: conversation.duration)
@@ -1752,7 +1764,7 @@ final class ConversationProcessor {
         failedCount = (try? context.fetchCount(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == failed }))) ?? 0
     }
 
-    private func save() {
+    func save() {
         do {
             try context.save()
         } catch {

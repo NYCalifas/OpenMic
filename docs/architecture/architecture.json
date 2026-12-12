@@ -98,10 +98,10 @@
       "row": 1,
       "col": 3,
       "kind": "logic",
-      "name": "Place + meeting signals",
+      "name": "Place + meeting finder",
       "lines": [
-        "PlaceBook names places",
-        "Type detector: Meeting/Everyday"
+        "Meeting start/end: cues, turns",
+        "Splits chat before/after; type"
       ]
     },
     {
@@ -235,8 +235,8 @@
       "kind": "data",
       "name": "Title, summary, key points, to-dos",
       "lines": [
-        "Format A summary; Meeting minutes or the Gist by type",
-        "To-dos per speaker with due dates; tap any line for its source"
+        "Format A; Meeting minutes or the Gist; Outcomes card",
+        "Decisions, action items (owner, due, Unassigned), follow-ups"
       ]
     },
     {
@@ -512,6 +512,16 @@
       "from": "conv",
       "to": "player",
       "label": "lines + kept clips"
+    },
+    {
+      "from": "llm",
+      "to": "signals",
+      "label": "start/end cues"
+    },
+    {
+      "from": "transcript",
+      "to": "signals",
+      "label": "lines, speakers"
     }
   ]
 }

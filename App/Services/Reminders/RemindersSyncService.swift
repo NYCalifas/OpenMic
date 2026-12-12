@@ -29,8 +29,8 @@ final class RemindersSyncService: RemindersSyncing {
 
     func push(_ item: TaskItem, notes: String) -> String? {
         let existing = item.reminderID.flatMap { store.calendarItem(withIdentifier: $0) as? EKReminder }
-        // Not ours anymore (deleted, or reassigned to someone else): remove it.
-        guard item.isMine, !item.isDeleted else {
+        // Not ours anymore (deleted, or reassigned to someone else), or still waiting for review: remove it.
+        guard item.isMine, !item.isDeleted, !item.needsReview else {
             if let existing { try? store.remove(existing, commit: true) }
             return nil
         }
