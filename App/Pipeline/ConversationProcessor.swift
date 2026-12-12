@@ -1192,7 +1192,7 @@ final class ConversationProcessor {
                 // Only say the audio is gone when the files really are. Clips that exist but
                 // gave no samples are a read failure, which "Find Speakers Again" can retry.
                 let store = deps.audioStore
-                let onDisk = clips.filter { FileManager.default.fileExists(atPath: store.url(for: $0.fileName).path()) }.count
+                let onDisk = clips.filter { FileManager.default.fileExists(atPath: store.url(for: $0.fileName).path(percentEncoded: false)) }.count
                 log.error("No audio read for speakers: \(onDisk) of \(clips.count) clip files on disk")
                 issue = onDisk == 0 ? .noAudio : .failed
             }

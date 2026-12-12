@@ -53,7 +53,7 @@ final class MetricKitCollector {
         let csvURL = FileManager.default.temporaryDirectory.appending(path: "OpenMic-app-health.csv")
         try? Data(log.csv().utf8).write(to: csvURL, options: .atomic)
         let raw = (try? FileManager.default.contentsOfDirectory(at: rawDirectory, includingPropertiesForKeys: nil)) ?? []
-        return [csvURL, summaryURL].filter { FileManager.default.fileExists(atPath: $0.path()) }
+        return [csvURL, summaryURL].filter { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
             + raw.sorted { $0.lastPathComponent > $1.lastPathComponent }
     }
 

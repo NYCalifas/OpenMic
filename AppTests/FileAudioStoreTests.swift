@@ -3,13 +3,14 @@ import Foundation
 import Testing
 @testable import OpenMic
 
-/// Javier 2026-12-12: every line said "Unknown". Clips are ADTS AAC with no index, and
-/// reading one buffer sized by `AVAudioFile.length` came back empty, so speakers were
-/// never separated. This writes a clip the way capture does and reads it back.
+/// Javier 2026-12-12: every line said "Unknown" and "the audio was already deleted", while
+/// Play still worked. The real store lives in "Application Support" (a space), and
+/// `fileExists(atPath: url.path())` got a percent-encoded path ("Application%20Support"),
+/// so every clip was skipped and speakers were never separated.
 @Suite("FileAudioStore")
 struct FileAudioStoreTests {
     @Test func readsWholeAACClip() throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "audio-\(UUID().uuidString)")
+        let directory = FileManager.default.temporaryDirectory.appending(path: "Application Support \(UUID().uuidString)/Audio")
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = FileAudioStore(directory: directory)
         let name = "clip.aac"

@@ -19,7 +19,7 @@ struct FileAudioStore: AudioStoring {
         var offsets: [String: TimeInterval] = [:]
         for clip in clips.sorted(by: { $0.startedAt < $1.startedAt }) {
             let url = url(for: clip.fileName)
-            guard FileManager.default.fileExists(atPath: url.path()) else { continue }
+            guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { continue }
             let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
             offsets[clip.fileName] = Double(samples.count) / AudioFormat.sampleRate
             // Read in chunks until the end. Clips are ADTS AAC (no index), so `file.length`
@@ -58,7 +58,7 @@ struct FileAudioStore: AudioStoring {
     }
 
     private static func prepare(_ directory: URL) {
-        guard !FileManager.default.fileExists(atPath: directory.path()) else { return }
+        guard !FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)) else { return }
         try? FileManager.default.createDirectory(
             at: directory, withIntermediateDirectories: true,
             attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
