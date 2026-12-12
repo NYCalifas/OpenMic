@@ -167,6 +167,12 @@ final class Conversation {
         return meetingSpans.first { $0.duration / length >= 0.6 }
     }
 
+    /// Gets the "Meeting: " title: calendar meeting, marked by you, or found with high confidence.
+    var isSureMeeting: Bool {
+        MeetingTitle.isSureMeeting(kind: kind, hasCalendarEvent: calendarTitle != nil, userSet: kindIsUserSet,
+                                   detected: detectedMeeting?.confidence)
+    }
+
     /// Meetings that are only part of this conversation and weren't split out (shown as a band with Split).
     var meetingBands: [MeetingSpan] {
         let main = detectedMeeting

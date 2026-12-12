@@ -99,7 +99,7 @@ Reference for what the app does, how each part works, and why it was built that 
 - If Apple Intelligence is off, downloading or busy, the banner says why and the conversation is summarized automatically later.
 
 ### "Meeting:" titles (2026-12-12)
-- After every summary, core `MeetingTitle.titled` adds "Meeting: " to the title when the type is Meeting (detected or calendar) and removes it otherwise. It never doubles the prefix and also cleans "meeting -" variants the model may write.
+- After every summary, core `MeetingTitle.titled` adds "Meeting: " to the title for a sure meeting (core `MeetingTitle.isSureMeeting`: type Meeting and a calendar event, your own choice or split, or a detected span with high confidence) and removes it otherwise. "Probably a meeting" (unclear end) and the length/speaker guess stay unprefixed. It never doubles the prefix and also cleans "meeting -" variants the model may write.
 - Older conversations are renamed once per launch in `upgradeLegacySummaries` (string check only, no model run).
 - Changing the type from the badge or tapping Not a Meeting re-summarizes, so the prefix follows the type.
 - Emailed minutes use the calendar title or the title without the prefix, so the subject reads "Minutes: Launch planning".

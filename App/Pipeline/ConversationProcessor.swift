@@ -1010,7 +1010,7 @@ final class ConversationProcessor {
             applyFallbackTitle(to: conversation)
             conversation.needsSummaryUpdate = true
         }
-        conversation.title = MeetingTitle.titled(conversation.title, kind: conversation.kind)   // "Meeting: …"
+        conversation.title = MeetingTitle.titled(conversation.title, isSureMeeting: conversation.isSureMeeting)   // "Meeting: …"
         await indexInBackground(conversation)
         conversation.status = .summarized
     }
@@ -1154,7 +1154,7 @@ final class ConversationProcessor {
         }
         // Meetings are named "Meeting: …" (2026-12-12), older ones included; Everyday never is.
         for conversation in all {
-            let titled = MeetingTitle.titled(conversation.title, kind: conversation.kind)
+            let titled = MeetingTitle.titled(conversation.title, isSureMeeting: conversation.isSureMeeting)
             guard !titled.isEmpty, titled != conversation.title else { continue }
             conversation.title = titled
             changed = true
