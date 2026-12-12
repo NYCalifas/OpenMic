@@ -46,6 +46,8 @@ final class ConversationProcessor {
         var minutes: MinutesNotifying? = nil
         /// Transcript cleanup (Settings › Transcripts). Nil = off.
         var cleaner: TranscriptCleaning? = nil
+        /// Hears typing and other noise so it isn't transcribed. Nil = off (text filter only).
+        var speechCheck: SpeechPresenceChecking? = nil
         var now: @MainActor () -> Date = { .now }
     }
 
@@ -209,6 +211,7 @@ final class ConversationProcessor {
         isProcessing = true
         defer { isProcessing = false; refreshPendingCount() }
         defer { queue = ProcessingQueue() }
+        removeNoiseLinesOnce()
         do {
             if deps.conditions.isCharging { resetFailedClips(olderThan: 3600) }   // retry by themselves while charging
             try await processQueue()
@@ -324,7 +327,30 @@ final class ConversationProcessor {
 
         // One continuous pass per ≤10-minute window: sentences that cross a clip edge stay
         // whole and the recognizer keeps earlier context. If that fails, go clip by clip.
-        let pending = clips.filter { $0.failedAt == nil }
+        var pending = clips.filter { $0.failedAt == nil }
+        // Typing, clicks and other noise: skip clips with no speech and delete their audio.
+        var presence: [String: SpeechPresence] = [:]
+        if let check = deps.speechCheck {
+            for item in pending {
+                try Task.checkCancellation()
+                guard let heard = try? await check.check(fileURL: deps.audioStore.url(for: item.fileName)) else { continue }
+                presence[item.fileName] = heard
+            }
+            let noise = pending.filter { presence[$0.fileName]?.isNonSpeech == true }
+            if !noise.isEmpty {
+                let typing = noise.filter { presence[$0.fileName]?.isMostlyTyping == true }.count
+                log.info("Skipped \(noise.count) clip(s) with no speech (\(typing) mostly typing)")
+                for item in noise {
+                    deps.audioStore.delete(item.fileName)
+                    context.delete(item)
+                }
+                pending.removeAll { item in noise.contains { $0 === item } }
+                if pending.isEmpty, conversation !== currentConversation,
+                   !hasPendingAudio(for: conversation.id, excluding: noise.map(\.id)) {
+                    conversation.status = .transcribed
+                }
+            }
+        }
         let byName = Dictionary(pending.map { ($0.fileName, $0) }, uniquingKeysWith: { first, _ in first })
         let refs = pending.map { AudioClipRef(fileName: $0.fileName, startedAt: $0.startedAt, endedAt: $0.endedAt) }
         let windows = SpeakerWindows.plan(refs.map { (id: $0, duration: $0.endedAt.timeIntervalSince($0.startedAt)) },
@@ -332,12 +358,13 @@ final class ConversationProcessor {
         for window in windows {
             try Task.checkCancellation()
             let items = window.compactMap { byName[$0.fileName] }
-            if window.count > 1, await transcribeAsOneStream(window, items: items, into: conversation, hints: hints) {
+            if window.count > 1, await transcribeAsOneStream(window, items: items, into: conversation, hints: hints,
+                                                             presence: presence) {
                 // done
             } else {
                 for item in items {
                     try Task.checkCancellation()
-                    try await transcribeClip(item, into: conversation, hints: hints)
+                    try await transcribeClip(item, into: conversation, hints: hints, presence: presence[item.fileName])
                 }
             }
             if deps.now().timeIntervalSince(lastSave) >= 15 {
@@ -349,15 +376,16 @@ final class ConversationProcessor {
 
     /// Returns false when continuous transcription isn't possible (then each clip is done alone).
     private func transcribeAsOneStream(_ window: [AudioClipRef], items: [PendingAudio], into conversation: Conversation,
-                                       hints: [String]) async -> Bool {
+                                       hints: [String], presence: [String: SpeechPresence]) async -> Bool {
         do {
             let store = deps.audioStore
             let (samples, offsets) = try await Task.detached(priority: .utility) {
                 try store.loadSamples(of: window)
             }.value
             guard !samples.isEmpty else { return false }
-            let lines = try await deps.transcriber.transcribe(samples: samples, vocabulary: hints)
-            if let engine = lines.first?.engine { conversation.transcriptionEngineRaw = engine.rawValue }
+            let heard = try await deps.transcriber.transcribe(samples: samples, vocabulary: hints)
+            if let engine = heard.first?.engine { conversation.transcriptionEngineRaw = engine.rawValue }
+            let lines = Self.withoutNoise(heard, presence: Self.joined(presence, offsets: offsets, clips: window))
             let timeline = ClipTimeline(window.compactMap { clip in
                 offsets[clip.fileName].map { ClipTimeline.Clip(id: clip.fileName, offset: $0, startedAt: clip.startedAt) }
             })
@@ -381,11 +409,13 @@ final class ConversationProcessor {
         }
     }
 
-    private func transcribeClip(_ item: PendingAudio, into conversation: Conversation, hints: [String]) async throws {
+    private func transcribeClip(_ item: PendingAudio, into conversation: Conversation, hints: [String],
+                                presence: SpeechPresence?) async throws {
         do {
-            let lines = try await deps.transcriber.transcribe(fileURL: deps.audioStore.url(for: item.fileName),
+            let heard = try await deps.transcriber.transcribe(fileURL: deps.audioStore.url(for: item.fileName),
                                                               vocabulary: hints)
-            if let engine = lines.first?.engine { conversation.transcriptionEngineRaw = engine.rawValue }
+            if let engine = heard.first?.engine { conversation.transcriptionEngineRaw = engine.rawValue }
+            let lines = Self.withoutNoise(heard, presence: presence)
             for line in lines {
                 let segment = TranscriptSegment(startedAt: item.startedAt.addingTimeInterval(line.start),
                                                 endedAt: item.startedAt.addingTimeInterval(line.end),
@@ -410,6 +440,56 @@ final class ConversationProcessor {
                 report((error as? OpenMicError) ?? .transcriptionFailed(error.localizedDescription))
             }
             // Keep going with other clips; this one retries next pass.
+        }
+    }
+
+    // MARK: Typing and other noise
+
+    /// Drops lines a recognizer made up from noise ("Thank you. Thank you.", "Thanks for
+    /// watching"). See `NonSpeechFilter`.
+    static func withoutNoise(_ lines: [TranscribedLine], presence: SpeechPresence?) -> [TranscribedLine] {
+        let keep = NonSpeechFilter.keep(lines.map { .init(start: $0.start, end: $0.end, text: $0.text) }, speech: presence)
+        return keep.map { lines[$0] }
+    }
+
+    /// Each clip's speech times placed at its offset in the joined samples. Nil when any
+    /// clip has no result (then only certain hallucinations are dropped).
+    static func joined(_ presence: [String: SpeechPresence], offsets: [String: TimeInterval],
+                       clips: [AudioClipRef]) -> SpeechPresence? {
+        var parts: [SpeechPresence] = []
+        for clip in clips {
+            guard let offset = offsets[clip.fileName] else { continue }   // missing file: not in the samples
+            guard let heard = presence[clip.fileName] else { return nil }
+            parts.append(heard.shifted(by: offset))
+        }
+        return parts.isEmpty ? nil : .merged(parts)
+    }
+
+    static let noiseCleanupKey = "noiseCleanup.v1"
+
+    /// One time, for transcripts made before the typing filter: removes loops of stock
+    /// phrases ("Thank you. Thank you. Thank you.") and caption outros. The audio is gone,
+    /// so lone "Thank you" lines stay. Lines the user edited are never touched.
+    func removeNoiseLinesOnce() {
+        let defaults = deps.settings.defaults
+        guard !defaults.bool(forKey: Self.noiseCleanupKey) else { return }
+        defaults.set(true, forKey: Self.noiseCleanupKey)
+        let conversations = ((try? context.fetch(FetchDescriptor<Conversation>())) ?? []).live
+        var removed = 0
+        for conversation in conversations {
+            let segments = conversation.orderedSegments.filter { !$0.isUserEdited }
+            let lines = segments.map { NonSpeechFilter.Line(start: $0.startedAt.timeIntervalSinceReferenceDate,
+                                                             end: $0.endedAt.timeIntervalSinceReferenceDate,
+                                                             text: $0.originalText ?? $0.text) }
+            let keep = Set(NonSpeechFilter.keep(lines, speech: nil))
+            for (index, segment) in segments.enumerated() where !keep.contains(index) {
+                context.delete(segment)
+                removed += 1
+            }
+        }
+        if removed > 0 {
+            save()
+            log.info("Removed \(removed) made-up lines from typing or noise in older transcripts")
         }
     }
 
@@ -626,7 +706,14 @@ final class ConversationProcessor {
                     try store.loadSamples(of: window)
                 }.value
                 guard !samples.isEmpty else { continue }
-                let lines = try await deps.transcriber.transcribe(samples: samples, vocabulary: hints)
+                var presence: [String: SpeechPresence] = [:]
+                if let check = deps.speechCheck {
+                    for clip in window {
+                        presence[clip.fileName] = try? await check.check(fileURL: store.url(for: clip.fileName))
+                    }
+                }
+                let raw = try await deps.transcriber.transcribe(samples: samples, vocabulary: hints)
+                let lines = Self.withoutNoise(raw, presence: Self.joined(presence, offsets: offsets, clips: window))
                 let timeline = ClipTimeline(window.compactMap { clip in
                     offsets[clip.fileName].map { ClipTimeline.Clip(id: clip.fileName, offset: $0, startedAt: clip.startedAt) }
                 })

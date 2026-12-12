@@ -1,6 +1,6 @@
 {
   "title": "OpenMic: how it was built, and what's next",
-  "updated": "2026-12-09",
+  "updated": "2026-12-12",
   "notes": "Order matters, spacing doesn't. Add new items in the order they happened. status: shipped | next | later. Run `make diagrams` after editing.",
   "stages": [
     {
@@ -411,6 +411,16 @@
       "detail": [
         "\"Harvey:\" instead of \"you\"",
         "in Share (email does it)"
+      ]
+    },
+    {
+      "stage": "next",
+      "status": "next",
+      "when": "Bug fix",
+      "title": "Ignore typing noise",
+      "detail": [
+        "No more \"Thank you\" from keys",
+        "Speech check before transcribing"
       ]
     },
     {

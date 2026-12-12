@@ -114,7 +114,9 @@ private final class WhisperPipe: @unchecked Sendable {
 
     private func lines(from results: [TranscriptionResult]) -> [TranscribedLine] {
         results.flatMap(\.segments).compactMap { segment in
-            guard let text = WhisperText.clean(segment.text), segment.noSpeechProb < 0.8 else { return nil }
+            guard let text = WhisperText.clean(segment.text),
+                  !WhisperText.isLikelyNoise(noSpeechProb: segment.noSpeechProb, avgLogprob: segment.avgLogprob)
+            else { return nil }
             return TranscribedLine(start: TimeInterval(segment.start), end: TimeInterval(segment.end),
                                    text: text, engine: .whisper)
         }
