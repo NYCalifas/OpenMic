@@ -25,6 +25,14 @@ struct SettingsStore: @unchecked Sendable {
     var retentionDays: Int {
         defaults.object(forKey: SettingsKey.retentionDays) == nil ? 30 : defaults.integer(forKey: SettingsKey.retentionDays)
     }
+    /// Settings › Meetings (defaults until changed).
+    var meetings: MeetingSettings {
+        get {
+            defaults.data(forKey: SettingsKey.meetingSettings)
+                .flatMap { try? JSONDecoder().decode(MeetingSettings.self, from: $0) } ?? MeetingSettings()
+        }
+        nonmutating set { defaults.set(try? JSONEncoder().encode(newValue), forKey: SettingsKey.meetingSettings) }
+    }
     var conversationGap: TimeInterval {
         let value = defaults.double(forKey: SettingsKey.conversationGapSeconds)
         return value > 0 ? value : 120

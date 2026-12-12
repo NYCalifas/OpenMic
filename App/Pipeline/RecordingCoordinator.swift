@@ -287,6 +287,21 @@ final class RecordingCoordinator {
     func setKind(_ kind: ConversationKind, for conversation: Conversation) async {
         await processor.setKind(kind, for: conversation)
     }
+    // Unscheduled meetings (Settings › Meetings)
+    func meetingBackfillCount() -> Int { processor.meetingBackfillCount() }
+    func findMeetingsInOlderConversations(progress: (Int, Int) -> Void) async {
+        await processor.findMeetingsInOlderConversations(progress: progress)
+        publishToWatch()
+    }
+    /// One-tap Split on a meeting band.
+    func splitOutMeeting(_ span: MeetingSpan, from conversation: Conversation) async {
+        await processor.splitOutMeeting(span, from: conversation)
+        publishToWatch()
+    }
+    /// "Not a meeting".
+    func dismissMeetings(in conversation: Conversation) async {
+        await processor.dismissMeetings(in: conversation)
+    }
     func purge(olderThanDays days: Int) { processor.purge(olderThanDays: days) }
     /// Call after "Use voice to learn who's speaking" or "Keep audio" changes.
     func expireLearningAudio() { processor.expireAudio() }

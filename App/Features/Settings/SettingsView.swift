@@ -8,6 +8,11 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.keepAudio) private var keepAudio = false
     @AppStorage(SettingsKey.audioRetention) private var audioRetentionRaw = ""
     @AppStorage(SettingsKey.retentionDays) private var retentionDays = 30
+    /// Settings › Meetings (JSON); shown as "Balanced" / "Off" on the row.
+    @AppStorage(SettingsKey.meetingSettings) private var meetingSettingsData = Data()
+    private var meetingSettings: MeetingSettings {
+        (try? JSONDecoder().decode(MeetingSettings.self, from: meetingSettingsData)) ?? MeetingSettings()
+    }
     @AppStorage(SettingsKey.conversationGapSeconds) private var gap = 120.0
     @AppStorage(SettingsKey.vadSensitivity) private var sensitivity = 0.5
     @AppStorage(SettingsKey.intelligenceProvider) private var provider: IntelligenceProvider = .onDevice
@@ -286,6 +291,11 @@ struct SettingsView: View {
                 .task { redoCount = coordinator.accuracyRedoCount() }
 
                 Section {
+                    NavigationLink {
+                        MeetingSettingsView()
+                    } label: {
+                        LabeledContent("Meetings", value: meetingSettings.findMeetings ? meetingSettings.sensitivity.title : "Off")
+                    }
                     Toggle("Use Calendar to spot meetings", isOn: Binding(
                         get: { calendarOn },
                         set: { wanted in

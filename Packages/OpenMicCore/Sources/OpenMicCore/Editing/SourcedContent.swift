@@ -133,10 +133,13 @@ public struct TaskItem: Codable, Hashable, Sendable, Identifiable {
     public var reminderID: String?
     /// When it was checked off (sorts the Done list).
     public var completedAt: Date?
+    /// OpenMic isn't sure it's a real to-do: it waits in Review To-dos (TaskConfidence).
+    public var needsReview: Bool
 
     public init(id: UUID = UUID(), task: String, owner: String, sourceIDs: [UUID] = [],
                 isDone: Bool = false, dueDate: Date? = nil, isUserEdited: Bool = false, isDeleted: Bool = false,
-                tags: [TaskTag] = [], snoozedUntil: Date? = nil, reminderID: String? = nil, completedAt: Date? = nil) {
+                tags: [TaskTag] = [], snoozedUntil: Date? = nil, reminderID: String? = nil, completedAt: Date? = nil,
+                needsReview: Bool = false) {
         self.id = id
         self.task = task
         self.owner = owner
@@ -149,6 +152,7 @@ public struct TaskItem: Codable, Hashable, Sendable, Identifiable {
         self.snoozedUntil = snoozedUntil
         self.reminderID = reminderID
         self.completedAt = completedAt
+        self.needsReview = needsReview
     }
 
     /// Tolerates fields added in later versions (stored data stays readable).
@@ -166,6 +170,7 @@ public struct TaskItem: Codable, Hashable, Sendable, Identifiable {
         snoozedUntil = try c.decodeIfPresent(Date.self, forKey: .snoozedUntil)
         reminderID = try c.decodeIfPresent(String.self, forKey: .reminderID)
         completedAt = try c.decodeIfPresent(Date.self, forKey: .completedAt)
+        needsReview = try c.decodeIfPresent(Bool.self, forKey: .needsReview) ?? false
     }
 
     /// Anything the user did that regeneration must preserve.

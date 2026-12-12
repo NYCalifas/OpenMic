@@ -1,6 +1,6 @@
 {
   "title": "OpenMic: how it was built, and what's next",
-  "updated": "2026-12-09",
+  "updated": "2026-12-12",
   "notes": "Order matters, spacing doesn't. Add new items in the order they happened. status: shipped | next | later. Run `make diagrams` after editing.",
   "stages": [
     {
@@ -381,6 +381,16 @@
       "detail": [
         "Apple or Whisper in Settings",
         "Redo old audio, keeps edits"
+      ]
+    },
+    {
+      "stage": "next",
+      "status": "next",
+      "when": "Next build",
+      "title": "Find meetings + Outcomes",
+      "detail": [
+        "Unscheduled start/end, split",
+        "Decisions, action items, follow-ups"
       ]
     },
     {

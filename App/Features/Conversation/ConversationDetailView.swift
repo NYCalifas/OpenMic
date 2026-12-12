@@ -48,6 +48,8 @@ struct ConversationDetailView: View {
     @State private var editingKeyPoint: SourcedText?
     @State private var editingSummary = false
     @State private var emailingMinutes = false
+    /// Meeting row tapped: why, Split, Not a meeting.
+    @State private var meetingDetails: MeetingSpan?
 
     // To-dos
     @State private var completion = CompletionController()
@@ -76,11 +78,12 @@ struct ConversationDetailView: View {
         return ScrollViewReader { proxy in
             List {
                 headerSection
+                outcomesSection(proxy)
                 if conversation.needsSummaryUpdate { updateBanner }
                 peopleSection
                 keyPointsSection(proxy)
                 flagSuggestionsSection
-                tasksSection(proxy)
+                if !showsOutcomes { tasksSection(proxy) }
                 transcriptSection
             }
             .onAppear(perform: loadFlags)
@@ -128,6 +131,12 @@ struct ConversationDetailView: View {
         .navigationTitle(conversation.title)
         .navigationBarTitleDisplayMode(.inline)
         .emailMinutes(conversation, isPresented: $emailingMinutes)
+        .sheet(item: $meetingDetails) { span in
+            MeetingDetailsSheet(span: span,
+                                canSplit: conversation.meetingBands.contains(span) && !conversation.isArchived,
+                                onSplit: { splitOut(span) },
+                                onNotMeeting: { notAMeeting() })
+        }
         .toolbar {
             if conversation.kind == .meeting, !conversation.summary.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -245,6 +254,12 @@ struct ConversationDetailView: View {
                     }
                     .padding(.bottom, 4)
                 }
+                if let meeting = conversation.detectedMeeting {
+                    MeetingTimesRow(span: meeting, isBand: false) { meetingDetails = meeting }
+                }
+                ForEach(conversation.meetingBands) { band in
+                    MeetingTimesRow(span: band, isBand: true) { meetingDetails = band }
+                }
                 if conversation.kind != .meeting {
                     Text(conversation.startedAt.formatted(date: .abbreviated, time: .shortened)
                          + " · " + conversation.duration.compactDuration)
@@ -265,7 +280,7 @@ struct ConversationDetailView: View {
                     }
                     MeetingMinutesView(conversation: conversation)
                 case .everyday:
-                    GistView(conversation: conversation)
+                    GistView(conversation: conversation, showsFollowUps: !showsOutcomes)
                 case nil:
                     if !conversation.summaryItems.isEmpty {
                         SummaryBlocksView(items: conversation.summaryItems)
@@ -587,6 +602,77 @@ struct ConversationDetailView: View {
         isUpdating = true
         Task {
             await coordinator.resummarize(conversation)
+            isUpdating = false
+        }
+    }
+
+    // MARK: Outcomes (decisions, action items, follow-ups)
+
+    private var showsOutcomes: Bool {
+        OutcomesCard.shows(kind: conversation.kind, tasks: conversation.visibleTasks,
+                           decisions: conversation.notes(.decision).count, followUps: conversation.notes(.followUp).count)
+    }
+
+    /// Its own card above the discussion: always on meetings, on everyday chats only with a clear commitment.
+    @ViewBuilder private func outcomesSection(_ proxy: ScrollViewProxy) -> some View {
+        if showsOutcomes {
+            let decisions = conversation.kind == .meeting ? conversation.notes(.decision) : []
+            let followUps = conversation.notes(.followUp)
+            let open = conversation.visibleTasks.filter { !$0.isDone || completion.pending.contains($0.id) }
+            let done = conversation.visibleTasks.filter { $0.isDone }
+            Section {
+                if !decisions.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        OutcomesPartTitle(title: "Decisions", symbol: "checkmark.seal")
+                        SourcedBullets(items: decisions)
+                    }
+                    .tint(.primary)
+                }
+                if !open.isEmpty || !done.isEmpty {
+                    OutcomesPartTitle(title: tasksTitle, symbol: "checklist")
+                    ForEach(open) { item in
+                        taskRow(item, proxy: proxy)
+                    }
+                    if !done.isEmpty {
+                        DisclosureGroup("Completed (\(done.count))", isExpanded: $showCompleted) {
+                            ForEach(done) { item in
+                                taskRow(item, proxy: proxy)
+                            }
+                        }
+                        .foregroundStyle(.secondary)
+                    }
+                }
+                if !followUps.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        OutcomesPartTitle(title: SummarySection.followUp.title, symbol: "arrow.uturn.forward")
+                        SourcedBullets(items: followUps) { item in
+                            item.date.map { "around " + $0.formatted(.dateTime.month(.abbreviated).day()) }
+                        }
+                    }
+                    .tint(.primary)
+                }
+            } header: {
+                Text("Outcomes")
+            } footer: {
+                if open.contains(where: \.needsReview) {
+                    Text("Items marked Check wait in To-dos › Review until you keep or assign them.")
+                }
+            }
+        }
+    }
+
+    private func splitOut(_ span: MeetingSpan) {
+        isUpdating = true
+        Task {
+            await coordinator.splitOutMeeting(span, from: conversation)
+            isUpdating = false
+        }
+    }
+
+    private func notAMeeting() {
+        isUpdating = true
+        Task {
+            await coordinator.dismissMeetings(in: conversation)
             isUpdating = false
         }
     }
