@@ -8,7 +8,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - **Tap-to-play stays hidden until you keep audio** (Harvey 2026-12-08). With Delete audio after set to Right away (the default), there is no Play option, swipe or "tap to play" hint, even while audio is held 24 hours for voice learning. Choosing 7 days or longer turns it on for lines whose audio is still kept.
 
 ### Added (next build)
-- **Finds meetings that aren't on your calendar** (Harvey 2026-12-12, voice call: "yes" to build with these answers). After a conversation is transcribed, OpenMic looks for where a meeting starts and ends, on this iPhone:
+- **Finds meetings that aren't on your calendar** (TestFlight 202612120216; Harvey 2026-12-12, voice call: "yes" to build with these answers). After a conversation is transcribed, OpenMic looks for where a meeting starts and ends, on this iPhone:
   - **Start:** start words ("Can everyone hear me?", "Okay, let's get started", "Are we ready?"; "Hi, how's everyone doing?" and "Let's wait a few minutes for others to join" count less; "How was everybody's weekend?" only as a hint) plus 2 or more people trading turns for 2 minutes. "Sorry I'm late" means it was already underway, so the start moves back as far as 10 minutes.
   - **End:** closing words ("Let's wrap up", "Thanks, everyone", "I'll send out the notes"; "Talk soon" and "Have a good one" count less), then 45 seconds of quiet. With no closing words, 3 minutes of quiet. "I have to drop" alone isn't the end. Closing words near a typical length (30 or 60 min) count 1.5x.
   - The phrase list is a set of hints, not exact matches: words can sit in between, and Apple's on-device model marks lines that mean the same thing in other words.
