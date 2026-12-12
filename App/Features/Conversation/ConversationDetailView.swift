@@ -743,8 +743,8 @@ struct ConversationDetailView: View {
             if !transcript.segments.isEmpty {
                 Text(transcriptStyle == .paragraphs
                      ? (playEnabled
-                        ? "Tap a sentence to play it, fix what was heard or who said it. Tap a name to change the whole paragraph."
-                        : "Tap a sentence to fix what was heard or who said it. Tap a name to change the whole paragraph.")
+                        ? "Tap a sentence to play from there. Touch and hold it to edit, copy or change who said it. Tap a name to change the whole paragraph."
+                        : "Touch and hold a sentence to edit, copy or change who said it. Tap a name to change the whole paragraph.")
                      : (playEnabled
                         ? "Tap a line to fix what was heard, or swipe right to play it. Tap a name to change who said it."
                         : "Tap a line to fix what was heard. Tap a name to change who said it."))
@@ -1136,7 +1136,7 @@ private struct TranscriptParagraphRow: View {
                 if segments.contains(where: \.recordedOnWatch) { WatchSourceBadge() }
             }
             .font(.caption.monospacedDigit())
-            Text(text)
+            text
                 .textRenderer(SentenceHitRenderer(map: hits))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { textFrame = $0 }

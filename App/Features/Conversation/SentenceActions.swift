@@ -91,7 +91,8 @@ private struct SentenceGlassBar: View {
                     onDone()
                 } label: {
                     VStack(spacing: 2) {
-                        if let image = action.systemImage { Image(systemName: image).font(.body.weight(.semibold)) }
+                        Image(systemName: action.systemImage ?? "circle").font(.body.weight(.semibold))
+                            .frame(height: 22)
                         Text(action.title).font(.caption2.weight(.medium))
                     }
                     .frame(minWidth: 56, minHeight: 44)
@@ -116,6 +117,7 @@ private struct SentenceGlassBar: View {
                 } label: {
                     VStack(spacing: 2) {
                         Image(systemName: "ellipsis").font(.body.weight(.semibold))
+                            .frame(height: 22)
                         Text("More").font(.caption2.weight(.medium))
                     }
                     .frame(minWidth: 52, minHeight: 44)
@@ -126,6 +128,8 @@ private struct SentenceGlassBar: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
+        // A frosted base under the glass so the transcript doesn't show through the labels.
+        .background(.thickMaterial, in: .capsule)
         .glassEffect(.regular.interactive(), in: .capsule)
         .fixedSize()
     }
@@ -178,6 +182,7 @@ private struct EditMenuPresenter: UIViewRepresentable {
         return UIMenu(children: actions.map(element))
     }
 
+    @MainActor
     final class Coordinator: NSObject, UIEditMenuInteractionDelegate {
         weak var interaction: UIEditMenuInteraction?
         weak var view: UIView?
@@ -260,32 +265,55 @@ private struct SentenceGestures: ViewModifier {
     let frame: CGRect
     let onTap: (UUID, CGPoint) -> Void
     let onHold: (UUID, CGPoint) -> Void
-    @State private var held = false
     @State private var holdCount = 0
+    @State private var lastHold = Date.distantPast
 
+    // UIKit recognizers: they report where the finger is, fire on a still hold, and leave
+    // the list's scrolling alone.
     func body(content: Content) -> some View {
         content
             .contentShape(Rectangle())
-            .gesture(
-                LongPressGesture(minimumDuration: 0.4)
-                    .sequenced(before: DragGesture(minimumDistance: 0))
-                    .onChanged { value in
-                        guard case .second(true, let drag?) = value, !held,
-                              let id = hits.sentence(at: drag.location) else { return }
-                        held = true
-                        holdCount += 1
-                        onHold(id, global(drag.location))
-                    }
-                    .onEnded { _ in held = false }
-                    .exclusively(before: SpatialTapGesture().onEnded { tap in
-                        guard let id = hits.sentence(at: tap.location) else { return }
-                        onTap(id, global(tap.location))
-                    })
-            )
+            .gesture(SentenceHoldRecognizer { point in
+                guard let id = hits.sentence(at: point) else { return }
+                lastHold = .now
+                holdCount += 1
+                onHold(id, global(point))
+            })
+            .gesture(SentenceTapRecognizer { point in
+                // The finger lifting after a hold is not a tap.
+                guard Date.now.timeIntervalSince(lastHold) > 0.6, let id = hits.sentence(at: point) else { return }
+                onTap(id, global(point))
+            })
             .sensoryFeedback(.selection, trigger: holdCount)
     }
 
     private func global(_ local: CGPoint) -> CGPoint {
         CGPoint(x: frame.minX + local.x, y: frame.minY + local.y)
+    }
+}
+
+private struct SentenceHoldRecognizer: UIGestureRecognizerRepresentable {
+    let action: (CGPoint) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let recognizer = UILongPressGestureRecognizer()
+        recognizer.minimumPressDuration = 0.4
+        return recognizer
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        guard recognizer.state == .began else { return }
+        action(context.converter.localLocation)
+    }
+}
+
+private struct SentenceTapRecognizer: UIGestureRecognizerRepresentable {
+    let action: (CGPoint) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UITapGestureRecognizer { UITapGestureRecognizer() }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UITapGestureRecognizer, context: Context) {
+        guard recognizer.state == .ended else { return }
+        action(context.converter.localLocation)
     }
 }
