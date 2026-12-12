@@ -18,15 +18,15 @@
 <text x="858" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">Phase 1 foundation</text>
 <rect x="1014" y="248" width="888" height="28" rx="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
 <text x="1458" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">TestFlight builds 1-14</text>
-<rect x="1914" y="248" width="3738" height="28" rx="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
-<text x="3783" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">Watch + summaries</text>
-<rect x="5664" y="248" width="1038" height="28" rx="14" fill="#FEF3C7" stroke="#D97706" stroke-width="1.5"/>
-<text x="6183" y="267" font-size="13" font-weight="700" fill="#D97706" text-anchor="middle">Next (approved)</text>
+<rect x="1914" y="248" width="4338" height="28" rx="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
+<text x="4083" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">Watch + summaries</text>
+<rect x="6264" y="248" width="438" height="28" rx="14" fill="#FEF3C7" stroke="#D97706" stroke-width="1.5"/>
+<text x="6483" y="267" font-size="13" font-weight="700" fill="#D97706" text-anchor="middle">Next (approved)</text>
 <rect x="6714" y="248" width="888" height="28" rx="14" fill="#E5E7EB" stroke="#6B7280" stroke-width="1.5"/>
 <text x="7158" y="267" font-size="13" font-weight="700" fill="#6B7280" text-anchor="middle">Roadmap</text>
-<line x1="5658" y1="212" x2="5658" y2="312" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="5 4"/>
-<path d="M5658 253 l9 9 l-9 9 l-9 -9 z" fill="#DC2626"/>
-<text x="5650" y="224" font-size="13" font-weight="700" fill="#DC2626" text-anchor="end">Today</text>
+<line x1="6258" y1="212" x2="6258" y2="312" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="5 4"/>
+<path d="M6258 253 l9 9 l-9 9 l-9 -9 z" fill="#DC2626"/>
+<text x="6250" y="224" font-size="13" font-weight="700" fill="#DC2626" text-anchor="end">Today</text>
 <line x1="183" y1="192" x2="183" y2="248" stroke="#2563EB" stroke-width="1.5"/>
 <circle cx="183" cy="248" r="4.5" fill="#2563EB"/>
 <rect x="48" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
@@ -319,66 +319,66 @@
 <circle cx="5583" cy="248" r="4.5" fill="#2563EB"/>
 <rect x="5448" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
 <rect x="5448" y="96" width="6" height="96" rx="3" fill="#2563EB"/>
-<text x="5466" y="118" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">37. Build 202612121423</text>
-<text x="5466" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Speakers found again</text>
-<text x="5466" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Clip lookup bug fixed</text>
-<text x="5466" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Find Speakers Again</text>
-<line x1="5733" y1="276" x2="5733" y2="332" stroke="#D97706" stroke-width="1.5"/>
-<circle cx="5733" cy="276" r="4.5" fill="#D97706"/>
-<rect x="5598" y="332" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
-<rect x="5598" y="332" width="6" height="96" rx="3" fill="#D97706"/>
-<text x="5616" y="354" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">38. Approved</text>
-<text x="5616" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Email minutes auto-send</text>
-<text x="5616" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Phase 2: send rules, no tap</text>
-<text x="5616" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Needs sender + privacy review</text>
-<line x1="5883" y1="192" x2="5883" y2="248" stroke="#D97706" stroke-width="1.5"/>
-<circle cx="5883" cy="248" r="4.5" fill="#D97706"/>
-<rect x="5748" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
-<rect x="5748" y="96" width="6" height="96" rx="3" fill="#D97706"/>
-<text x="5766" y="118" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">39. Approved</text>
-<text x="5766" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Share into OpenMic</text>
-<text x="5766" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Import call recordings, audio</text>
-<text x="5766" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Fills the call gap</text>
-<line x1="6033" y1="276" x2="6033" y2="332" stroke="#D97706" stroke-width="1.5"/>
-<circle cx="6033" cy="276" r="4.5" fill="#D97706"/>
-<rect x="5898" y="332" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
-<rect x="5898" y="332" width="6" height="96" rx="3" fill="#D97706"/>
-<text x="5916" y="354" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">40. Backlog</text>
-<text x="5916" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Your name in shared minutes</text>
-<text x="5916" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">"Harvey:" instead of "you"</text>
-<text x="5916" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">in Share (email does it)</text>
-<line x1="6183" y1="192" x2="6183" y2="248" stroke="#D97706" stroke-width="1.5"/>
-<circle cx="6183" cy="248" r="4.5" fill="#D97706"/>
-<rect x="6048" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
-<rect x="6048" y="96" width="6" height="96" rx="3" fill="#D97706"/>
-<text x="6066" y="118" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">41. Bug fix</text>
-<text x="6066" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Ignore typing noise</text>
-<text x="6066" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">No more "Thank you" from keys</text>
-<text x="6066" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Speech check before transcribing</text>
+<text x="5466" y="118" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">37. Build 202612120225</text>
+<text x="5466" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Ignore typing noise</text>
+<text x="5466" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">No more "Thank you" from keys</text>
+<text x="5466" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Speech check before transcribing</text>
+<line x1="5733" y1="276" x2="5733" y2="332" stroke="#2563EB" stroke-width="1.5"/>
+<circle cx="5733" cy="276" r="4.5" fill="#2563EB"/>
+<rect x="5598" y="332" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+<rect x="5598" y="332" width="6" height="96" rx="3" fill="#2563EB"/>
+<text x="5616" y="354" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">38. Build 202612120731</text>
+<text x="5616" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Processing-done alerts</text>
+<text x="5616" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">"44 of 44 completed" (testing)</text>
+<text x="5616" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Tap: what it is, open setting</text>
+<line x1="5883" y1="192" x2="5883" y2="248" stroke="#2563EB" stroke-width="1.5"/>
+<circle cx="5883" cy="248" r="4.5" fill="#2563EB"/>
+<rect x="5748" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+<rect x="5748" y="96" width="6" height="96" rx="3" fill="#2563EB"/>
+<text x="5766" y="118" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">39. Build 202612121423</text>
+<text x="5766" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Speakers found again</text>
+<text x="5766" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Clip lookup bug fixed</text>
+<text x="5766" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Find Speakers Again</text>
+<line x1="6033" y1="276" x2="6033" y2="332" stroke="#2563EB" stroke-width="1.5"/>
+<circle cx="6033" cy="276" r="4.5" fill="#2563EB"/>
+<rect x="5898" y="332" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+<rect x="5898" y="332" width="6" height="96" rx="3" fill="#2563EB"/>
+<text x="5916" y="354" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">40. Build 202612121451</text>
+<text x="5916" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">"Meeting:" titles</text>
+<text x="5916" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Meetings named "Meeting: …"</text>
+<text x="5916" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Older ones renamed too</text>
+<line x1="6183" y1="192" x2="6183" y2="248" stroke="#2563EB" stroke-width="1.5"/>
+<circle cx="6183" cy="248" r="4.5" fill="#2563EB"/>
+<rect x="6048" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+<rect x="6048" y="96" width="6" height="96" rx="3" fill="#2563EB"/>
+<text x="6066" y="118" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">41. Build 202612121451</text>
+<text x="6066" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Tap to play, hold to edit</text>
+<text x="6066" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Tap a sentence: plays from there</text>
+<text x="6066" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Hold: Edit Line, Copy at thumb</text>
 <line x1="6333" y1="276" x2="6333" y2="332" stroke="#D97706" stroke-width="1.5"/>
 <circle cx="6333" cy="276" r="4.5" fill="#D97706"/>
 <rect x="6198" y="332" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
 <rect x="6198" y="332" width="6" height="96" rx="3" fill="#D97706"/>
-<text x="6216" y="354" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">42. Next build</text>
-<text x="6216" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Processing-done alerts</text>
-<text x="6216" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">"44 of 44 completed" (testing)</text>
-<text x="6216" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Tap: what it is, open setting</text>
+<text x="6216" y="354" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">42. Approved</text>
+<text x="6216" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Email minutes auto-send</text>
+<text x="6216" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Phase 2: send rules, no tap</text>
+<text x="6216" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Needs sender + privacy review</text>
 <line x1="6483" y1="192" x2="6483" y2="248" stroke="#D97706" stroke-width="1.5"/>
 <circle cx="6483" cy="248" r="4.5" fill="#D97706"/>
 <rect x="6348" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
 <rect x="6348" y="96" width="6" height="96" rx="3" fill="#D97706"/>
-<text x="6366" y="118" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">43. Next build</text>
-<text x="6366" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">"Meeting:" titles</text>
-<text x="6366" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Meetings named "Meeting: …"</text>
-<text x="6366" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Older ones renamed too</text>
+<text x="6366" y="118" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">43. Approved</text>
+<text x="6366" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Share into OpenMic</text>
+<text x="6366" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Import call recordings, audio</text>
+<text x="6366" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Fills the call gap</text>
 <line x1="6633" y1="276" x2="6633" y2="332" stroke="#D97706" stroke-width="1.5"/>
 <circle cx="6633" cy="276" r="4.5" fill="#D97706"/>
 <rect x="6498" y="332" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
 <rect x="6498" y="332" width="6" height="96" rx="3" fill="#D97706"/>
-<text x="6516" y="354" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">44. Next build</text>
-<text x="6516" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Tap to play, hold to edit</text>
-<text x="6516" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Tap a sentence: plays from there</text>
-<text x="6516" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Hold: Edit Line, Copy at thumb</text>
+<text x="6516" y="354" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">44. Backlog</text>
+<text x="6516" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Your name in shared minutes</text>
+<text x="6516" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">"Harvey:" instead of "you"</text>
+<text x="6516" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">in Share (email does it)</text>
 <line x1="6783" y1="192" x2="6783" y2="248" stroke="#6B7280" stroke-width="1.5"/>
 <circle cx="6783" cy="248" r="4.5" fill="#6B7280"/>
 <rect x="6648" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#6B7280" stroke-width="1.5"/>
