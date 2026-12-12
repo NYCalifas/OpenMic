@@ -89,7 +89,7 @@ public enum NonSpeechFilter {
     /// - Parameter speech: when the classifier heard speech; nil = no classifier result,
     ///   so only certain hallucinations are dropped.
     public static func keep(_ lines: [Line], speech: SpeechPresence?) -> [Int] {
-        let loops = loopIndexes(lines.map(\.text))
+        let loops = loopIndexes(lines)
         return lines.indices.filter { index in
             let line = lines[index]
             if isOutro(line.text) { return false }
@@ -99,10 +99,14 @@ public enum NonSpeechFilter {
         }
     }
 
+    /// Longest pause between two stock lines that still joins them into one loop. A real
+    /// "Thank you." a few seconds before a loop stays.
+    public static let loopGap: Double = 2
+
     /// Lines that are part of a stock-phrase loop: one line repeating it `loopRepeats`+
-    /// times, or a run of back-to-back stock lines adding up to that many.
+    /// times, or a run of back-to-back stock lines (≤ `loopGap` apart) adding up to that many.
     /// Used for transcripts with no audio left to check (older conversations).
-    public static func loopIndexes(_ texts: [String]) -> Set<Int> {
+    public static func loopIndexes(_ lines: [Line]) -> Set<Int> {
         var result = Set<Int>()
         var run: [Int] = []
         var runPhrase: String?
@@ -111,9 +115,12 @@ public enum NonSpeechFilter {
             if runRepeats >= loopRepeats { result.formUnion(run) }
             run = []; runPhrase = nil; runRepeats = 0
         }
-        for (index, text) in texts.enumerated() {
-            guard let found = stockPhrase(in: text), loopPhrases.contains(found.phrase) else { closeRun(); continue }
-            if found.phrase != runPhrase { closeRun(); runPhrase = found.phrase }
+        for (index, line) in lines.enumerated() {
+            guard let found = stockPhrase(in: line.text), loopPhrases.contains(found.phrase) else { closeRun(); continue }
+            if found.phrase != runPhrase || (run.last.map { line.start - lines[$0].end > loopGap } ?? false) {
+                closeRun()
+                runPhrase = found.phrase
+            }
             run.append(index)
             runRepeats += found.repeats
         }

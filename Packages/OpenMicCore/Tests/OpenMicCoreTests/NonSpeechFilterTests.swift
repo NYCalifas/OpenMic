@@ -50,8 +50,17 @@ struct NonSpeechFilterTests {
     }
 
     @Test func oneLineLoopIsDropped() {
-        #expect(NonSpeechFilter.loopIndexes(["Thank you, thank you, thank you."]) == [0])
-        #expect(NonSpeechFilter.loopIndexes(["Thank you. Thank you."]).isEmpty)
+        #expect(NonSpeechFilter.loopIndexes([Line(start: 0, end: 3, text: "Thank you, thank you, thank you.")]) == [0])
+        #expect(NonSpeechFilter.loopIndexes([Line(start: 0, end: 2, text: "Thank you. Thank you.")]).isEmpty)
+    }
+
+    @Test func pauseBreaksALoop() {
+        let lines = [Line(start: 0, end: 1, text: "Thank you."),
+                     Line(start: 6, end: 7, text: "Thank you."),     // 5 s later: new run
+                     Line(start: 7.5, end: 8, text: "Thank you.")]
+        #expect(NonSpeechFilter.loopIndexes(lines).isEmpty)
+        let fast = lines + [Line(start: 8.5, end: 9, text: "Thank you.")]
+        #expect(NonSpeechFilter.loopIndexes(fast) == [1, 2, 3])
     }
 
     @Test func clipWithNoSpeechIsNonSpeech() {
