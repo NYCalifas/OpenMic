@@ -5,6 +5,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Fixed (next build)
+- **Speakers are found again: every line said "Unknown"** (Javier 2026-12-12). Since build 11 (2026-12-05) clips are saved as AAC streams that have no length header, and the app read each clip in one piece sized by that length, which came back empty. Transcripts still worked (they read the file a different way), but speaker separation, "Me", voice learning, relabel-by-voice and Re-transcribe all got no audio, and conversations said the audio was deleted. Clips are now read to the end in chunks. Use **Find Speakers Again** on conversations whose audio is still kept.
 - **Speaker labels no longer stop at a quiet stretch** (Javier 2026-12-12: "like zero" recognitions). When one 10-minute stretch of a conversation had no clear speech, separating voices stopped there, so the rest of the conversation (or all of it) got no speakers and no "Me". That stretch is now skipped and the rest is labeled. Each conversation also logs, on the iPhone only, how close the nearest voice came to yours, so missed matches can be measured.
 - **"The audio was already deleted" no longer shows while the audio is kept** (Javier 2026-12-12, with Delete audio after set to 30 days). That note now appears only when the audio files are really gone. If the audio is kept but couldn't be read, the People row says to try again and offers **Find Speakers Again**, including on conversations that already show the wrong note.
 
