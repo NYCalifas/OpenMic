@@ -444,6 +444,16 @@
       ]
     },
     {
+      "stage": "next",
+      "status": "next",
+      "when": "Next build",
+      "title": "\"Meeting:\" titles",
+      "detail": [
+        "Meetings named \"Meeting: …\"",
+        "Older ones renamed too"
+      ]
+    },
+    {
       "stage": "roadmap",
       "status": "later",
       "when": "Backlog",

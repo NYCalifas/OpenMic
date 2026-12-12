@@ -1010,6 +1010,7 @@ final class ConversationProcessor {
             applyFallbackTitle(to: conversation)
             conversation.needsSummaryUpdate = true
         }
+        conversation.title = MeetingTitle.titled(conversation.title, kind: conversation.kind)   // "Meeting: …"
         await indexInBackground(conversation)
         conversation.status = .summarized
     }
@@ -1149,6 +1150,13 @@ final class ConversationProcessor {
         for conversation in all where conversation.taskItems.isEmpty && conversation.summaryItems.isEmpty
             && (!conversation.actionItems.isEmpty || !conversation.summary.isEmpty) {
             conversation.backfillSourcedItems()
+            changed = true
+        }
+        // Meetings are named "Meeting: …" (2026-12-12), older ones included; Everyday never is.
+        for conversation in all {
+            let titled = MeetingTitle.titled(conversation.title, kind: conversation.kind)
+            guard !titled.isEmpty, titled != conversation.title else { continue }
+            conversation.title = titled
             changed = true
         }
         // Summaries became searchable in this build.

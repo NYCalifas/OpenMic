@@ -98,6 +98,12 @@ Reference for what the app does, how each part works, and why it was built that 
 - **Older conversations:** Settings › Meetings › Check older conversations, oldest first (so a split meeting joins up), then re-summarizes each with the Outcomes card. Marked with `meetingCheckedAt`.
 - If Apple Intelligence is off, downloading or busy, the banner says why and the conversation is summarized automatically later.
 
+### "Meeting:" titles (2026-12-12)
+- After every summary, core `MeetingTitle.titled` adds "Meeting: " to the title when the type is Meeting (detected or calendar) and removes it otherwise. It never doubles the prefix and also cleans "meeting -" variants the model may write.
+- Older conversations are renamed once per launch in `upgradeLegacySummaries` (string check only, no model run).
+- Changing the type from the badge or tapping Not a Meeting re-summarizes, so the prefix follows the type.
+- Emailed minutes use the calendar title or the title without the prefix, so the subject reads "Minutes: Launch planning".
+
 ### Email meeting minutes (phase 1)
 - Core `MinutesEmail` builds standard minutes (when/where, attendees, purpose, discussion, decisions, action items with owner and due date, open questions, next meeting) as plain text and HTML, with "you" replaced by your first name.
 - **✉︎ on a meeting** opens the iOS Mail compose sheet (`MFMailComposeViewController`), or a `mailto:` link if Mail isn't set up. You always review and tap Send; iOS doesn't let apps send mail silently.

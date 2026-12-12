@@ -17,7 +17,7 @@ extension MinutesDocument {
         let discussion = conversation.summaryItems.isEmpty
             ? conversation.summary.split(separator: "\n").map(String.init).filter { !$0.isEmpty }
             : conversation.summaryItems.map(\.text)
-        self.init(title: conversation.calendarTitle ?? conversation.title,
+        self.init(title: conversation.calendarTitle ?? MeetingTitle.bare(conversation.title),   // "Minutes: …", not "Minutes: Meeting: …"
                   start: conversation.calendarStart ?? conversation.startedAt,
                   end: conversation.calendarEnd ?? conversation.endedAt,
                   place: conversation.calendarLocation ?? conversation.placeName,
