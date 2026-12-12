@@ -1365,8 +1365,16 @@ final class ConversationProcessor {
         guard let store = deps.voiceProfiles, !voices.isEmpty else { return }
         let owner = store.load().flatMap { $0.isUsable ? $0 : nil }
         var people = deps.settings.recognizeOthers ? store.loadPeople() : []
-        guard owner != nil || !people.isEmpty else { return }
+        guard owner != nil || !people.isEmpty else {
+            log.info("Voice check: no Your Voice profile and no remembered people, so no names applied")
+            return
+        }
         let present = Set(conversation.segments.compactMap(\.speakerKey))
+        if let owner {
+            // Closest any speaker came to "Me", so a miss (e.g. 0.65 vs the 0.72 bar) shows in the log.
+            let best = voices.filter { present.contains($0.key) }.values.map { owner.similarity($0) }.max() ?? 0
+            log.info("Voice check: \(present.count) speakers, closest to Me \(best, format: .fixed(precision: 2))")
+        }
         let matches = VoiceMatcher.assign(speakers: voices.filter { present.contains($0.key) }, owner: owner,
                                           people: people, taken: conversation.speakerNames)
         var ownerProfile = owner

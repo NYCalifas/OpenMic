@@ -60,7 +60,7 @@ Reference for what the app does, how each part works, and why it was built that 
 - What was heard is kept (`originalText`); cleaned lines show "Cleaned up" with **Restore What Was Heard** (`keepAsHeard`).
 
 ## 5. Speakers: who said what
-- **Diarization:** FluidAudio (Core ML) splits a conversation into Speaker 1, 2, … in 10-min windows and matches voices across windows (about 40 MB memory regardless of length).
+- **Diarization:** FluidAudio (Core ML) splits a conversation into Speaker 1, 2, … in 10-min windows and matches voices across windows (about 40 MB memory regardless of length). A window with no clear speech is skipped, not treated as a failure.
 - **Your voice ("Me"):** Settings › Your Voice records a 30 s reading. Matches at cosine ≥ 0.72 are labeled "Me"; ≥ 0.82 also refine the profile. Stored only on the iPhone, no backup.
 - **Other people (off by default):** naming a speaker offers "Remember [name]'s voice", saved only after the checkbox "I confirm [name] agreed to be recognized". The OK is asked once per person and kept on their People profile (core `Person.voiceConsentAt`, with the date); the voiceprint (`KnownVoice`) stays in its own store, linked by `personID`, and is learned quietly once there is enough speech. Forget withdraws the OK; removing a person deletes their voice. ≥ 0.72 labels automatically; 0.62–0.72 shows "Maya?" (not used in summaries until confirmed). Forget anyone in Remembered Voices.
 - **Use voice to learn who's speaking** (off by default): holds audio 24 h so "This is me" / "Remember voice" can learn, then deletes it.

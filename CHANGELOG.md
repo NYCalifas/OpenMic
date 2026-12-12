@@ -4,6 +4,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Fixed (next build)
+- **Speaker labels no longer stop at a quiet stretch** (Javier 2026-12-12: "like zero" recognitions). When one 10-minute stretch of a conversation had no clear speech, separating voices stopped there, so the rest of the conversation (or all of it) got no speakers and no "Me". That stretch is now skipped and the rest is labeled. Each conversation also logs, on the iPhone only, how close the nearest voice came to yours, so missed matches can be measured.
+
 ### Changed (next build)
 - **Tap-to-play stays hidden until you keep audio** (Harvey 2026-12-08). With Delete audio after set to Right away (the default), there is no Play option, swipe or "tap to play" hint, even while audio is held 24 hours for voice learning. Choosing 7 days or longer turns it on for lines whose audio is still kept.
 
