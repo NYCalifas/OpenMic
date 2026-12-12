@@ -4,6 +4,11 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Fixed (next build)
+- **Speakers are found again: every line said "Unknown"** (Javier 2026-12-12). The audio folder is in "Application Support", which has a space in its name, and the check for whether a clip exists used an encoded path ("Application%20Support"). Every clip looked missing, so voices were never separated and conversations said the audio was deleted, even though Play and transcripts worked. This also broke "Me", voice learning, relabel by voice and Re-transcribe. Open a conversation whose audio is still kept and tap **Find Speakers Again**. Clips are also now read to the end in chunks, as a safety change.
+- **Speaker labels no longer stop at a quiet stretch** (Javier 2026-12-12: "like zero" recognitions). When one 10-minute stretch of a conversation had no clear speech, separating voices stopped there, so the rest of the conversation (or all of it) got no speakers and no "Me". That stretch is now skipped and the rest is labeled. Each conversation also logs, on the iPhone only, how close the nearest voice came to yours, so missed matches can be measured.
+- **"The audio was already deleted" no longer shows while the audio is kept** (Javier 2026-12-12, with Delete audio after set to 30 days). That note now appears only when the audio files are really gone. If the audio is kept but couldn't be read, the People row says to try again and offers **Find Speakers Again**, including on conversations that already show the wrong note.
+
 ### Changed (next build)
 - **Tap-to-play stays hidden until you keep audio** (Harvey 2026-12-08). With Delete audio after set to Right away (the default), there is no Play option, swipe or "tap to play" hint, even while audio is held 24 hours for voice learning. Choosing 7 days or longer turns it on for lines whose audio is still kept.
 
