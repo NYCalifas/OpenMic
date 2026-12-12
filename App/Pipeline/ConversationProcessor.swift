@@ -44,8 +44,12 @@ final class ConversationProcessor {
         var voiceProfiles: VoiceProfileStoring? = nil
         /// "Minutes ready" notifications (Settings › Meeting Minutes). Nil = off.
         var minutes: MinutesNotifying? = nil
+        /// Settings › Testing: "44 of 44 conversations have completed processing." Nil = off.
+        var processingDone: ProcessingNotifying? = nil
         /// Transcript cleanup (Settings › Transcripts). Nil = off.
         var cleaner: TranscriptCleaning? = nil
+        /// Hears typing and other noise so it isn't transcribed. Nil = off (text filter only).
+        var speechCheck: SpeechPresenceChecking? = nil
         var now: @MainActor () -> Date = { .now }
     }
 
@@ -209,18 +213,43 @@ final class ConversationProcessor {
         isProcessing = true
         defer { isProcessing = false; refreshPendingCount() }
         defer { queue = ProcessingQueue() }
+        removeNoiseLinesOnce()
         do {
             if deps.conditions.isCharging { resetFailedClips(olderThan: 3600) }   // retry by themselves while charging
             try await processQueue()
+            announce(queueNotice(paused: false))
             await retryWaitingSummaries()
             if deps.conditions.isCharging { await runRetranscribeQueue(fromProcessing: true) }
         } catch is CancellationError {
             log.info("Processing cancelled (will resume next time)")
+            announce(queueNotice(paused: true))
         } catch let error as OpenMicError {
             report(error)
+            announce(queueNotice(paused: true))
         } catch {
             report(.transcriptionFailed(error.localizedDescription))
+            announce(queueNotice(paused: true))
         }
+    }
+
+    // MARK: Processing-finished notification (Settings › Testing)
+
+    /// Sends the notice if Settings › Testing allows it.
+    func announce(_ notice: ProcessingNotice?) {
+        guard let notice, let notifier = deps.processingDone,
+              notice.shouldNotify(isOn: deps.settings.processingNotice, level: deps.settings.processingNoticeLevel)
+        else { return }
+        notifier.processingFinished(notice)
+    }
+
+    /// This run's counts. The conversation still being recorded isn't finished, so it isn't counted.
+    private func queueNotice(paused: Bool) -> ProcessingNotice? {
+        let ids = queue.order.filter { $0 != currentConversation?.id }
+        guard !ids.isEmpty else { return nil }
+        let finished = ids.filter { queue.finished.contains($0) }
+        let failed = finished.filter { fetchConversation($0)?.status == .failed }.count
+        return ProcessingNotice(job: .newConversations, total: ids.count, done: finished.count - failed,
+                                failed: failed, paused: paused)
     }
 
     /// One conversation at a time, oldest first: transcribe all its clips, then (once it has
@@ -324,7 +353,30 @@ final class ConversationProcessor {
 
         // One continuous pass per ≤10-minute window: sentences that cross a clip edge stay
         // whole and the recognizer keeps earlier context. If that fails, go clip by clip.
-        let pending = clips.filter { $0.failedAt == nil }
+        var pending = clips.filter { $0.failedAt == nil }
+        // Typing, clicks and other noise: skip clips with no speech and delete their audio.
+        var presence: [String: SpeechPresence] = [:]
+        if let check = deps.speechCheck {
+            for item in pending {
+                try Task.checkCancellation()
+                guard let heard = try? await check.check(fileURL: deps.audioStore.url(for: item.fileName)) else { continue }
+                presence[item.fileName] = heard
+            }
+            let noise = pending.filter { presence[$0.fileName]?.isNonSpeech == true }
+            if !noise.isEmpty {
+                let typing = noise.filter { presence[$0.fileName]?.isMostlyTyping == true }.count
+                log.info("Skipped \(noise.count) clip(s) with no speech (\(typing) mostly typing)")
+                for item in noise {
+                    deps.audioStore.delete(item.fileName)
+                    context.delete(item)
+                }
+                pending.removeAll { item in noise.contains { $0 === item } }
+                if pending.isEmpty, conversation !== currentConversation,
+                   !hasPendingAudio(for: conversation.id, excluding: noise.map(\.id)) {
+                    conversation.status = .transcribed
+                }
+            }
+        }
         let byName = Dictionary(pending.map { ($0.fileName, $0) }, uniquingKeysWith: { first, _ in first })
         let refs = pending.map { AudioClipRef(fileName: $0.fileName, startedAt: $0.startedAt, endedAt: $0.endedAt) }
         let windows = SpeakerWindows.plan(refs.map { (id: $0, duration: $0.endedAt.timeIntervalSince($0.startedAt)) },
@@ -332,12 +384,13 @@ final class ConversationProcessor {
         for window in windows {
             try Task.checkCancellation()
             let items = window.compactMap { byName[$0.fileName] }
-            if window.count > 1, await transcribeAsOneStream(window, items: items, into: conversation, hints: hints) {
+            if window.count > 1, await transcribeAsOneStream(window, items: items, into: conversation, hints: hints,
+                                                             presence: presence) {
                 // done
             } else {
                 for item in items {
                     try Task.checkCancellation()
-                    try await transcribeClip(item, into: conversation, hints: hints)
+                    try await transcribeClip(item, into: conversation, hints: hints, presence: presence[item.fileName])
                 }
             }
             if deps.now().timeIntervalSince(lastSave) >= 15 {
@@ -349,15 +402,16 @@ final class ConversationProcessor {
 
     /// Returns false when continuous transcription isn't possible (then each clip is done alone).
     private func transcribeAsOneStream(_ window: [AudioClipRef], items: [PendingAudio], into conversation: Conversation,
-                                       hints: [String]) async -> Bool {
+                                       hints: [String], presence: [String: SpeechPresence]) async -> Bool {
         do {
             let store = deps.audioStore
             let (samples, offsets) = try await Task.detached(priority: .utility) {
                 try store.loadSamples(of: window)
             }.value
             guard !samples.isEmpty else { return false }
-            let lines = try await deps.transcriber.transcribe(samples: samples, vocabulary: hints)
-            if let engine = lines.first?.engine { conversation.transcriptionEngineRaw = engine.rawValue }
+            let heard = try await deps.transcriber.transcribe(samples: samples, vocabulary: hints)
+            if let engine = heard.first?.engine { conversation.transcriptionEngineRaw = engine.rawValue }
+            let lines = Self.withoutNoise(heard, presence: Self.joined(presence, offsets: offsets, clips: window))
             let timeline = ClipTimeline(window.compactMap { clip in
                 offsets[clip.fileName].map { ClipTimeline.Clip(id: clip.fileName, offset: $0, startedAt: clip.startedAt) }
             })
@@ -381,11 +435,13 @@ final class ConversationProcessor {
         }
     }
 
-    private func transcribeClip(_ item: PendingAudio, into conversation: Conversation, hints: [String]) async throws {
+    private func transcribeClip(_ item: PendingAudio, into conversation: Conversation, hints: [String],
+                                presence: SpeechPresence?) async throws {
         do {
-            let lines = try await deps.transcriber.transcribe(fileURL: deps.audioStore.url(for: item.fileName),
+            let heard = try await deps.transcriber.transcribe(fileURL: deps.audioStore.url(for: item.fileName),
                                                               vocabulary: hints)
-            if let engine = lines.first?.engine { conversation.transcriptionEngineRaw = engine.rawValue }
+            if let engine = heard.first?.engine { conversation.transcriptionEngineRaw = engine.rawValue }
+            let lines = Self.withoutNoise(heard, presence: presence)
             for line in lines {
                 let segment = TranscriptSegment(startedAt: item.startedAt.addingTimeInterval(line.start),
                                                 endedAt: item.startedAt.addingTimeInterval(line.end),
@@ -410,6 +466,56 @@ final class ConversationProcessor {
                 report((error as? OpenMicError) ?? .transcriptionFailed(error.localizedDescription))
             }
             // Keep going with other clips; this one retries next pass.
+        }
+    }
+
+    // MARK: Typing and other noise
+
+    /// Drops lines a recognizer made up from noise ("Thank you. Thank you.", "Thanks for
+    /// watching"). See `NonSpeechFilter`.
+    static func withoutNoise(_ lines: [TranscribedLine], presence: SpeechPresence?) -> [TranscribedLine] {
+        let keep = NonSpeechFilter.keep(lines.map { .init(start: $0.start, end: $0.end, text: $0.text) }, speech: presence)
+        return keep.map { lines[$0] }
+    }
+
+    /// Each clip's speech times placed at its offset in the joined samples. Nil when any
+    /// clip has no result (then only certain hallucinations are dropped).
+    static func joined(_ presence: [String: SpeechPresence], offsets: [String: TimeInterval],
+                       clips: [AudioClipRef]) -> SpeechPresence? {
+        var parts: [SpeechPresence] = []
+        for clip in clips {
+            guard let offset = offsets[clip.fileName] else { continue }   // missing file: not in the samples
+            guard let heard = presence[clip.fileName] else { return nil }
+            parts.append(heard.shifted(by: offset))
+        }
+        return parts.isEmpty ? nil : .merged(parts)
+    }
+
+    static let noiseCleanupKey = "noiseCleanup.v1"
+
+    /// One time, for transcripts made before the typing filter: removes loops of stock
+    /// phrases ("Thank you. Thank you. Thank you.") and caption outros. The audio is gone,
+    /// so lone "Thank you" lines stay. Lines the user edited are never touched.
+    func removeNoiseLinesOnce() {
+        let defaults = deps.settings.defaults
+        guard !defaults.bool(forKey: Self.noiseCleanupKey) else { return }
+        defaults.set(true, forKey: Self.noiseCleanupKey)
+        let conversations = ((try? context.fetch(FetchDescriptor<Conversation>())) ?? []).live
+        var removed = 0
+        for conversation in conversations {
+            let segments = conversation.orderedSegments.filter { !$0.isUserEdited }
+            let lines = segments.map { NonSpeechFilter.Line(start: $0.startedAt.timeIntervalSinceReferenceDate,
+                                                             end: $0.endedAt.timeIntervalSinceReferenceDate,
+                                                             text: $0.originalText ?? $0.text) }
+            let keep = Set(NonSpeechFilter.keep(lines, speech: nil))
+            for (index, segment) in segments.enumerated() where !keep.contains(index) {
+                context.delete(segment)
+                removed += 1
+            }
+        }
+        if removed > 0 {
+            save()
+            log.info("Removed \(removed) made-up lines from typing or noise in older transcripts")
         }
     }
 
@@ -592,13 +698,23 @@ final class ConversationProcessor {
         guard !isRetranscribing else { return }
         isRetranscribing = true
         defer { isRetranscribing = false }
+        let total = retranscribeQueueCount()
+        var done = 0, failed = 0
         while !Task.isCancelled, deps.conditions.isCharging, !deps.conditions.thermalIsSerious {
             // New audio first: re-transcribing never holds up today's conversations.
             while !fromProcessing, isProcessing, !Task.isCancelled { try? await Task.sleep(for: .seconds(5)) }
-            guard let next = try? context.fetch(retranscribeQueueDescriptor()).first else { return }
-            if await !retranscribe(next) { next.retranscribeRequestedAt = nil; save() }
+            guard let next = try? context.fetch(retranscribeQueueDescriptor()).first else {
+                announce(ProcessingNotice(job: .retranscribe, total: done + failed, done: done, failed: failed))
+                return
+            }
+            if await retranscribe(next) { done += 1 } else { failed += 1; next.retranscribeRequestedAt = nil; save() }
         }
-        if retranscribeQueueCount() > 0 { deps.background.scheduleProcessing() }
+        let left = retranscribeQueueCount()
+        if left > 0 { deps.background.scheduleProcessing() }
+        if done + failed > 0 {
+            announce(ProcessingNotice(job: .retranscribe, total: max(total, done + failed + left), done: done,
+                                      failed: failed, paused: left > 0))
+        }
     }
 
     private func retranscribeQueueDescriptor() -> FetchDescriptor<Conversation> {
@@ -630,7 +746,14 @@ final class ConversationProcessor {
                     try store.loadSamples(of: window)
                 }.value
                 guard !samples.isEmpty else { continue }
-                let lines = try await deps.transcriber.transcribe(samples: samples, vocabulary: hints)
+                var presence: [String: SpeechPresence] = [:]
+                if let check = deps.speechCheck {
+                    for clip in window {
+                        presence[clip.fileName] = try? await check.check(fileURL: store.url(for: clip.fileName))
+                    }
+                }
+                let raw = try await deps.transcriber.transcribe(samples: samples, vocabulary: hints)
+                let lines = Self.withoutNoise(raw, presence: Self.joined(presence, offsets: offsets, clips: window))
                 let timeline = ClipTimeline(window.compactMap { clip in
                     offsets[clip.fileName].map { ClipTimeline.Clip(id: clip.fileName, offset: $0, startedAt: clip.startedAt) }
                 })
@@ -760,12 +883,15 @@ final class ConversationProcessor {
     func redoAccuracy(progress: (Int, Int) -> Void) async {
         let conversations = ((try? context.fetch(accuracyRedoDescriptor())) ?? []).filter { !$0.segments.isEmpty }
         for (index, conversation) in conversations.enumerated() {
-            guard !Task.isCancelled, deps.summarizer.isAvailable else { return }
+            guard !Task.isCancelled, deps.summarizer.isAvailable else {
+                return announce(ProcessingNotice(job: .redoAccuracy, total: conversations.count, done: index, paused: true))
+            }
             progress(index + 1, conversations.count)
             await cleanTranscript(of: conversation)
             await summarize(conversation)
             save()
         }
+        announce(ProcessingNotice(job: .redoAccuracy, total: conversations.count, done: conversations.count))
     }
 
     private func accuracyRedoDescriptor() -> FetchDescriptor<Conversation> {
@@ -784,11 +910,14 @@ final class ConversationProcessor {
     func updateOlderSummaries(progress: (Int, Int) -> Void) async {
         let conversations = (try? context.fetch(olderSummariesDescriptor())) ?? []
         for (index, conversation) in conversations.enumerated() {
-            guard !Task.isCancelled, deps.summarizer.isAvailable else { return }
+            guard !Task.isCancelled, deps.summarizer.isAvailable else {
+                return announce(ProcessingNotice(job: .olderSummaries, total: conversations.count, done: index, paused: true))
+            }
             progress(index + 1, conversations.count)
             await summarize(conversation)
             save()
         }
+        announce(ProcessingNotice(job: .olderSummaries, total: conversations.count, done: conversations.count))
     }
 
     private func olderSummariesDescriptor() -> FetchDescriptor<Conversation> {
@@ -1200,7 +1329,14 @@ final class ConversationProcessor {
                 await labelUnknownLinesByVoice(in: conversation, window: window, samples: samples,
                                                offsets: offsets, speakers: stitcher.speakerVoices)
             }
-            if !heardAudio { issue = .noAudio }
+            if !heardAudio {
+                // Only say the audio is gone when the files really are. Clips that exist but
+                // gave no samples are a read failure, which "Find Speakers Again" can retry.
+                let store = deps.audioStore
+                let onDisk = clips.filter { FileManager.default.fileExists(atPath: store.url(for: $0.fileName).path(percentEncoded: false)) }.count
+                log.error("No audio read for speakers: \(onDisk) of \(clips.count) clip files on disk")
+                issue = onDisk == 0 ? .noAudio : .failed
+            }
         } catch OpenMicError.diarizationUnavailable {
             log.error("Diarization models unavailable")
             issue = .modelsUnavailable
@@ -1377,8 +1513,16 @@ final class ConversationProcessor {
         guard let store = deps.voiceProfiles, !voices.isEmpty else { return }
         let owner = store.load().flatMap { $0.isUsable ? $0 : nil }
         var people = deps.settings.recognizeOthers ? store.loadPeople() : []
-        guard owner != nil || !people.isEmpty else { return }
+        guard owner != nil || !people.isEmpty else {
+            log.info("Voice check: no Your Voice profile and no remembered people, so no names applied")
+            return
+        }
         let present = Set(conversation.segments.compactMap(\.speakerKey))
+        if let owner {
+            // Closest any speaker came to "Me", so a miss (e.g. 0.65 vs the 0.72 bar) shows in the log.
+            let best = voices.filter { present.contains($0.key) }.values.map { owner.similarity($0) }.max() ?? 0
+            log.info("Voice check: \(present.count) speakers, closest to Me \(best, format: .fixed(precision: 2))")
+        }
         let matches = VoiceMatcher.assign(speakers: voices.filter { present.contains($0.key) }, owner: owner,
                                           people: people, taken: conversation.speakerNames)
         var ownerProfile = owner

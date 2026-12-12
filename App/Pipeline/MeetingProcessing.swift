@@ -83,13 +83,16 @@ extension ConversationProcessor {
     func findMeetingsInOlderConversations(progress: (Int, Int) -> Void) async {
         let conversations = ((try? context.fetch(meetingBackfillDescriptor())) ?? []).filter { !$0.segments.isEmpty }
         for (index, conversation) in conversations.enumerated() {
-            guard !Task.isCancelled, deps.summarizer.isAvailable else { return }
+            guard !Task.isCancelled, deps.summarizer.isAvailable else {
+                return announce(ProcessingNotice(job: .meetingCheck, total: conversations.count, done: index, paused: true))
+            }
             progress(index + 1, conversations.count)
             guard !conversation.isGone, conversation.meetingCheckedAt == nil else { continue }    // joined earlier
             let pieces = await findMeetings(in: conversation)
             for piece in pieces { await summarize(piece) }
             save()       // talk time was already counted when these were first processed
         }
+        announce(ProcessingNotice(job: .meetingCheck, total: conversations.count, done: conversations.count))
     }
 
     private func meetingBackfillDescriptor() -> FetchDescriptor<Conversation> {

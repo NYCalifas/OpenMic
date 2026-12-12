@@ -129,11 +129,25 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let category = content.categoryIdentifier
         let action = response.actionIdentifier
         let conversationID = (content.userInfo[MinutesNotifier.conversationKey] as? String).flatMap(UUID.init(uuidString:))
+        let job = (content.userInfo[ProcessingNoticeAction.jobKey] as? String).flatMap(ProcessingNotice.Job.init(rawValue:))
+        let summary = content.userInfo[ProcessingNoticeAction.summaryKey] as? String
         let done = MainThreadCompletion(completionHandler)
         Task { @MainActor in
+            if category == ProcessingNoticeAction.category {
+                Self.handleProcessing(job: job, summary: summary, action: action)
+                done.call()
+                return
+            }
             Self.handleResponse(category: category, action: action, conversationID: conversationID)
             done.call()
         }
+    }
+
+    /// Tap or What's this? shows the explanation; Open Setting goes to the setting.
+    @MainActor private static func handleProcessing(job: ProcessingNotice.Job?, summary: String?, action: String) {
+        guard let job, action != UNNotificationDismissActionIdentifier else { return }
+        coordinator?.processingInfoRequest = ProcessingInfoRequest(
+            job: job, summary: summary, openSetting: action == ProcessingNoticeAction.openSetting)
     }
 
     @MainActor private static func handleResponse(category: String, action: String, conversationID: UUID?) {

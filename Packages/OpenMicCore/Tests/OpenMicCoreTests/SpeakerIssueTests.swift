@@ -21,6 +21,13 @@ struct SpeakerIssueTests {
         #expect(SpeakerIssue.resolve(stored: .modelsUnavailable, hasSpeakers: false, hasAudio: true) == .modelsUnavailable)
     }
 
+    /// Javier 2026-12-12: "the audio was already deleted" showed while the audio was kept.
+    @Test func storedNoAudioWithAudioKeptCanRetry() {
+        let issue = SpeakerIssue.resolve(stored: .noAudio, hasSpeakers: false, hasAudio: true)
+        #expect(issue == .failed)
+        #expect(issue?.canRetry == true)
+    }
+
     @Test func onlyFailuresHoldAudio() {
         #expect(SpeakerIssue.modelsUnavailable.holdsAudio)
         #expect(SpeakerIssue.failed.holdsAudio)

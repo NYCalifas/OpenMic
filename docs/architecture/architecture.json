@@ -5,6 +5,7 @@
   "layers": [
     "Hardware",
     "Capture",
+    "Speech check",
     "On-device models",
     "Generates",
     "Cleanup",
@@ -105,18 +106,29 @@
     },
     {
       "id": "asr",
-      "row": 2,
+      "row": 3,
       "col": 0,
       "kind": "model",
       "name": "Speech-to-text",
       "lines": [
         "Apple SpeechTranscriber (default)",
-        "or Whisper turbo (WhisperKit)"
+        "or Whisper; made-up lines dropped"
+      ]
+    },
+    {
+      "id": "speechcheck",
+      "row": 2,
+      "col": 0,
+      "kind": "model",
+      "name": "Speech check (SoundAnalysis)",
+      "lines": [
+        "Apple sound classifier per clip",
+        "Typing-only clips skipped"
       ]
     },
     {
       "id": "diar",
-      "row": 2,
+      "row": 3,
       "col": 1,
       "kind": "model",
       "name": "FluidAudio diarizer",
@@ -127,7 +139,7 @@
     },
     {
       "id": "match",
-      "row": 2,
+      "row": 3,
       "col": 2,
       "kind": "logic",
       "name": "Voice matcher",
@@ -138,7 +150,7 @@
     },
     {
       "id": "transcript",
-      "row": 3,
+      "row": 4,
       "col": 0,
       "kind": "data",
       "name": "Transcript",
@@ -149,7 +161,7 @@
     },
     {
       "id": "speakers",
-      "row": 3,
+      "row": 4,
       "col": 1,
       "kind": "data",
       "name": "Speaker labels",
@@ -160,7 +172,7 @@
     },
     {
       "id": "conv",
-      "row": 3,
+      "row": 4,
       "col": 3,
       "kind": "data",
       "name": "Conversation record",
@@ -171,7 +183,7 @@
     },
     {
       "id": "cleanup",
-      "row": 4,
+      "row": 5,
       "col": 0,
       "span": 2,
       "kind": "model",
@@ -183,7 +195,7 @@
     },
     {
       "id": "llm",
-      "row": 5,
+      "row": 6,
       "col": 0,
       "span": 2,
       "kind": "model",
@@ -195,7 +207,7 @@
     },
     {
       "id": "pcc",
-      "row": 5,
+      "row": 6,
       "col": 2,
       "kind": "cloud",
       "name": "Private Cloud Compute (off)",
@@ -206,7 +218,7 @@
     },
     {
       "id": "embed",
-      "row": 5,
+      "row": 6,
       "col": 3,
       "kind": "model",
       "name": "MiniLM (Core ML)",
@@ -217,7 +229,7 @@
     },
     {
       "id": "summary",
-      "row": 6,
+      "row": 7,
       "col": 0,
       "span": 2,
       "kind": "data",
@@ -229,7 +241,7 @@
     },
     {
       "id": "people",
-      "row": 6,
+      "row": 7,
       "col": 2,
       "kind": "data",
       "name": "People list",
@@ -240,7 +252,7 @@
     },
     {
       "id": "index",
-      "row": 6,
+      "row": 7,
       "col": 3,
       "kind": "data",
       "name": "Ask index",
@@ -251,7 +263,7 @@
     },
     {
       "id": "check",
-      "row": 7,
+      "row": 8,
       "col": 0,
       "kind": "model",
       "name": "Summary check (LLM)",
@@ -262,7 +274,7 @@
     },
     {
       "id": "f_today",
-      "row": 8,
+      "row": 9,
       "col": 0,
       "kind": "feature",
       "name": "Today + Library",
@@ -273,7 +285,7 @@
     },
     {
       "id": "f_todo",
-      "row": 8,
+      "row": 9,
       "col": 1,
       "kind": "feature",
       "name": "To-dos + Reminders",
@@ -284,7 +296,7 @@
     },
     {
       "id": "f_places",
-      "row": 8,
+      "row": 9,
       "col": 2,
       "kind": "feature",
       "name": "Places + Watch",
@@ -295,7 +307,7 @@
     },
     {
       "id": "f_ask",
-      "row": 8,
+      "row": 9,
       "col": 3,
       "kind": "feature",
       "name": "Ask",
@@ -306,18 +318,19 @@
     },
     {
       "id": "notif",
-      "row": 9,
+      "row": 10,
       "col": 0,
       "kind": "logic",
       "name": "Local notifications",
       "lines": [
         "Minutes ready: Send / Review",
-        "Listening stopped, Resume"
+        "Listening stopped, Resume",
+        "Processing finished (testing)"
       ]
     },
     {
       "id": "email",
-      "row": 9,
+      "row": 10,
       "col": 1,
       "kind": "feature",
       "name": "Email minutes",
@@ -328,7 +341,7 @@
     },
     {
       "id": "mailapp",
-      "row": 9,
+      "row": 10,
       "col": 2,
       "kind": "hardware",
       "name": "Your Mail account",
@@ -339,7 +352,7 @@
     },
     {
       "id": "player",
-      "row": 4,
+      "row": 5,
       "col": 3,
       "kind": "feature",
       "name": "Line playback",
@@ -350,7 +363,7 @@
     },
     {
       "id": "health",
-      "row": 9,
+      "row": 10,
       "col": 3,
       "kind": "feature",
       "name": "App health (MetricKit)",
@@ -361,6 +374,11 @@
     }
   ],
   "edges": [
+    {
+      "from": "capture",
+      "to": "speechcheck",
+      "label": "clips"
+    },
     {
       "from": "mics",
       "to": "capture",
@@ -382,9 +400,9 @@
       "label": ""
     },
     {
-      "from": "capture",
+      "from": "speechcheck",
       "to": "asr",
-      "label": "clips"
+      "label": "speech only"
     },
     {
       "from": "capture",
