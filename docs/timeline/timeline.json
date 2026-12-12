@@ -424,6 +424,16 @@
       ]
     },
     {
+      "stage": "next",
+      "status": "next",
+      "when": "Bug fix",
+      "title": "Ignore typing noise",
+      "detail": [
+        "No more \"Thank you\" from keys",
+        "Speech check before transcribing"
+      ]
+    },
+    {
       "stage": "roadmap",
       "status": "later",
       "when": "Backlog",

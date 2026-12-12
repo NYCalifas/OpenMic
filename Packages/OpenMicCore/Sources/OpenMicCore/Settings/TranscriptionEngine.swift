@@ -70,6 +70,13 @@ public enum WhisperText {
         return text.isEmpty ? nil : text
     }
 
+    /// OpenAI's reference rule for a segment with no speech: high no-speech probability
+    /// and low confidence in the words (typing and clicks), or a very high no-speech
+    /// probability on its own.
+    public static func isLikelyNoise(noSpeechProb: Float, avgLogprob: Float) -> Bool {
+        noSpeechProb >= 0.8 || (noSpeechProb > 0.6 && avgLogprob < -1)
+    }
+
     /// Removes Whisper's special tokens (`<|en|>`, `<|0.00|>`) and markers like
     /// "[BLANK_AUDIO]" or "(music)". Returns nil when nothing spoken is left.
     public static func clean(_ text: String) -> String? {

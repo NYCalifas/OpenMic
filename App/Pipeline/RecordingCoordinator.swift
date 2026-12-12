@@ -66,7 +66,8 @@ final class RecordingCoordinator {
             calendar: services.calendar,
             voiceProfiles: voiceProfiles,
             minutes: MinutesNotifier(),
-            cleaner: FoundationModelsTranscriptCleaner()))
+            cleaner: FoundationModelsTranscriptCleaner(),
+            speechCheck: SoundAnalysisSpeechCheck()))
         self.ownerVoice = voiceProfiles.load()
         self.rememberedPeople = voiceProfiles.loadPeople()
         self.batteryLogger = BatteryTestLogger(container: context.container)
