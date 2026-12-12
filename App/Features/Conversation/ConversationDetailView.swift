@@ -39,8 +39,12 @@ struct ConversationDetailView: View {
 
     // Edit sheets
     @State private var editingSegment: TranscriptSegment?
-    /// Tapped sentence in Paragraphs view (shows Edit / Who said this?).
+    /// Tapped sentence in Paragraphs view: stays highlighted with its buttons at the thumb.
     @State private var selectedSegment: TranscriptSegment?
+    /// Where the sentence was tapped (window coordinates), so the buttons open right there.
+    @State private var sentenceTap: CGPoint?
+    /// New on every sentence tap, so tapping the same sentence again re-opens its buttons.
+    @State private var sentenceToken = UUID()
     /// Tap-to-play: plays the audio behind lines and follows along.
     @State private var player = TranscriptPlayer()
     @AppStorage(SettingsKey.transcriptStyle) private var transcriptStyle: TranscriptStyle = .paragraphs
@@ -88,12 +92,6 @@ struct ConversationDetailView: View {
             }
             .onAppear(perform: loadFlags)
             .environment(\.openURL, OpenURLAction { url in
-                if url.scheme == SegmentLink.scheme {
-                    guard let id = SourceLink.id(from: url),
-                          let segment = transcript.segment(id) else { return .handled }
-                    withAnimation(.snappy) { selectedSegment = segment }
-                    return .handled
-                }
                 guard url.scheme == SourceLink.scheme, let id = SourceLink.id(from: url),
                       let item = (conversation.summaryItems + conversation.noteItems).first(where: { $0.id == id })
                 else { return .systemAction }
@@ -125,6 +123,11 @@ struct ConversationDetailView: View {
             .onChange(of: player.current?.id) { _, id in
                 guard let id else { return }
                 withAnimation(.snappy) { proxy.scrollTo(scrollTarget(for: id), anchor: .center) }
+            }
+            .overlay {
+                SentenceActionsOverlay(request: sentenceRequest) {
+                    withAnimation(.snappy) { selectedSegment = nil }
+                }
             }
             .onDisappear { player.stop() }
         }
@@ -177,28 +180,6 @@ struct ConversationDetailView: View {
                 conversation.keyPointItems[index].text = text
                 conversation.keyPointItems[index].isUserEdited = true
                 coordinator.commitEdits(to: conversation)
-            }
-        }
-        .confirmationDialog(selectedSegment.map { "\u{201C}\($0.text)\u{201D}" } ?? "",
-                            isPresented: Binding(get: { selectedSegment != nil },
-                                                 set: { if !$0 { withAnimation { selectedSegment = nil } } }),
-                            titleVisibility: .visible, presenting: selectedSegment) { segment in
-            if canPlay(segment) {
-                Button("Play", systemImage: "play.fill") { play(from: segment) }
-            }
-            Button("Edit Line") { editingSegment = segment }
-            if segment.isEdited {
-                Button(segment.cleanedByOpenMic ? "Restore What Was Heard" : "Revert to What Was Heard") {
-                    coordinator.revertSegment(segment)
-                }
-            }
-            ForEach(transcript.speakerKeys.filter { $0 != segment.speakerKey }, id: \.self) { key in
-                Button("Said by \(conversation.speakerName(for: key))") { reassign([segment], to: key) }
-            }
-            Button("Copy") { UIPasteboard.general.string = segment.text }
-        } message: { segment in
-            if let heard = segment.originalText {
-                Text("Heard: \u{201C}\(heard)\u{201D}")
             }
         }
         .sheet(isPresented: $editingSummary) {
@@ -748,8 +729,8 @@ struct ConversationDetailView: View {
             if !transcript.segments.isEmpty {
                 Text(transcriptStyle == .paragraphs
                      ? (playEnabled
-                        ? "Tap a sentence to play it, fix what was heard or who said it. Tap a name to change the whole paragraph."
-                        : "Tap a sentence to fix what was heard or who said it. Tap a name to change the whole paragraph.")
+                        ? "Tap a sentence to play from there. Touch and hold it to edit, copy or change who said it. Tap a name to change the whole paragraph."
+                        : "Touch and hold a sentence to edit, copy or change who said it. Tap a name to change the whole paragraph.")
                      : (playEnabled
                         ? "Tap a line to fix what was heard, or swipe right to play it. Tap a name to change who said it."
                         : "Tap a line to fix what was heard. Tap a name to change who said it."))
@@ -813,7 +794,9 @@ struct ConversationDetailView: View {
                                    peopleNames: peopleNames,
                                    onReassign: { reassign(members, to: $0) },
                                    onAssignName: { assign(members, toName: $0) },
-                                   onRename: { renamingKey = $0 })
+                                   onRename: { renamingKey = $0 },
+                                   onTapSentence: { tapSentence($0, at: $1) },
+                                   onHoldSentence: { showSentenceActions($0, at: $1) })
                 .id(paragraph.id)
         }
     }
@@ -863,6 +846,54 @@ struct ConversationDetailView: View {
                     audioURL: { coordinator.audioURL(for: $0) },
                     pauseListening: { coordinator.listening.suspendForDictation() },
                     resumeListening: { coordinator.listening.resumeAfterDictation() })
+    }
+
+    // MARK: Tapped sentence buttons
+
+    /// Tap a sentence: it highlights and plays from there (Javier 2026-12-12).
+    /// With no audio kept there is nothing to play, so the tap opens its buttons instead.
+    private func tapSentence(_ id: UUID, at point: CGPoint) {
+        guard let segment = transcript.segment(id) else { return }
+        if canPlay(segment) {
+            selectedSegment = nil
+            play(from: segment)
+        } else {
+            showSentenceActions(id, at: point)
+        }
+    }
+
+    /// Touch and hold a sentence: it highlights and Edit Line / Copy open at the thumb.
+    private func showSentenceActions(_ id: UUID, at point: CGPoint) {
+        guard let segment = transcript.segment(id) else { return }
+        sentenceTap = point
+        sentenceToken = UUID()
+        withAnimation(.snappy) { selectedSegment = segment }
+    }
+
+    private var sentenceRequest: SentenceActionsRequest? {
+        guard let segment = selectedSegment, let point = sentenceTap else { return nil }
+        return SentenceActionsRequest(token: sentenceToken, point: point, actions: sentenceActions(for: segment))
+    }
+
+    /// Edit Line, Copy, then Revert (edited lines) and "Said by…". A tap already plays.
+    private func sentenceActions(for segment: TranscriptSegment) -> [SentenceAction] {
+        var actions: [SentenceAction] = []
+        actions.append(SentenceAction(title: "Edit Line", systemImage: "pencil") { editingSegment = segment })
+        actions.append(SentenceAction(title: "Copy", systemImage: "doc.on.doc") {
+            UIPasteboard.general.string = segment.text
+        })
+        if segment.isEdited {
+            actions.append(SentenceAction(title: segment.cleanedByOpenMic ? "Restore What Was Heard" : "Revert to What Was Heard") {
+                coordinator.revertSegment(segment)
+            })
+        }
+        let others = transcript.speakerKeys.filter { $0 != segment.speakerKey }
+        if !others.isEmpty {
+            actions.append(SentenceAction(title: "Said by…", children: others.map { key in
+                SentenceAction(title: conversation.speakerName(for: key)) { reassign([segment], to: key) }
+            }))
+        }
+        return actions
     }
 
     /// Your People, for "Who said this?" when a voice wasn't recognized.
@@ -1057,11 +1088,6 @@ private struct FlagMarker: View {
 }
 
 /// Links each sentence in a paragraph to its segment (tap to edit it).
-enum SegmentLink {
-    static let scheme = "openmic-segment"
-    static func url(for id: UUID) -> URL? { URL(string: "\(scheme)://\(id.uuidString)") }
-}
-
 /// One speaker turn: name and start time once, then the segments as flowing sentences.
 /// Each sentence stays its own segment: tap it to edit, re-attribute or copy; summary jumps
 /// highlight just the source sentences.
@@ -1077,6 +1103,11 @@ private struct TranscriptParagraphRow: View {
     let onReassign: (String) -> Void
     let onAssignName: (String?) -> Void
     let onRename: (String) -> Void
+    /// Tap: play from this sentence. Hold: its Edit Line / Copy buttons. Points are window coordinates.
+    let onTapSentence: (UUID, CGPoint) -> Void
+    let onHoldSentence: (UUID, CGPoint) -> Void
+    @State private var hits = SentenceHitMap()
+    @State private var textFrame = CGRect.zero
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -1092,19 +1123,20 @@ private struct TranscriptParagraphRow: View {
                 if segments.contains(where: \.recordedOnWatch) { WatchSourceBadge() }
             }
             .font(.caption.monospacedDigit())
-            Text(text)
-                .tint(.primary)
+            text
+                .textRenderer(SentenceHitRenderer(map: hits))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityHint("Tap a sentence to edit it")
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { textFrame = $0 }
+                .sentenceGestures(hits: hits, frame: textFrame, onTap: onTapSentence, onHold: onHoldSentence)
+                .accessibilityHint("Tap a sentence to play it. Touch and hold for Edit Line and Copy.")
         }
         .listRowBackground(segments.contains { highlighted.contains($0.id) } ? Color.yellow.opacity(0.08) : nil)
     }
 
-    private var text: AttributedString {
-        var result = AttributedString()
+    private var text: Text {
+        var result = Text(verbatim: "")
         for (index, segment) in segments.enumerated() {
             var sentence = AttributedString(segment.text.trimmingCharacters(in: .whitespacesAndNewlines))
-            sentence.link = SegmentLink.url(for: segment.id)
             if segment.id == selected {
                 sentence.backgroundColor = Color.accentColor.opacity(0.3)
             } else if highlighted.contains(segment.id) {
@@ -1112,8 +1144,8 @@ private struct TranscriptParagraphRow: View {
             } else if flagged.contains(segment.id) {
                 sentence.backgroundColor = Color.yellow.opacity(0.18)
             }
-            if index > 0 { result += AttributedString(" ") }
-            result += sentence
+            let piece = Text(sentence).customAttribute(SentenceID(id: segment.id))
+            result = index == 0 ? piece : Text("\(result) \(piece)")
         }
         return result
     }
