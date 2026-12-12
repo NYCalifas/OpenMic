@@ -61,11 +61,13 @@ public enum TaskBoard {
         public var entries: [TaskEntry]
     }
 
-    /// The Review To-dos list: open to-dos with no owner, or that sound like an idea (TaskQuality.isVague).
+    /// The Review To-dos list: open to-dos with no owner, that sound like an idea (TaskQuality.isVague),
+    /// or that OpenMic wasn't sure of (TaskConfidence).
     public static func needingReview(_ entries: [TaskEntry], tag: TaskTag? = nil) -> [TaskEntry] {
         entries.filter { entry in
             let item = entry.item
-            guard !item.isDeleted, !item.isDone, item.isUnassigned || TaskQuality.isVague(item.task) else { return false }
+            guard !item.isDeleted, !item.isDone,
+                  item.isUnassigned || item.needsReview || TaskQuality.isVague(item.task) else { return false }
             if let tag, !item.tags.contains(tag) { return false }
             return true
         }
@@ -78,8 +80,8 @@ public enum TaskBoard {
             guard !item.isDeleted else { return false }
             if let tag, !item.tags.contains(tag) { return false }
             switch list {
-            case .mine: return item.isMine && !item.isDone
-            case .others: return !item.isMine && !item.isUnassigned && !item.isDone
+            case .mine: return item.isMine && !item.isDone && !item.needsReview
+            case .others: return !item.isMine && !item.isUnassigned && !item.isDone && !item.needsReview
             case .done: return item.isDone
             }
         }
