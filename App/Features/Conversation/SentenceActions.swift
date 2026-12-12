@@ -1,30 +1,14 @@
 import SwiftUI
 import UIKit
 
-/// How the buttons for a tapped transcript sentence appear (Javier 2026-12-12: keep the sentence
-/// highlighted in place and put Play / Edit Line / Copy right at the thumb, no pop-up repeating it).
-enum SentenceActionsStyle: String, CaseIterable, Identifiable, Sendable {
-    /// The iOS edit menu (the callout used for text selection), pointing at the tap.
-    case editMenu
-    /// A small Liquid Glass button bar floating just above the tap.
-    case glassBar
-
-    static let settingsKey = "sentenceActionsStyle"
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .editMenu: "Edit menu"
-        case .glassBar: "Button bar"
-        }
-    }
-}
+// Tap a transcript sentence to play from it; touch and hold it for Edit Line / Copy in the
+// iOS edit menu, pointing at the thumb (Javier 2026-12-12, option A). No pop-up repeats the text.
 
 /// One button for a tapped sentence. `children` makes it a submenu (Said by…).
 struct SentenceAction: Identifiable {
     let id = UUID()
     var title: String
     var systemImage: String?
-    var isPrimary = true
     var children: [SentenceAction] = []
     var perform: () -> Void = {}
 }
@@ -38,104 +22,19 @@ struct SentenceActionsRequest: Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.token == rhs.token && lhs.point == rhs.point }
 }
 
-/// Shows the buttons for the tapped sentence in the chosen style. Lay it over the transcript list.
+/// Shows the held sentence's buttons in the iOS edit menu at the thumb. Lay it over the transcript list.
 struct SentenceActionsOverlay: View {
-    let style: SentenceActionsStyle
     let request: SentenceActionsRequest?
     let onDismiss: () -> Void
 
     var body: some View {
-        switch style {
-        case .editMenu:
-            EditMenuPresenter(request: request, onDismiss: onDismiss)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        case .glassBar:
-            GeometryReader { geo in
-                if let request {
-                    SentenceGlassBar(actions: request.actions, onDone: onDismiss)
-                        .position(barCenter(for: request.point, in: geo.frame(in: .global)))
-                        .transition(.scale(scale: 0.85).combined(with: .opacity))
-                        .id(request.token)
-                }
-            }
-            .animation(.snappy(duration: 0.2), value: request?.token)
-        }
-    }
-
-    @State private var barSize = CGSize(width: 260, height: 56)
-
-    /// Just above the thumb (below it when the tap is near the top), kept on screen.
-    private func barCenter(for global: CGPoint, in frame: CGRect) -> CGPoint {
-        let local = CGPoint(x: global.x - frame.minX, y: global.y - frame.minY)
-        let half = barSize.width / 2 + 8
-        let x = min(max(local.x, half), frame.width - half)
-        let gap: CGFloat = 34
-        let above = local.y - gap - barSize.height / 2
-        let y = above > barSize.height / 2 + 8 ? above : local.y + gap + barSize.height / 2
-        return CGPoint(x: x, y: y)
+        EditMenuPresenter(request: request, onDismiss: onDismiss)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
-// MARK: Option B: glass button bar
-
-private struct SentenceGlassBar: View {
-    let actions: [SentenceAction]
-    let onDone: () -> Void
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(actions.filter(\.isPrimary)) { action in
-                Button {
-                    action.perform()
-                    onDone()
-                } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: action.systemImage ?? "circle").font(.body.weight(.semibold))
-                            .frame(height: 22)
-                        Text(action.title).font(.caption2.weight(.medium))
-                    }
-                    .frame(minWidth: 56, minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-            let more = actions.filter { !$0.isPrimary }
-            if !more.isEmpty {
-                Menu {
-                    ForEach(more) { item in
-                        if item.children.isEmpty {
-                            Button(item.title) { item.perform(); onDone() }
-                        } else {
-                            Menu(item.title) {
-                                ForEach(item.children) { child in
-                                    Button(child.title) { child.perform(); onDone() }
-                                }
-                            }
-                        }
-                    }
-                } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: "ellipsis").font(.body.weight(.semibold))
-                            .frame(height: 22)
-                        Text("More").font(.caption2.weight(.medium))
-                    }
-                    .frame(minWidth: 52, minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        // A frosted base under the glass so the transcript doesn't show through the labels.
-        .background(.thickMaterial, in: .capsule)
-        .glassEffect(.regular.interactive(), in: .capsule)
-        .fixedSize()
-    }
-}
-
-// MARK: Option A: iOS edit menu
+// MARK: iOS edit menu
 
 /// Presents a UIEditMenuInteraction menu at the tap. The view itself takes no touches.
 private struct EditMenuPresenter: UIViewRepresentable {

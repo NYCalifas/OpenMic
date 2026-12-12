@@ -45,7 +45,6 @@ struct ConversationDetailView: View {
     @State private var sentenceTap: CGPoint?
     /// New on every sentence tap, so tapping the same sentence again re-opens its buttons.
     @State private var sentenceToken = UUID()
-    @AppStorage(SentenceActionsStyle.settingsKey) private var sentenceStyle: SentenceActionsStyle = .editMenu
     /// Tap-to-play: plays the audio behind lines and follows along.
     @State private var player = TranscriptPlayer()
     @AppStorage(SettingsKey.transcriptStyle) private var transcriptStyle: TranscriptStyle = .paragraphs
@@ -126,20 +125,7 @@ struct ConversationDetailView: View {
                 withAnimation(.snappy) { proxy.scrollTo(scrollTarget(for: id), anchor: .center) }
             }
             .overlay {
-                SentenceActionsOverlay(style: sentenceStyle, request: sentenceRequest) {
-                    withAnimation(.snappy) { selectedSegment = nil }
-                }
-            }
-            // Button bar: a tap anywhere else, or a scroll, puts it away.
-            .simultaneousGesture(SpatialTapGesture(coordinateSpace: .global).onEnded { tap in
-                let point = tap.location
-                DispatchQueue.main.async {
-                    guard sentenceStyle == .glassBar, selectedSegment != nil, sentenceTap != point else { return }
-                    withAnimation(.snappy) { selectedSegment = nil }
-                }
-            }, including: selectedSegment != nil && sentenceStyle == .glassBar ? .all : .subviews)
-            .onScrollPhaseChange { _, phase in
-                if phase == .interacting, sentenceStyle == .glassBar, selectedSegment != nil {
+                SentenceActionsOverlay(request: sentenceRequest) {
                     withAnimation(.snappy) { selectedSegment = nil }
                 }
             }
@@ -889,7 +875,7 @@ struct ConversationDetailView: View {
         return SentenceActionsRequest(token: sentenceToken, point: point, actions: sentenceActions(for: segment))
     }
 
-    /// Edit Line, Copy up front; Revert and "Said by…" after. (A tap already plays.)
+    /// Edit Line, Copy, then Revert (edited lines) and "Said by…". A tap already plays.
     private func sentenceActions(for segment: TranscriptSegment) -> [SentenceAction] {
         var actions: [SentenceAction] = []
         actions.append(SentenceAction(title: "Edit Line", systemImage: "pencil") { editingSegment = segment })
@@ -897,12 +883,13 @@ struct ConversationDetailView: View {
             UIPasteboard.general.string = segment.text
         })
         if segment.isEdited {
-            actions.append(SentenceAction(title: segment.cleanedByOpenMic ? "Restore What Was Heard" : "Revert to What Was Heard",
-                                          isPrimary: false) { coordinator.revertSegment(segment) })
+            actions.append(SentenceAction(title: segment.cleanedByOpenMic ? "Restore What Was Heard" : "Revert to What Was Heard") {
+                coordinator.revertSegment(segment)
+            })
         }
         let others = transcript.speakerKeys.filter { $0 != segment.speakerKey }
         if !others.isEmpty {
-            actions.append(SentenceAction(title: "Said by…", isPrimary: false, children: others.map { key in
+            actions.append(SentenceAction(title: "Said by…", children: others.map { key in
                 SentenceAction(title: conversation.speakerName(for: key)) { reassign([segment], to: key) }
             }))
         }
