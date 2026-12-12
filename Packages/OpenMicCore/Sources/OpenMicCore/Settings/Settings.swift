@@ -70,6 +70,10 @@ public enum SettingsKey {
     public static let minutesIncludeDiscussion = "minutesIncludeDiscussion"
     public static let minutesUseName = "minutesUseName"
     public static let minutesIncludeTranscript = "minutesIncludeTranscript"
+    /// Settings › Testing › Notify when processing finishes (absent = on).
+    public static let processingNotice = "processingNotice"
+    /// ProcessingNoticeLevel raw value; Runs of 3 or more when unset.
+    public static let processingNoticeLevel = "processingNoticeLevel"
 }
 
 public enum ProcessingMode: String, CaseIterable, Identifiable, Sendable {

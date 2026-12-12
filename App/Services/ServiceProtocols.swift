@@ -264,6 +264,12 @@ protocol MinutesNotifying {
     func minutesReady(conversationID: UUID, title: String)
 }
 
+/// Settings › Testing: "44 of 44 conversations have completed processing."
+@MainActor
+protocol ProcessingNotifying {
+    func processingFinished(_ notice: ProcessingNotice)
+}
+
 @MainActor
 protocol NotificationScheduling {
     func registerCategories()

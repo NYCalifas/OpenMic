@@ -263,3 +263,9 @@ final class FakeSpeechCheck: SpeechPresenceChecking, @unchecked Sendable {
         SpeechPresence(windows: ranges.map { .init(start: $0.lowerBound, end: $0.upperBound, speech: 0.9, typing: 0) })
     }
 }
+
+@MainActor
+final class FakeProcessingNotifier: ProcessingNotifying {
+    var notices: [ProcessingNotice] = []
+    func processingFinished(_ notice: ProcessingNotice) { notices.append(notice) }
+}

@@ -50,6 +50,12 @@ struct SettingsStore: @unchecked Sendable {
     /// Settings › Summaries › Check against transcript (default on).
     var checkSummaries: Bool { defaults.object(forKey: SettingsKey.checkSummaries) as? Bool ?? true }
 
+    /// Settings › Testing › Notify when processing finishes (default on) and how often.
+    var processingNotice: Bool { defaults.object(forKey: SettingsKey.processingNotice) as? Bool ?? true }
+    var processingNoticeLevel: ProcessingNoticeLevel {
+        ProcessingNoticeLevel.stored(defaults.string(forKey: SettingsKey.processingNoticeLevel))
+    }
+
     /// Names from People (Settings › Other People), as recognition and cleanup hints.
     var peopleNames: [String] {
         guard let data = defaults.data(forKey: SettingsKey.peopleBook),

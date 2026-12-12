@@ -66,6 +66,7 @@ final class RecordingCoordinator {
             calendar: services.calendar,
             voiceProfiles: voiceProfiles,
             minutes: MinutesNotifier(),
+            processingDone: ProcessingNotifier(),
             cleaner: FoundationModelsTranscriptCleaner(),
             speechCheck: SoundAnalysisSpeechCheck()))
         self.ownerVoice = voiceProfiles.load()
@@ -179,6 +180,8 @@ final class RecordingCoordinator {
     var queue: ProcessingQueue { processor.queue }
     /// Opened from a "Minutes ready" notification: show the minutes (and the email sheet for Send).
     var minutesRequest: MinutesRequest?
+    /// Opened from a "processing finished" notification: What's this? or Open Setting.
+    var processingInfoRequest: ProcessingInfoRequest?
     /// Try Again on a failed conversation, then process (now, or while charging in Battery Saver).
     @discardableResult
     func retry(_ conversation: Conversation) -> Bool {

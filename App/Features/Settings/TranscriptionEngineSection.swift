@@ -87,6 +87,7 @@ struct TranscriptionEngineSection: View {
                  ? "Keeps your edited lines, speaker names and pins. Redoes the summary, to-dos and search. Undo is on each conversation."
                  : "Needs audio. Set Privacy › Delete audio after to 7 days or longer, and conversations from then on can be re-transcribed.")
         }
+        .id(SettingsAnchor.retranscribe)
         .task { refresh() }
         .onChange(of: coordinator.retranscribing?.id) { refresh() }
     }
