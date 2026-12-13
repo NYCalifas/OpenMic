@@ -108,6 +108,7 @@ private final class WhisperPipe: @unchecked Sendable {
                                detectLanguage: true,
                                skipSpecialTokens: true,
                                withoutTimestamps: false,
+                               wordTimestamps: true,     // to cut lines where the voice changes
                                promptTokens: prompt,
                                chunkingStrategy: .vad)
     }
@@ -117,8 +118,12 @@ private final class WhisperPipe: @unchecked Sendable {
             guard let text = WhisperText.clean(segment.text),
                   !WhisperText.isLikelyNoise(noSpeechProb: segment.noSpeechProb, avgLogprob: segment.avgLogprob)
             else { return nil }
-            return TranscribedLine(start: TimeInterval(segment.start), end: TimeInterval(segment.end),
-                                   text: text, engine: .whisper)
+            let start = TimeInterval(segment.start)
+            let words = (segment.words ?? []).map {
+                WordTime(text: $0.word, start: max(0, TimeInterval($0.start) - start), end: max(0, TimeInterval($0.end) - start))
+            }
+            return TranscribedLine(start: start, end: TimeInterval(segment.end),
+                                   text: text, engine: .whisper, words: words)
         }
     }
 }

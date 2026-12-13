@@ -484,6 +484,16 @@
       ]
     },
     {
+      "stage": "next",
+      "status": "next",
+      "when": "Bug fix",
+      "title": "Split mixed speakers",
+      "detail": [
+        "Said by… on every sentence",
+        "Lines cut where voice changes"
+      ]
+    },
+    {
       "stage": "roadmap",
       "status": "later",
       "when": "Backlog",
