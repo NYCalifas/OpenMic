@@ -5,6 +5,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Fixed (next build)
+- **Ask no longer freezes the screen while it searches** (performance audit, Javier 2026-12-13: "no lag, glitches or slowdowns"). Searching a 300-conversation library took 250–350 ms on the main thread on the iPhone 15 Pro simulator, longer on a phone. The search now runs on its own database connection in the background, so typing, scrolling and the keyboard stay smooth.
+- **Taps on a long conversation respond right away.** Every tap, highlight or playback step rebuilt the whole transcript layout: 11–21 ms per tap for a 1-hour conversation on the simulator, enough to drop frames on a 120 Hz screen. It is now rebuilt only when lines are added, removed or change speaker (under 2 ms per tap).
 - **Changing a speaker no longer closes the app** (Javier 2026-12-13, iPhone Duo, build 202612130429: "crashes" in the Library and in conversations, straight to the Home Screen with no feedback prompt). It wasn't a code crash: iOS closed OpenMic for using too much memory, so no crash report was made. After a speaker change, OpenMic checks the rest of the conversation by voice. On a 1-hour conversation that meant dozens of voice checks in a row, and on the GPU each one built and kept a new compute graph, until the app hit iOS's limit about 6 seconds later. What changed:
   - The voice model runs on the Neural Engine and CPU only, so nothing piles up on the GPU.
   - One speaker change checks at most the 12 longest runs of Unknown lines (1–2 s runs rarely give a voice anyway).
