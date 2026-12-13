@@ -1487,7 +1487,7 @@ final class ConversationProcessor {
                           offset + segment.endedAt.timeIntervalSince(clip.startedAt), segment.speakerKey != nil))
         }
         let byID = Dictionary(conversation.segments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for span in VoiceByLine.spans(lines) {
+        for span in VoiceByLine.longest(VoiceByLine.spans(lines)) {     // capped: see maximumChecks
             let from = max(0, Int(span.start * rate)), to = min(samples.count, Int(span.end * rate))
             guard to - from >= Int(VoiceByLine.minimumDuration * rate) else { continue }
             guard let voice = try? await dominantVoice(in: Array(samples[from..<to])),
@@ -1574,7 +1574,7 @@ final class ConversationProcessor {
         let lines = ordered.map { (id: $0.id, start: $0.startedAt.timeIntervalSince(origin),
                                    end: $0.endedAt.timeIntervalSince(origin), labeled: $0.speakerKey != nil) }
         let byID = Dictionary(ordered.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for span in VoiceByLine.spans(lines) {
+        for span in VoiceByLine.longest(VoiceByLine.spans(lines)) {     // capped: see maximumChecks
             // Lines can be replaced while voices are read (Re-transcribe, Undo): skip those.
             guard !conversation.isGone else { break }
             let members = span.lineIDs.compactMap { byID[$0] }.filter { !$0.isDeleted && $0.modelContext != nil }

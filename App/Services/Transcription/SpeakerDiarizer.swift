@@ -1,6 +1,7 @@
 import Foundation
 import OpenMicCore
 #if canImport(FluidAudio)
+import CoreML
 import FluidAudio
 #endif
 
@@ -64,8 +65,14 @@ actor FluidAudioDiarizer: SpeakerDiarizing {
     private func prepareNow() async throws {
         guard prepared == nil else { return }
         let manager = OfflineDiarizerManager(config: OfflineDiarizerConfig())
+        // Neural Engine and CPU only, no GPU. Each voice sample has a different length, and
+        // on the GPU Core ML built and kept a new compute graph for every new length. Checking
+        // voices after a speaker change on a long conversation piled up hundreds of graphs
+        // until iOS closed the app for memory (iPhone Duo log, 2026-12-13).
+        let configuration = MLModelConfiguration()
+        configuration.computeUnits = .cpuAndNeuralEngine
         do {
-            try await manager.prepareModels()
+            try await manager.prepareModels(configuration: configuration)
         } catch {
             throw OpenMicError.diarizationUnavailable
         }

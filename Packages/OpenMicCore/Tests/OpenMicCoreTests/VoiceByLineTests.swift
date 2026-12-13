@@ -35,4 +35,14 @@ struct VoiceByLineTests {
         #expect(VoiceMatchLevel.stored("junk") == .balanced)
         #expect(VoiceMatchLevel.stored("moreMatches").title == "More matches")
     }
+
+    /// A long conversation can have hundreds of Unknown runs; only the longest few are checked.
+    @Test func checksOnlyTheLongestSpans() {
+        let spans = (0..<40).map { VoiceByLine.Span(lineIDs: [UUID()], start: Double($0 * 100), end: Double($0 * 100) + 2 + Double($0 % 7)) }
+        let picked = VoiceByLine.longest(spans, limit: 5)
+        #expect(picked.count == 5)
+        #expect(picked.allSatisfy { $0.duration == 8 })                    // the 8 s spans win
+        #expect(picked.map(\.start) == picked.map(\.start).sorted())       // still in time order
+        #expect(VoiceByLine.longest(Array(spans.prefix(3))) == Array(spans.prefix(3)))
+    }
 }

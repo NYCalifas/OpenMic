@@ -5,6 +5,13 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Fixed (next build)
+- **Changing a speaker no longer closes the app** (Javier 2026-12-13, iPhone Duo, build 202612130429: "crashes" in the Library and in conversations, straight to the Home Screen with no feedback prompt). It wasn't a code crash: iOS closed OpenMic for using too much memory, so no crash report was made. After a speaker change, OpenMic checks the rest of the conversation by voice. On a 1-hour conversation that meant dozens of voice checks in a row, and on the GPU each one built and kept a new compute graph, until the app hit iOS's limit about 6 seconds later. What changed:
+  - The voice model runs on the Neural Engine and CPU only, so nothing piles up on the GPU.
+  - One speaker change checks at most the 12 longest runs of Unknown lines (1–2 s runs rarely give a voice anyway).
+  - Voice checks run one at a time, and audio is read off the main thread.
+  - A paragraph changes speaker in one step: one save and one Ask index refresh, done in the background, instead of one per line.
+  - Lines replaced while voices are checked (Re-transcribe, Undo) are skipped instead of edited.
+- **Long transcripts scroll smoothly again** (Javier 2026-12-13: a 1h 07m conversation scrolled very slowly). Since tap/hold on sentences, every paragraph on screen redrew itself on every scroll frame to track its position. Now the touch position is read only when you tap or hold.
 - **Re-transcribe no longer looks stuck at "100%"** (Javier 2026-12-13: "100%" with "29 waiting" while charging, and nothing moved; "Redoing 1 of 13" under it didn't move either). What was wrong, and what changed:
   - The bar only counted listening to the audio again. Cleanup, the summary and its check came after it and could take many minutes on a long conversation, with the bar already full. Settings now shows **Conversation 1 of 30**, the step (**Listening again**, **Finding speakers**, **Cleaning up the transcript · part 12 of 32**, **Rewriting the summary**), and a percentage that only reaches 100% when that conversation is done. Below it: **29 more after this one**. "Redo older conversations" shows its step the same way.
   - One Apple Intelligence request that never answered could hold up every summary, cleanup, Re-transcribe and Redo until the app was restarted. Each request now has a time limit (3 minutes; Ask 90 seconds). A request that runs out is dropped, background AI work pauses 2 minutes so the model can catch up, and then the work goes on; a summary that couldn't be redone keeps its old one and its title.
