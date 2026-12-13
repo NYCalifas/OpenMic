@@ -52,7 +52,8 @@ actor AppleSpeechTranscriptionService: TranscriptionProviding {
                 guard !text.isEmpty else { continue }
                 lines.append(TranscribedLine(start: result.range.start.seconds,
                                              end: result.range.end.seconds,
-                                             text: text))
+                                             text: text,
+                                             words: Self.words(in: result.text, lineStart: result.range.start.seconds)))
             }
             return lines
         }
@@ -84,6 +85,24 @@ actor AppleSpeechTranscriptionService: TranscriptionProviding {
             try file.write(from: buffer)
         }   // closes the file before reading it back
         return try await transcribe(fileURL: url, vocabulary: vocabulary)
+    }
+
+    /// Word times from the `.audioTimeRange` runs, relative to the line's start. Text with no
+    /// time (spaces, punctuation) joins the next word, so the words still add up to the line.
+    static func words(in text: AttributedString, lineStart: Double) -> [WordTime] {
+        var words: [WordTime] = []
+        var carry = ""
+        for run in text.runs {
+            let piece = String(text[run.range].characters)
+            guard let range = run.audioTimeRange, range.duration.seconds.isFinite else {
+                if words.isEmpty { carry += piece } else { words[words.count - 1].text += piece }
+                continue
+            }
+            let start = max(0, range.start.seconds - lineStart)
+            words.append(WordTime(text: carry + piece, start: start, end: max(start, range.end.seconds - lineStart)))
+            carry = ""
+        }
+        return words
     }
 
     private func makeTranscriber(locale: Locale) -> SpeechTranscriber {

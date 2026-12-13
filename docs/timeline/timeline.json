@@ -1,6 +1,6 @@
 {
   "title": "OpenMic: how it was built, and what's next",
-  "updated": "2026-12-13",
+  "updated": "2026-12-12",
   "notes": "Order matters, spacing doesn't. Add new items in the order they happened. status: shipped | next | later. Run `make diagrams` after editing.",
   "stages": [
     {
@@ -481,6 +481,16 @@
       "detail": [
         "Shows each step, no fake 100%",
         "AI requests time out"
+      ]
+    },
+    {
+      "stage": "next",
+      "status": "next",
+      "when": "Bug fix",
+      "title": "Split mixed speakers",
+      "detail": [
+        "Said by… on every sentence",
+        "Lines cut where voice changes"
       ]
     },
     {
