@@ -75,4 +75,25 @@ struct TranscriptSnapshotTests {
         #expect(cache.builds == 3)
         #expect(cache.transcript.segments.count == 2)
     }
+
+    /// To-dos tab: the cached list is rebuilt when a to-do changes, not on every redraw.
+    @Test func taskCacheRebuildsWhenATodoChanges() async throws {
+        let container = Persistence.inMemory()
+        let context = container.mainContext
+        let conversation = Conversation(startedAt: Date(timeIntervalSince1970: 1_800_000_000))
+        conversation.taskItems = [TaskItem(task: "Send the deck", owner: "Me")]
+        context.insert(conversation)
+        try context.save()
+        let conversations = [conversation]
+
+        let cache = DerivedCache<[PersistentIdentifier], [TaskEntry]>()
+        for _ in 0..<5 { _ = cache.value(for: conversations.modelIDs) { TaskEntry.all(in: conversations) } }
+        #expect(cache.builds == 1)
+
+        conversation.taskItems[0].isDone = true
+        try await Task.sleep(for: .milliseconds(20))
+        let entries = cache.value(for: conversations.modelIDs) { TaskEntry.all(in: conversations) }
+        #expect(cache.builds == 2)
+        #expect(entries.first?.item.isDone == true)
+    }
 }

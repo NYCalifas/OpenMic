@@ -13,6 +13,10 @@ struct TasksView: View {
     @AppStorage(SettingsKey.tasksGrouping) private var grouping: TaskBoard.Grouping = .date
     @State private var tag: TaskTag?
     @State private var completion = CompletionController()
+    /// Every to-do, read from the conversations once and kept until one of them changes.
+    /// (Reading them on every update decoded every conversation's to-dos about 7 times per
+    /// checkmark, toast or background save, which made the list lag.)
+    @State private var entryCache = DerivedCache<[PersistentIdentifier], [TaskEntry]>()
     @State private var route: TaskRoute?
     @State private var editing: TaskEntry?
     @State private var reassigning: TaskEntry?
@@ -199,12 +203,8 @@ struct TasksView: View {
     // MARK: Data
 
     private var entries: [TaskEntry] {
-        conversations.flatMap { conversation in
-            conversation.visibleTasks.map {
-                TaskEntry(item: $0, conversationID: conversation.id, conversationTitle: conversation.title,
-                          conversationDate: conversation.startedAt, placeName: conversation.placeName)
-            }
-        }
+        let conversations = conversations
+        return entryCache.value(for: conversations.modelIDs) { TaskEntry.all(in: conversations) }
     }
 
     private var groups: [TaskBoard.Group] {
@@ -399,6 +399,19 @@ struct ReviewTodosSheet: View {
         withAnimation { onNotATodo(entry) }
         completion.showUndo(message: "Removed “\(entry.item.task)”", symbol: "xmark") {
             withAnimation { onUndo(entry) }
+        }
+    }
+}
+
+extension TaskEntry {
+    /// Every visible to-do in these conversations (decodes each conversation's to-dos once).
+    @MainActor
+    static func all(in conversations: [Conversation]) -> [TaskEntry] {
+        conversations.flatMap { conversation in
+            conversation.visibleTasks.map {
+                TaskEntry(item: $0, conversationID: conversation.id, conversationTitle: conversation.title,
+                          conversationDate: conversation.startedAt, placeName: conversation.placeName)
+            }
         }
     }
 }

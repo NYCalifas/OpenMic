@@ -14,6 +14,8 @@ final class AppSession {
     /// Apple's MetricKit reports (why iOS stopped the app, CPU, memory, hangs). Started here,
     /// after the first unlock, because it saves to app files.
     let health = MetricKitCollector()
+    /// Notices when the last run disappeared while on screen (memory or freeze, no report).
+    let runMonitor = RunMonitor()
 
     init() {
         container = Persistence.makeContainer()
@@ -25,6 +27,7 @@ final class AppSession {
         needsConsent = settings.needsConsent
         AppDelegate.coordinator = coordinator
         health.start()
+        runMonitor.start(health: health)
     }
 }
 

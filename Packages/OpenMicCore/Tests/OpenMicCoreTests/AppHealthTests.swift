@@ -76,4 +76,37 @@ struct AppHealthTests {
         #expect(lines.last?.contains("'BAD'") == true)
         #expect(lines.allSatisfy { $0.split(separator: ",", omittingEmptySubsequences: false).count >= 15 })
     }
+
+    /// The Today card (Javier 2026-12-13, option A): memory closes, freezes and crashes not yet
+    /// seen; background "closed to free memory" doesn't count.
+    @Test func alertCountsOnlyUnseenProblems() throws {
+        let day3 = day2.addingTimeInterval(86_400)
+        var log = HealthLog(days: [DailyHealth(start: day1, end: day2, backgroundExits: [.memoryLimit: 1]),
+                                   DailyHealth(start: day2, end: day3, foregroundExits: [.memoryPressure: 1],
+                                               backgroundExits: [.memoryPressure: 5, .cpuLimit: 1])],
+                            events: [HealthEvent(kind: .hang, date: day1.addingTimeInterval(60), detail: "Hang 1.4 s"),
+                                     HealthEvent(kind: .hang, date: day3, detail: "Hang 2 s"),
+                                     HealthEvent(kind: .slowLaunch, date: day3, detail: "Slow")])
+
+        let all = try #require(log.alert(after: nil))
+        #expect(all.memoryCloses == 2)        // 1 limit + 1 on-screen pressure; background pressure ignored
+        #expect(all.freezes == 2)
+        #expect(all.crashes == 0)
+        #expect(all.latest == day3)
+        #expect(all.title == "OpenMic was closed for using too much memory")
+        #expect(all.message.hasPrefix("Since you last looked: closed for memory 2×, froze 2×."))
+
+        let seen = log.seenMark
+        #expect(log.alert(after: seen) == nil)
+
+        // A report for an earlier day arrives after the user looked: it still shows.
+        log.add(days: [DailyHealth(start: day1.addingTimeInterval(-86_400), end: day1, foregroundExits: [.memoryLimit: 1])])
+        log.add(events: [HealthEvent(kind: .crash, date: day1, detail: "EXC_BAD_ACCESS")])
+        let late = try #require(log.alert(after: seen))
+        #expect(late.memoryCloses == 1)
+        #expect(late.crashes == 1)
+        #expect(late.freezes == 0)
+
+        #expect(HealthLog(days: [DailyHealth(start: day1, end: day2, backgroundExits: [.memoryPressure: 3])]).alert(after: nil) == nil)
+    }
 }
