@@ -494,6 +494,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612130653",
+      "title": "Smooth To-dos, health card",
+      "detail": [
+        "To-dos redraw 0.4 ms",
+        "Card: memory, freeze, close"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
