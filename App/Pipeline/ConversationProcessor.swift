@@ -425,6 +425,7 @@ final class ConversationProcessor {
             for line in lines {
                 guard let start = timeline.date(at: line.start), let end = timeline.date(at: line.end) else { continue }
                 let segment = TranscriptSegment(startedAt: start, endedAt: max(start, end), text: line.text)
+                segment.wordTimes = line.words
                 segment.recordedOnWatch = timeline.clip(at: line.start).map { WatchClip.isWatchFile($0.id) } ?? false
                 segment.conversation = conversation
                 context.insert(segment)
@@ -453,6 +454,7 @@ final class ConversationProcessor {
                 let segment = TranscriptSegment(startedAt: item.startedAt.addingTimeInterval(line.start),
                                                 endedAt: item.startedAt.addingTimeInterval(line.end),
                                                 text: line.text)
+                segment.wordTimes = line.words
                 segment.recordedOnWatch = WatchClip.isWatchFile(item.fileName)
                 segment.conversation = conversation
                 context.insert(segment)
@@ -820,7 +822,7 @@ final class ConversationProcessor {
                 })
                 for line in lines {
                     guard let start = timeline.date(at: line.start), let end = timeline.date(at: line.end) else { continue }
-                    heard.append(.init(start: start, end: max(start, end), text: line.text))
+                    heard.append(.init(start: start, end: max(start, end), text: line.text, words: line.words))
                     usedWhisper = usedWhisper || line.engine == .whisper
                 }
                 retranscribing?.part = number + 1
@@ -848,6 +850,7 @@ final class ConversationProcessor {
         for line in merged {
             let segment = TranscriptSegment(startedAt: line.start, endedAt: line.end, text: line.text,
                                             speakerKey: line.speakerKey)
+            segment.wordTimes = line.words
             if let index = line.keptOldIndex {
                 let kept = snapshot.lines[index]
                 segment.originalText = kept.originalText
@@ -1406,12 +1409,13 @@ final class ConversationProcessor {
                 guard !diarized.turns.isEmpty else { continue }
                 let turns = stitcher.add(diarized.turns, voices: diarized.voices)
                 let names = Set(window.map(\.fileName))
-                for segment in conversation.segments {
+                for segment in Array(conversation.segments) {
                     guard let clip = window.first(where: {
                         segment.startedAt >= $0.startedAt.addingTimeInterval(-0.5) && segment.startedAt <= $0.endedAt
                     }), names.contains(clip.fileName), let offset = offsets[clip.fileName] else { continue }
                     let start = offset + segment.startedAt.timeIntervalSince(clip.startedAt)
                     let end = offset + segment.endedAt.timeIntervalSince(clip.startedAt)
+                    if splitWhereVoiceChanges(segment, lineStart: start, turns: turns, in: conversation) { continue }
                     segment.speakerKey = SpeakerTurns.speaker(from: start, to: end, in: turns)
                 }
                 await labelUnknownLinesByVoice(in: conversation, window: window, samples: samples,
@@ -1434,6 +1438,35 @@ final class ConversationProcessor {
         }
         let labeled = conversation.segments.contains { $0.speakerKey != nil }
         conversation.speakerIssue = labeled ? nil : (issue ?? .noVoices)
+    }
+
+    /// A line that holds two voices is cut where the voice changes (word timings), and each
+    /// piece gets its own speaker. Lines the user edited, or with no word times, stay whole.
+    /// Returns true when the line was split (speakers already set).
+    private func splitWhereVoiceChanges(_ segment: TranscriptSegment, lineStart: Double, turns: [SpeakerTurn],
+                                        in conversation: Conversation) -> Bool {
+        guard !segment.isEdited,
+              let pieces = LineSplit.split(text: segment.text, words: segment.wordTimes, lineStart: lineStart, turns: turns)
+        else { return false }
+        let origin = segment.startedAt, lineEnd = segment.endedAt
+        for (index, piece) in pieces.enumerated() {
+            let line = index == 0 ? segment : TranscriptSegment(startedAt: origin, endedAt: origin, text: "")
+            line.startedAt = index == 0 ? origin : origin.addingTimeInterval(piece.start)
+            line.endedAt = index == pieces.count - 1 ? lineEnd : min(lineEnd, origin.addingTimeInterval(piece.end))
+            line.text = piece.text
+            line.speakerKey = piece.speakerKey
+            // The first piece keeps the line's start, so its word times stay measured from there.
+            line.wordTimes = index > 0 ? piece.words : piece.words.map {
+                WordTime(text: $0.text, start: $0.start + piece.start, end: $0.end + piece.start)
+            }
+            if index > 0 {
+                line.recordedOnWatch = segment.recordedOnWatch
+                line.conversation = conversation
+                context.insert(line)
+            }
+        }
+        log.info("Split a line with \(pieces.count) voices")
+        return true
     }
 
     /// Lines no diarizer turn covered are sampled on their own and compared with this
