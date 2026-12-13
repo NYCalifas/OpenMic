@@ -1183,15 +1183,22 @@ final class ConversationProcessor {
 
     /// Fixes who said a line (diarization mistakes).
     func reassignSpeaker(of segment: TranscriptSegment, to key: String) {
-        guard segment.speakerKey != key, let conversation = segment.conversation else { return }
-        segment.speakerKey = key
+        reassignSpeaker(of: [segment], to: key)
+    }
+
+    /// A whole paragraph moves in one change: one save and one search-index refresh,
+    /// not one per line (that froze a long conversation after a speaker change).
+    func reassignSpeaker(of segments: [TranscriptSegment], to key: String) {
+        let moving = segments.filter { !$0.isDeleted && $0.modelContext != nil && $0.speakerKey != key }
+        guard let conversation = moving.first?.conversation, !conversation.isGone else { return }
+        moving.forEach { $0.speakerKey = key }
         transcriptChanged(conversation)
     }
 
     /// A speaker was named: Ask's passages carry names ("Juan: …"), so rebuild them.
     func speakerNamesChanged(in conversation: Conversation) {
-        index(conversation)
         save()
+        reindexSoon(conversation)
     }
 
     /// Saves direct edits to summary items and to-dos (no regeneration needed).
@@ -1368,8 +1375,36 @@ final class ConversationProcessor {
 
     private func transcriptChanged(_ conversation: Conversation) {
         conversation.needsSummaryUpdate = !conversation.summaryItems.isEmpty || !conversation.summary.isEmpty
-        index(conversation)       // Ask uses the corrected text right away
         save()
+        reindexSoon(conversation)     // Ask uses the corrected text a moment later
+    }
+
+    /// Pending search-index refreshes after an edit, one per conversation.
+    @ObservationIgnored private var reindexTasks: [PersistentIdentifier: Task<Void, Never>] = [:]
+
+    /// Waits for search-index refreshes started by edits (tests, and before a full re-index).
+    func waitForReindex() async {
+        while let task = reindexTasks.values.first {
+            await task.value
+            if let id = reindexTasks.first(where: { $0.value == task })?.key { reindexTasks[id] = nil }
+        }
+    }
+
+    /// Refreshes Ask's passages for a conversation shortly after an edit, with the
+    /// embeddings off the main thread. Edits in quick succession (a speaker change,
+    /// then lines that follow by voice) share one refresh. Rebuilding a long
+    /// conversation's index on the main thread for every line froze the app.
+    private func reindexSoon(_ conversation: Conversation) {
+        let id = conversation.persistentModelID
+        reindexTasks[id]?.cancel()
+        reindexTasks[id] = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard let self, !Task.isCancelled, !conversation.isGone else { return }
+            await self.indexInBackground(conversation)
+            guard !Task.isCancelled else { return }
+            self.reindexTasks[id] = nil
+            self.save()
+        }
     }
 
     /// A title from the first words, for a conversation that has never been summarized.
@@ -1485,7 +1520,7 @@ final class ConversationProcessor {
                           offset + segment.endedAt.timeIntervalSince(clip.startedAt), segment.speakerKey != nil))
         }
         let byID = Dictionary(conversation.segments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for span in VoiceByLine.spans(lines) {
+        for span in VoiceByLine.longest(VoiceByLine.spans(lines)) {     // capped: see maximumChecks
             let from = max(0, Int(span.start * rate)), to = min(samples.count, Int(span.end * rate))
             guard to - from >= Int(VoiceByLine.minimumDuration * rate) else { continue }
             guard let voice = try? await dominantVoice(in: Array(samples[from..<to])),
@@ -1557,9 +1592,10 @@ final class ConversationProcessor {
         var changes: [Relabel] = []
         // Whole unnamed speakers ("Speaker 2") with the same voice.
         for other in present.subtracting(named).sorted() {
+            guard !conversation.isGone else { return [] }
             let lines = conversation.segments.filter { $0.speakerKey == other }
             guard let voice = await voice(ofLines: lines, in: conversation, minimumSeconds: VoiceByLine.minimumDuration),
-                  belongs(voice) else { continue }
+                  belongs(voice), !conversation.isGone else { continue }
             for segment in conversation.segments where segment.speakerKey == other {
                 changes.append(Relabel(lineID: segment.id, previousKey: other))
                 segment.speakerKey = key
@@ -1571,16 +1607,19 @@ final class ConversationProcessor {
         let lines = ordered.map { (id: $0.id, start: $0.startedAt.timeIntervalSince(origin),
                                    end: $0.endedAt.timeIntervalSince(origin), labeled: $0.speakerKey != nil) }
         let byID = Dictionary(ordered.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for span in VoiceByLine.spans(lines) {
-            let members = span.lineIDs.compactMap { byID[$0] }
-            guard let voice = await voice(ofLines: members, in: conversation, minimumSeconds: VoiceByLine.minimumDuration),
-                  belongs(voice) else { continue }
-            for segment in members where segment.speakerKey == nil {
+        for span in VoiceByLine.longest(VoiceByLine.spans(lines)) {     // capped: see maximumChecks
+            // Lines can be replaced while voices are read (Re-transcribe, Undo): skip those.
+            guard !conversation.isGone else { break }
+            let members = span.lineIDs.compactMap { byID[$0] }.filter { !$0.isDeleted && $0.modelContext != nil }
+            guard !members.isEmpty,
+                  let voice = await voice(ofLines: members, in: conversation, minimumSeconds: VoiceByLine.minimumDuration),
+                  belongs(voice), !conversation.isGone else { continue }
+            for segment in members where !segment.isDeleted && segment.modelContext != nil && segment.speakerKey == nil {
                 changes.append(Relabel(lineID: segment.id, previousKey: nil))
                 segment.speakerKey = key
             }
         }
-        if !changes.isEmpty {
+        if !changes.isEmpty, !conversation.isGone {
             conversation.speakerIssue = nil
             transcriptChanged(conversation)
         }
@@ -1721,8 +1760,12 @@ final class ConversationProcessor {
     }
 
     /// The main voice heard in these lines, if there's at least `minimumSeconds` of audio.
-    private func voice(ofLines lines: [TranscriptSegment], in conversation: Conversation,
+    private func voice(ofLines segments: [TranscriptSegment], in conversation: Conversation,
                        minimumSeconds: Double = 3) async -> [Float]? {
+        guard !conversation.isGone else { return nil }
+        // Copy the times now: the lines may be replaced while audio loads.
+        let lines = segments.filter { !$0.isDeleted && $0.modelContext != nil }
+            .map { (startedAt: $0.startedAt, endedAt: $0.endedAt) }
         let clips = conversation.audioClips.filter { clip in
             lines.contains { $0.startedAt >= clip.startedAt.addingTimeInterval(-0.5) && $0.startedAt <= clip.endedAt }
         }.sorted { $0.startedAt < $1.startedAt }
@@ -1734,7 +1777,11 @@ final class ConversationProcessor {
                 window.append(clip)
                 length += clip.endedAt.timeIntervalSince(clip.startedAt)
             }
-            let (all, offsets) = try deps.audioStore.loadSamples(of: window)
+            // Up to 2 min of audio: read it off the main thread so the screen stays responsive.
+            let store = deps.audioStore
+            let (all, offsets) = try await Task.detached(priority: .userInitiated) {
+                try store.loadSamples(of: window)
+            }.value
             var samples: [Float] = []
             for line in lines {
                 guard let clip = window.first(where: {
@@ -1783,6 +1830,7 @@ final class ConversationProcessor {
     private func indexInBackground(_ conversation: Conversation) async {
         let chunks = Chunker.chunks(from: conversation.transcriptLines, speakerName: conversation.speakerName(for:))
         let vectors = await Self.embedOffMain(chunks.map(\.text), with: deps.embedder)
+        guard !conversation.isGone else { return }     // deleted while the vectors were made
         insertChunks(chunks, vectors: vectors, into: conversation)
     }
 
