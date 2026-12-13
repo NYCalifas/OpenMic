@@ -53,6 +53,8 @@ struct TranscribedLine: Sendable, Equatable {
     let text: String
     /// The engine that heard it (shown as a tag on the conversation).
     var engine: TranscriptionEngine = .apple
+    /// Word times relative to `start` (empty when the engine gave none).
+    var words: [WordTime] = []
 }
 
 protocol TranscriptionProviding: Sendable {

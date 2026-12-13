@@ -265,9 +265,16 @@ final class TranscriptSegment {
     var cleanedByOpenMic: Bool = false
     /// The user restored what was heard: cleanup leaves this line alone from now on.
     var keepAsHeard: Bool = false
+    /// When each word was said (JSON `[WordTime]`, seconds from `startedAt`), so a line that
+    /// holds two voices can be cut where the voice changes. Nil for older lines.
+    var wordTimesData: Data?
     var conversation: Conversation?
 
     var isEdited: Bool { originalText != nil }
+    var wordTimes: [WordTime] {
+        get { WordTime.decode(wordTimesData) }
+        set { wordTimesData = WordTime.encode(newValue) }
+    }
     /// Edited by the user (not just cleaned up).
     var isUserEdited: Bool { originalText != nil && !cleanedByOpenMic }
 
