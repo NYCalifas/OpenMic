@@ -455,6 +455,16 @@
     },
     {
       "stage": "next",
+      "status": "shipped",
+      "when": "Build 202612130429",
+      "title": "Split mixed speakers",
+      "detail": [
+        "Said by… on every sentence",
+        "Lines cut where voice changes"
+      ]
+    },
+    {
+      "stage": "next",
       "status": "next",
       "when": "Approved",
       "title": "Email minutes auto-send",
@@ -481,16 +491,6 @@
       "detail": [
         "\"Harvey:\" instead of \"you\"",
         "in Share (email does it)"
-      ]
-    },
-    {
-      "stage": "next",
-      "status": "next",
-      "when": "Bug fix",
-      "title": "Split mixed speakers",
-      "detail": [
-        "Said by… on every sentence",
-        "Lines cut where voice changes"
       ]
     },
     {
