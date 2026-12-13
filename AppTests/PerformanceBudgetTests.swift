@@ -120,6 +120,23 @@ final class PerformanceBudgetTests {
         #expect(result.medianMS < PerfBudget.redrawMS)
     }
 
+    /// Each To-dos row builds its Reassign menu as it scrolls in. The owner choices must come
+    /// from a cache: working them out reads every conversation's transcript lines.
+    @Test func todosRowMenu() throws {
+        let all = try context.fetch(FetchDescriptor<Conversation>()).live
+        let people = PeopleStore(defaults: UserDefaults(suiteName: "perf-\(UUID().uuidString)")!)
+        let uncached = Perf.measure("to-dos row menu, uncached (before)", runs: 3) {
+            _ = people.ownerChoices(for: all)
+        }
+        let cache = DerivedCache<[PersistentIdentifier], [String]>()
+        let cached = Perf.measure("to-dos row menu, cached", runs: 20) {
+            _ = cache.value(for: all.modelIDs) { people.ownerChoices(for: all) }
+        }
+        #expect(cache.builds == 1)
+        #expect(cached.medianMS < PerfBudget.redrawMS)
+        #expect(cached.medianMS < uncached.medianMS)
+    }
+
     // MARK: Ask
 
     /// Ask: find the best passages across the whole library. Runs off the main thread in the

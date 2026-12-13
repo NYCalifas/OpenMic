@@ -17,6 +17,13 @@ struct TasksView: View {
     /// (Reading them on every update decoded every conversation's to-dos about 7 times per
     /// checkmark, toast or background save, which made the list lag.)
     @State private var entryCache = DerivedCache<[PersistentIdentifier], [TaskEntry]>()
+    /// Groups, review list and tab counts, worked out once per change instead of 2-5 times
+    /// per redraw.
+    @State private var boardCache = DerivedCache<TaskBoardSnapshot.Key, TaskBoardSnapshot>()
+    /// Owner choices for every row's Reassign menu. Each row's menu is built as the row
+    /// scrolls in, and working this out read every conversation's transcript lines (to find
+    /// its speakers): the stutter Javier still felt scrolling To-dos on 202612130653.
+    @State private var ownerCache = DerivedCache<[PersistentIdentifier], [String]>()
     @State private var route: TaskRoute?
     @State private var editing: TaskEntry?
     @State private var reassigning: TaskEntry?
@@ -207,16 +214,23 @@ struct TasksView: View {
         return entryCache.value(for: conversations.modelIDs) { TaskEntry.all(in: conversations) }
     }
 
-    private var groups: [TaskBoard.Group] {
-        // Checked rows stay put (pending isn't saved yet) until they slide away.
-        TaskBoard.groups(TaskBoard.filter(entries, list: list, tag: tag), by: grouping, list: list)
+    private var board: TaskBoardSnapshot {
+        let key = TaskBoardSnapshot.Key(ids: conversations.modelIDs, list: list, tag: tag, grouping: grouping,
+                                        minute: Int(Date.now.timeIntervalSince1970 / 60))
+        return boardCache.value(for: key) { TaskBoardSnapshot(entries: entries, list: list, tag: tag, grouping: grouping) }
     }
 
+    // Checked rows stay put (pending isn't saved yet) until they slide away.
+    private var groups: [TaskBoard.Group] { board.groups }
+
     /// People for the owner picker (Me and Unassigned are added by the menus).
-    private var owners: [String] { coordinator.people.ownerChoices(for: conversations) }
+    private var owners: [String] {
+        let conversations = conversations
+        return ownerCache.value(for: conversations.modelIDs) { coordinator.people.ownerChoices(for: conversations) }
+    }
 
     /// No owner yet, or sounds like an idea rather than a task.
-    private var needingReview: [TaskEntry] { TaskBoard.needingReview(entries, tag: tag) }
+    private var needingReview: [TaskEntry] { board.needingReview }
 
     private var needsOwnerCard: some View {
         let count = needingReview.count
@@ -247,7 +261,7 @@ struct TasksView: View {
     }
 
     private func shortTitle(_ list: TaskBoard.List) -> String {
-        let count = list == .done ? 0 : TaskBoard.count(entries, list: list, tag: tag)
+        let count = list == .done ? 0 : board.counts[list, default: 0]
         return count > 0 ? "\(list.title) \(count)" : list.title
     }
 
@@ -413,5 +427,29 @@ extension TaskEntry {
                           conversationDate: conversation.startedAt, placeName: conversation.placeName)
             }
         }
+    }
+}
+
+/// What the To-dos tab shows for one list, tag and grouping.
+struct TaskBoardSnapshot {
+    struct Key: Equatable {
+        var ids: [PersistentIdentifier]
+        var list: TaskBoard.List
+        var tag: TaskTag?
+        var grouping: TaskBoard.Grouping
+        /// Rebuilt at least once a minute, so Overdue, Today and snoozes move on time.
+        var minute: Int
+    }
+
+    var groups: [TaskBoard.Group]
+    var needingReview: [TaskEntry]
+    var counts: [TaskBoard.List: Int]
+
+    init(entries: [TaskEntry], list: TaskBoard.List, tag: TaskTag?, grouping: TaskBoard.Grouping, now: Date = .now) {
+        groups = TaskBoard.groups(TaskBoard.filter(entries, list: list, tag: tag, now: now), by: grouping, list: list, now: now)
+        needingReview = TaskBoard.needingReview(entries, tag: tag)
+        counts = Dictionary(uniqueKeysWithValues: TaskBoard.List.allCases.map {
+            ($0, TaskBoard.count(entries, list: $0, tag: tag, now: now))
+        })
     }
 }
