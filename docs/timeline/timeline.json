@@ -514,6 +514,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612131516",
+      "title": "To-dos scroll, no stutter",
+      "detail": [
+        "Hold menu built once",
+        "Row 30 ms → under 0.05 ms"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
