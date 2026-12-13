@@ -18,6 +18,9 @@ final class AppSession {
     init() {
         container = Persistence.makeContainer()
         let settings = SettingsStore()
+        #if DEBUG
+        PerfLibrary.seedIfRequested(into: container.mainContext)   // Instruments runs: launch with -perfLibrary
+        #endif
         coordinator = RecordingCoordinator(services: .live(settings: settings), context: container.mainContext)
         needsConsent = settings.needsConsent
         AppDelegate.coordinator = coordinator

@@ -36,4 +36,43 @@ struct TranscriptSnapshotTests {
         #expect(snapshot.gapBefore.count == 1)
         #expect(snapshot.paragraphs.count == 3)        // Hi + How are you · Sure · (pause) Back again
     }
+
+    /// Taps and highlights re-render the conversation screen; the snapshot must not be
+    /// rebuilt for them, only when the lines it was built from change.
+    @Test func cacheRebuildsOnlyWhenLinesChange() async throws {
+        let container = Persistence.inMemory()
+        let context = container.mainContext
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let conversation = Conversation(startedAt: t0)
+        conversation.endedAt = t0.addingTimeInterval(60)
+        context.insert(conversation)
+        let first = TranscriptSegment(startedAt: t0, endedAt: t0.addingTimeInterval(4), text: "Hi.", speakerKey: "1")
+        first.conversation = conversation
+        context.insert(first)
+        try context.save()
+
+        let cache = TranscriptCache()
+        for _ in 0..<10 { cache.refresh(conversation: conversation, gaps: []) }
+        #expect(cache.builds == 1)
+
+        first.text = "Hello."                     // rows read their own text: no rebuild
+        await Task.yield()
+        cache.refresh(conversation: conversation, gaps: [])
+        #expect(cache.builds == 1)
+
+        first.speakerKey = "2"                    // speaker changed: rebuild
+        try await Task.sleep(for: .milliseconds(20))
+        cache.refresh(conversation: conversation, gaps: [])
+        #expect(cache.builds == 2)
+        #expect(cache.transcript.speakerKeys == ["2"])
+
+        let second = TranscriptSegment(startedAt: t0.addingTimeInterval(5), endedAt: t0.addingTimeInterval(9),
+                                       text: "Hey.", speakerKey: "1")
+        second.conversation = conversation        // line added: rebuild
+        context.insert(second)
+        try await Task.sleep(for: .milliseconds(20))
+        cache.refresh(conversation: conversation, gaps: [])
+        #expect(cache.builds == 3)
+        #expect(cache.transcript.segments.count == 2)
+    }
 }

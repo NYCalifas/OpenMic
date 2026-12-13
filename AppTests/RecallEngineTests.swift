@@ -138,5 +138,30 @@ struct RecallEngineTests {
         #expect(result.answer == RecallEngine.notAnswered)
         #expect(!result.isCited)
     }
+
+    /// Ask must not freeze the screen: the search (embedding the question and scoring every
+    /// passage) runs off the main thread.
+    @Test func searchRunsOffTheMainThread() async throws {
+        add("Maya: the launch moved to Friday", at: now.addingTimeInterval(-3_600), title: "Launch")
+        let probe = MainThreadProbe()
+        let engine = RecallEngine(context: container.mainContext, embedder: probe, answerer: FakeAnswerer(), now: { now })
+        let result = try await engine.ask("launch date?")
+        #expect(result.sources.count == 1)
+        #expect(probe.calls > 0)
+        #expect(probe.callsOnMain == 0)
+    }
 }
 
+/// Records whether the question was embedded on the main thread.
+final class MainThreadProbe: EmbeddingProviding, @unchecked Sendable {
+    let modelID = FakeEmbedder().modelID
+    private let lock = NSLock()
+    private var counts = (all: 0, main: 0)
+    var calls: Int { lock.withLock { counts.all } }
+    var callsOnMain: Int { lock.withLock { counts.main } }
+    func embed(_ text: String) -> [Float]? {
+        let onMain = Thread.isMainThread
+        lock.withLock { counts.all += 1; if onMain { counts.main += 1 } }
+        return FakeEmbedder().embed(text)
+    }
+}

@@ -63,8 +63,9 @@ struct ConversationDetailView: View {
     @State private var flags: [FlaggedMoment] = []
 
     private static let summaryAnchor = UUID()
-    /// The transcript's order, speakers, pauses and paragraphs, worked out once per update.
-    /// (Recomputing them per line made opening a long conversation take seconds.)
+    /// The transcript's order, speakers, pauses and paragraphs. Rebuilt only when a line is
+    /// added, removed, moved or changes speaker, not on every tap or highlight. (Rebuilding it
+    /// on each screen update re-read all ~1,400 lines of a 1-hour conversation per tap.)
     @State private var cache = TranscriptCache()
     private var transcript: TranscriptSnapshot { cache.transcript }
 
@@ -78,7 +79,7 @@ struct ConversationDetailView: View {
     }
 
     private var detail: some View {
-        cache.transcript = TranscriptSnapshot(conversation: conversation, gaps: allGaps)
+        cache.refresh(conversation: conversation, gaps: allGaps)
         return ScrollViewReader { proxy in
             List {
                 headerSection
@@ -1375,9 +1376,44 @@ enum SpeakerStyle {
     }
 }
 
-/// Holds the latest snapshot without triggering view updates when it's replaced.
-private final class TranscriptCache {
-    var transcript = TranscriptSnapshot()
+/// Keeps the transcript snapshot between screen updates and rebuilds it only when what it
+/// was built from changes.
+///
+/// The snapshot is built inside `withObservationTracking`, so SwiftData reports a change to
+/// any value it read (the line list, a line's times or speaker). That marks it stale and bumps
+/// `revision`, which the screen reads, so the screen still updates. Edits to a line's text
+/// don't touch the snapshot: each row reads its own text.
+@MainActor
+@Observable
+final class TranscriptCache {
+    /// Read during `refresh`, so a change here re-renders the screen.
+    private(set) var revision = 0
+    @ObservationIgnored private(set) var transcript = TranscriptSnapshot()
+    @ObservationIgnored private var isStale = true
+    @ObservationIgnored private var conversationID: PersistentIdentifier?
+    @ObservationIgnored private var gapIDs: [PersistentIdentifier] = []
+    /// How many times the snapshot was built (for tests).
+    @ObservationIgnored private(set) var builds = 0
+
+    func refresh(conversation: Conversation, gaps: [ListeningGap]) {
+        _ = revision
+        let ids = gaps.map(\.persistentModelID)
+        guard isStale || conversation.persistentModelID != conversationID || ids != gapIDs else { return }
+        isStale = false
+        conversationID = conversation.persistentModelID
+        gapIDs = ids
+        builds += 1
+        transcript = withObservationTracking {
+            TranscriptSnapshot(conversation: conversation, gaps: gaps)
+        } onChange: { [weak self] in
+            // Called just before the value changes: rebuild on the next update, after it has.
+            Task { @MainActor in
+                guard let self, !self.isStale else { return }
+                self.isStale = true
+                self.revision += 1
+            }
+        }
+    }
 }
 
 /// Everything the transcript list needs, computed in one pass: segments in order,
