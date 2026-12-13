@@ -62,6 +62,50 @@ struct MeetingProcessingTests {
         #expect(processor.meetingBackfillCount() == 0)
     }
 
+    @Test func olderConversationsAreCheckedAutomatically() async throws {
+        _ = insertDayWithMeeting()
+        let processor = makeProcessor()
+        await processor.checkOlderMeetingsAutomatically()
+        let all = try conversations()
+        #expect(all.count == 3)
+        #expect(all[1].kind == .meeting)
+        #expect(all[1].title.hasPrefix(MeetingTitle.prefix))
+        #expect(processor.meetingBackfillCount() == 0)
+    }
+
+    @Test func automaticCheckTakesAFewPerPassOnBattery() async throws {
+        for day in 0..<3 {
+            let conversation = Conversation(startedAt: t0.addingTimeInterval(Double(day) * 86_400))
+            container.mainContext.insert(conversation)
+            conversation.segments.append(TranscriptSegment(startedAt: conversation.startedAt,
+                                                           endedAt: conversation.startedAt.addingTimeInterval(5),
+                                                           text: "Just a quick hello", speakerKey: "1"))
+            conversation.endedAt = conversation.startedAt.addingTimeInterval(5)
+            conversation.status = .summarized
+        }
+        let empty = Conversation(startedAt: t0.addingTimeInterval(-86_400))   // transcript gone
+        container.mainContext.insert(empty)
+        empty.status = .summarized
+        let processor = makeProcessor()
+        #expect(processor.meetingBackfillCount() == 4)
+        await processor.checkOlderMeetingsAutomatically(limit: 2)
+        #expect(processor.meetingBackfillCount() == 2)
+        await processor.checkOlderMeetingsAutomatically(limit: 2)
+        #expect(processor.meetingBackfillCount() == 0)
+    }
+
+    @Test func automaticCheckWaitsWhenMeetingsAreOff() async throws {
+        let settings = isolatedSettings()
+        var meetings = MeetingSettings()
+        meetings.findMeetings = false
+        settings.meetings = meetings
+        _ = insertDayWithMeeting()
+        let processor = makeProcessor(settings: settings)
+        await processor.checkOlderMeetingsAutomatically()
+        #expect(try conversations().count == 1)
+        #expect(processor.meetingBackfillCount() == 1)
+    }
+
     @Test func turnedOffLeavesConversationsAlone() async throws {
         let settings = isolatedSettings()
         var meetings = MeetingSettings()

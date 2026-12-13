@@ -504,6 +504,16 @@
       ]
     },
     {
+      "stage": "next",
+      "status": "next",
+      "when": "Bug fix",
+      "title": "Meetings found in old talks",
+      "detail": [
+        "Checks older conversations itself",
+        "\"Meeting:\" with no tap"
+      ]
+    },
+    {
       "stage": "roadmap",
       "status": "later",
       "when": "Backlog",

@@ -18,6 +18,8 @@ import os
 @Observable
 final class ConversationProcessor {
     private(set) var isProcessing = false
+    /// The older-conversation meeting check is running (automatic or from Settings).
+    var isCheckingMeetings = false
     private(set) var pendingCount = 0
     /// Conversations still to transcribe or summarize (not counting failed ones).
     private(set) var waitingConversations = 0
@@ -214,6 +216,7 @@ final class ConversationProcessor {
         // Outside `isProcessing` (bug 2026-12-13): running the whole Re-transcribe queue inside it
         // held up new conversations until every waiting one was done.
         if deps.conditions.isCharging, !Task.isCancelled { await runRetranscribeQueue() }
+        if !Task.isCancelled { await checkOlderMeetingsAutomatically() }
     }
 
     private func processNewAudio() async {
