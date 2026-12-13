@@ -52,4 +52,62 @@ struct ModelGateTests {
     @Test func processStartIsInThePast() {
         #expect(ModelGate.processStartDate() <= .now)
     }
+
+    // Bug 2026-12-13: a model request that never answered held the gate, so Re-transcribe
+    // sat at 100% and "Redoing 1 of 13" never moved.
+
+    /// Sleeps without stopping when cancelled.
+    static func ignoreCancellation(for seconds: Int) async {
+        await Task.detached { try? await Task.sleep(for: .seconds(seconds)) }.value
+    }
+
+    @Test func deadlinePassesTheAnswerThrough() async throws {
+        let answer = try await ModelGate.withDeadline(seconds: 5) { "done" }
+        #expect(answer == "done")
+    }
+
+    @Test func deadlineGivesUpOnAStuckRequest() async throws {
+        let clock = ContinuousClock()
+        let started = clock.now
+        await #expect(throws: ModelGate.ModelTimeout.self) {
+            _ = try await ModelGate.withDeadline(seconds: 0.2) { () async throws -> String in
+                await Self.ignoreCancellation(for: 3)    // like a request stuck inside the framework
+                return "late"
+            }
+        }
+        #expect(clock.now - started < .seconds(2))
+    }
+
+    @Test func deadlinePassesErrorsThrough() async {
+        await #expect(throws: CancellationError.self) {
+            _ = try await ModelGate.withDeadline(seconds: 5) { () async throws -> Int in throw CancellationError() }
+        }
+    }
+
+    @Test func gateIsFreeAgainAfterATimeout() async throws {
+        let gate = ModelGate(processStart: .distantPast)
+        try await gate.acquire(.userInitiated)
+        do {
+            defer { gate.release() }
+            _ = try await ModelGate.withDeadline(seconds: 0.1) { () async throws -> Int in
+                await Self.ignoreCancellation(for: 3)
+                return 0
+            }
+        } catch {}
+        let clock = ContinuousClock()
+        let waited = try await clock.measure {
+            try await gate.acquire(.userInitiated)
+            gate.release()
+        }
+        #expect(waited < .seconds(1))
+    }
+
+    @Test func backgroundWorkPausesAfterATimeout() {
+        let gate = ModelGate(processStart: .distantPast)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(gate.coolDownRemaining(now: now) == 0)
+        gate.noteTimeout(now: now)
+        #expect(gate.coolDownRemaining(now: now.addingTimeInterval(20)) == 100)
+        #expect(gate.coolDownRemaining(now: now.addingTimeInterval(200)) == 0)
+    }
 }

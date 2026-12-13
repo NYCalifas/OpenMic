@@ -48,11 +48,13 @@ struct FoundationModelsTranscriptCleaner: TranscriptCleaning {
         try await ModelFactory.beginRequest(.background)
         defer { ModelFactory.endRequest() }
         do {
-            let session = ModelFactory.session(instructions: Self.common + "\n" + rules)
-            let response = try await session.respond(to: prompt, generating: CleanedLines.self)
+            let instructions = Self.common + "\n" + rules, request = prompt
+            let response = try await ModelGate.withDeadline(seconds: ModelFactory.backgroundTimeout) {
+                try await ModelFactory.session(instructions: instructions).respond(to: request, generating: CleanedLines.self).content
+            }
             let wanted = Set(window.lines.map(\.number))
             var out: [Int: String] = [:]
-            for line in response.content.lines where wanted.contains(line.number) { out[line.number] = line.text }
+            for line in response.lines where wanted.contains(line.number) { out[line.number] = line.text }
             return out
         } catch let error as LanguageModelSession.GenerationError {
             throw ModelFactory.userFacing(error)

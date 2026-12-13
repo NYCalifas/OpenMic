@@ -540,15 +540,16 @@ struct ConversationDetailView: View {
         if let running = coordinator.retranscribing, running.id == conversation.id {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Re-transcribing with \(retranscribeEngine.shortName)…").font(.subheadline.weight(.semibold))
-                Text("\(Int(running.fraction * 100))% done · the current transcript stays until it's finished")
+                Text("\(running.detail) · \(Int(running.fraction * 100))%")
                     .font(.caption).foregroundStyle(.secondary)
+                Text("The current transcript stays until it's finished").font(.caption2).foregroundStyle(.secondary)
                 ProgressView(value: running.fraction)
             }
             .padding(.bottom, 4)
         } else if conversation.retranscribeRequestedAt != nil {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Re-transcribe with \(retranscribeEngine.shortName)").font(.subheadline.weight(.semibold))
-                Text("Waiting for the charger").font(.caption).foregroundStyle(.secondary)
+                Text("Waiting in line · runs while charging").font(.caption).foregroundStyle(.secondary)
                 Button("Cancel") { coordinator.cancelRetranscribe(conversation) }
                     .buttonStyle(.glass)
                     .font(.caption)

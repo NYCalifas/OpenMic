@@ -46,17 +46,26 @@ struct TranscriptionEngineSection: View {
         }
 
         Section {
+            // Bug 2026-12-13: "Re-transcribing… 100%" next to "29 waiting" read as stuck. Now it names
+            // the conversation, the step and its part, and the bar only fills when that one is done.
             if let running = coordinator.retranscribing {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Re-transcribing… \(Int(running.fraction * 100))%")
+                    HStack {
+                        Text(running.headline)
+                        Spacer()
+                        Text(running.fraction, format: .percent.precision(.fractionLength(0)))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
                     ProgressView(value: running.fraction)
+                    Text(running.detail).font(.caption).foregroundStyle(.secondary)
                 }
-                .foregroundStyle(.secondary)
+                .accessibilityElement(children: .combine)
             }
-            if queued > 0 {
+            if waiting > 0 {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(queued) waiting")
+                        Text(coordinator.retranscribing == nil ? "\(waiting) waiting" : "\(waiting) more after this one")
                         Text("Runs while charging").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -65,7 +74,7 @@ struct TranscriptionEngineSection: View {
                         refresh()
                     }
                 }
-            } else {
+            } else if coordinator.retranscribing == nil {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Re-transcribe kept audio")
@@ -124,6 +133,9 @@ struct TranscriptionEngineSection: View {
         }
         return text + "Everything runs on this iPhone; only the model is downloaded, audio never leaves it."
     }
+
+    /// Conversations still waiting, not counting the one in progress.
+    private var waiting: Int { max(queued - (coordinator.retranscribing == nil ? 0 : 1), 0) }
 
     private func refresh() {
         candidates = coordinator.retranscribeCandidates().count
