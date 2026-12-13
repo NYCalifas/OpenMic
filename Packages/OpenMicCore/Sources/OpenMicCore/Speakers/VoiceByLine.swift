@@ -43,6 +43,22 @@ public enum VoiceByLine {
         return spans.filter { $0.duration >= minimumDuration }
     }
 
+    /// Most voice checks done for one speaker change. Each check runs the voice model on
+    /// the iPhone; hundreds of them in a row on a long conversation ran it out of memory
+    /// (iOS closed the app, build 202612130429). The longest spans go first: they give
+    /// the most reliable voices, and 1–2 s spans rarely yield one.
+    public static let maximumChecks = 12
+
+    /// The `limit` longest spans, back in time order.
+    public static func longest(_ spans: [Span], limit: Int = maximumChecks) -> [Span] {
+        guard spans.count > limit else { return spans }
+        return spans.enumerated()
+            .sorted { ($0.element.duration, -$0.offset) > ($1.element.duration, -$1.offset) }
+            .prefix(max(0, limit))
+            .sorted { $0.offset < $1.offset }
+            .map(\.element)
+    }
+
     /// The speaker whose voice is closest, if it's a strong match (same bar as "Me").
     public static func match(_ voice: [Float], among speakers: [String: [Float]],
                              threshold: Float = VoiceProfile.matchThreshold) -> (key: String, score: Float)? {

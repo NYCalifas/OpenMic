@@ -494,6 +494,16 @@
       ]
     },
     {
+      "stage": "next",
+      "status": "next",
+      "when": "Bug fix",
+      "title": "Speaker change no longer quits",
+      "detail": [
+        "Voice checks capped, no GPU",
+        "Long transcripts scroll smoothly"
+      ]
+    },
+    {
       "stage": "roadmap",
       "status": "later",
       "when": "Backlog",

@@ -556,6 +556,7 @@ struct ConversationProcessorTests {
         #expect(line.text == "John moved the launch to Friday.")
         #expect(line.originalText == "Jon moved the launch to Friday.")
         #expect(conversation.needsSummaryUpdate)
+        await processor.waitForReindex()     // Ask's index refreshes off the main thread
         #expect(conversation.chunks.contains { $0.text.contains("John moved") })
 
         processor.revertSegment(line)
@@ -600,6 +601,26 @@ struct ConversationProcessorTests {
         processor.reassignSpeaker(of: conversation.orderedSegments[1], to: "1")
         #expect(conversation.orderedSegments.map(\.speakerKey) == ["1", "1"])
         #expect(conversation.needsSummaryUpdate)
+    }
+
+    /// A paragraph changes speaker in one step (one save, one index refresh, done in the
+    /// background), and a line deleted meanwhile is skipped instead of crashing.
+    @Test func reassigningAParagraphIsOneChange() async throws {
+        diarizer.turns = [SpeakerTurn(speakerKey: "1", start: 0, end: 4.5), SpeakerTurn(speakerKey: "2", start: 4.5, end: 10)]
+        let processor = makeProcessor()
+        let conversation = try await summarizedConversation(processor)
+        conversation.speakerNames["1"] = "Maya"
+        processor.reassignSpeaker(of: conversation.orderedSegments, to: "1")
+        #expect(conversation.orderedSegments.map(\.speakerKey) == ["1", "1"])
+        #expect(conversation.needsSummaryUpdate)
+        await processor.waitForReindex()
+        #expect(conversation.chunks.contains { $0.text.contains("Maya") })
+
+        let first = conversation.orderedSegments[0], gone = conversation.orderedSegments[1]
+        conversation.modelContext?.delete(gone)
+        try conversation.modelContext?.save()
+        processor.reassignSpeaker(of: [gone, first], to: "2")
+        #expect(first.speakerKey == "2")
     }
 
     // MARK: To-dos and Reminders
