@@ -485,8 +485,8 @@
     },
     {
       "stage": "next",
-      "status": "next",
-      "when": "Bug fix",
+      "status": "shipped",
+      "when": "Build 202612130429",
       "title": "Split mixed speakers",
       "detail": [
         "Said by… on every sentence",

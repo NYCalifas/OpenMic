@@ -5,7 +5,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Fixed (next build)
-- **Two people in one paragraph can be split apart** (Javier 2026-12-13: an "Unknown" paragraph held two speakers and there was no way to pick a speaker for one sentence).
+- **Two people in one paragraph can be split apart** (TestFlight 202612130429; Javier 2026-12-13: an "Unknown" paragraph held two speakers and there was no way to pick a speaker for one sentence).
   - **Said by… is always in the hold menu.** Touch and hold a sentence, then **Said by…**: this conversation's other speakers, **You**, your People and **Someone New…**. It used to appear only when OpenMic had already found a second voice, so it was missing on Unknown paragraphs. The paragraph splits at that sentence, OpenMic learns that voice from it (as with any tag), and a toast offers **Undo**.
   - **Lines are cut where the voice changes.** Apple's and Whisper's recognizers return long lines, and each line got one speaker by majority, so a short reply was swallowed by the other person. OpenMic now keeps when each word was said and, when finding speakers, cuts a line where the voice changes (each side needs 2+ words and about 1 second of speech). Lines you edited stay whole. Applies to new conversations, Re-transcribe and Find Speakers Again on conversations transcribed from this build on.
 - **Re-transcribe no longer looks stuck at "100%"** (Javier 2026-12-13: "100%" with "29 waiting" while charging, and nothing moved; "Redoing 1 of 13" under it didn't move either). What was wrong, and what changed:
