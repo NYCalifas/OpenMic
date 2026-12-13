@@ -204,9 +204,14 @@ struct StatsRow: View {
     /// Skips conversations deleted while on screen (reading one crashes SwiftData).
     private var everything: [Conversation] { storedEverything.live }
     @State private var showInsights = false
+    /// Counted once and kept until a to-do changes (not on every Today update or background save).
+    @State private var todoCache = DerivedCache<[PersistentIdentifier], Int>()
 
     private var myOpenTodos: Int {
-        everything.reduce(0) { $0 + $1.visibleTasks.filter { $0.isMine && !$0.isDone && !$0.needsReview }.count }
+        let everything = everything
+        return todoCache.value(for: everything.modelIDs) {
+            everything.reduce(0) { $0 + $1.visibleTasks.filter { $0.isMine && !$0.isDone && !$0.needsReview }.count }
+        }
     }
 
     var body: some View {
