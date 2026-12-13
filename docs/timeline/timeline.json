@@ -474,6 +474,26 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612130615",
+      "title": "Old talks: meetings, summaries",
+      "detail": [
+        "Checks older conversations itself",
+        "Long ones get a summary again"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612130620",
+      "title": "Smoother: Ask, long talks",
+      "detail": [
+        "Ask searches in background",
+        "Taps instant; speed tests"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
@@ -501,16 +521,6 @@
       "detail": [
         "\"Harvey:\" instead of \"you\"",
         "in Share (email does it)"
-      ]
-    },
-    {
-      "stage": "next",
-      "status": "next",
-      "when": "Bug fix",
-      "title": "Old talks: meetings, summaries",
-      "detail": [
-        "Checks older conversations itself",
-        "Long ones get a summary again"
       ]
     },
     {
