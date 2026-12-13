@@ -888,13 +888,45 @@ struct ConversationDetailView: View {
                 coordinator.revertSegment(segment)
             })
         }
-        let others = transcript.speakerKeys.filter { $0 != segment.speakerKey }
-        if !others.isEmpty {
-            actions.append(SentenceAction(title: "Said by…", children: others.map { key in
-                SentenceAction(title: conversation.speakerName(for: key)) { reassign([segment], to: key) }
-            }))
-        }
+        actions.append(SentenceAction(title: "Said by…", systemImage: "person.2", children: saidBy(segment)))
         return actions
+    }
+
+    /// Who said one line (Javier 2026-12-13, option A). Always offered, even when OpenMic
+    /// heard one voice or none: this conversation's other speakers, You, your People, Someone New.
+    /// Giving a line to someone else splits its paragraph there and teaches that voice.
+    private func saidBy(_ segment: TranscriptSegment) -> [SentenceAction] {
+        let others = transcript.speakerKeys.filter { $0 != segment.speakerKey }
+        let used = Set(transcript.speakerKeys.compactMap { conversation.speakerNames[$0]?.lowercased() })
+        let names = ([TaskOwner.me] + peopleNames).filter { !used.contains($0.lowercased()) }
+        func title(_ name: String) -> String { name == TaskOwner.me ? "You" : name }
+        var items = others.map { key in
+            SentenceAction(title: title(conversation.speakerName(for: key))) { giveLine(segment) { reassign([segment], to: key) } }
+        }
+        items += names.map { name in
+            SentenceAction(title: title(name)) { giveLine(segment) { assign([segment], toName: name) } }
+        }
+        items.append(SentenceAction(title: "Someone New…", systemImage: "person.badge.plus") {
+            giveLine(segment) { assign([segment], toName: nil) }
+        })
+        return items
+    }
+
+    /// Moves one line, then offers Undo (back to who OpenMic had, or Unknown).
+    private func giveLine(_ segment: TranscriptSegment, _ change: () -> Void) {
+        let before = ConversationProcessor.Relabel(lineID: segment.id, previousKey: segment.speakerKey)
+        change()
+        guard segment.speakerKey != before.previousKey, let key = segment.speakerKey else { return }
+        let name = conversation.speakerName(for: key)
+        withAnimation(.snappy) { highlighted.insert(segment.id) }
+        completion.showUndo(message: "Line moved to \(name == TaskOwner.me ? "you" : name)", symbol: "person.2.fill") {
+            coordinator.undoRelabel([before], in: conversation)
+            withAnimation(.snappy) { highlighted.remove(segment.id) }
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            withAnimation(.smooth) { highlighted.remove(segment.id) }
+        }
     }
 
     /// Your People, for "Who said this?" when a voice wasn't recognized.

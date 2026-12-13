@@ -22,8 +22,10 @@ public enum Retranscription {
         public var start: Date
         public var end: Date
         public var text: String
-        public init(start: Date, end: Date, text: String) {
-            self.start = start; self.end = end; self.text = text
+        /// Word times relative to `start`, so Find Speakers can cut the line where the voice changes.
+        public var words: [WordTime]
+        public init(start: Date, end: Date, text: String, words: [WordTime] = []) {
+            self.start = start; self.end = end; self.text = text; self.words = words
         }
     }
 
@@ -34,6 +36,8 @@ public enum Retranscription {
         public var speakerKey: String?
         /// Index into `old` when this is a kept user edit (copy its edit history from there).
         public var keptOldIndex: Int?
+        /// The new line's word times (none for a kept edit).
+        public var words: [WordTime] = []
     }
 
     /// A new line closer than this to an old one (with no overlap) takes its speaker.
@@ -49,7 +53,7 @@ public enum Retranscription {
             // Covered by an edit the user made: their words win.
             if edited.contains(where: { covers($0.element, line) }) { continue }
             result.append(Merged(start: line.start, end: line.end, text: line.text,
-                                 speakerKey: speaker(for: line, in: old), keptOldIndex: nil))
+                                 speakerKey: speaker(for: line, in: old), keptOldIndex: nil, words: line.words))
         }
         return result.sorted { $0.start < $1.start }
     }
