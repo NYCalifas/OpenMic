@@ -13,7 +13,7 @@
 - New system dependencies go behind a protocol in `App/Services/ServiceProtocols.swift`, with a live implementation and a fake in `AppTests/Fakes.swift`.
 - User-facing failures are `OpenMicError` cases with a message and a recovery. Never show raw system errors.
 - Follow Apple's Human Interface Guidelines: Liquid Glass materials, Dynamic Type, VoiceOver labels, and readable widths on iPhone Duo.
-- Performance: keep the main thread for drawing. Searches, model calls and audio work run off it (a background `ModelContext` for SwiftData). Don't rebuild derived data in a view's `body`; cache it and rebuild when its inputs change. Load each AI model once and share it. Add or tighten a budget in `PerformanceBudgetTests` when you touch a heavy path, and never loosen one to pass.
+- Performance: keep the main thread for drawing. Searches, model calls and audio work run off it (a background `ModelContext` for SwiftData). Don't rebuild derived data in a view's `body`; keep it in a `DerivedCache` (App/Support), which rebuilds only when the models it read change. Load each AI model once and share it. Add or tighten a budget in `PerformanceBudgetTests` when you touch a heavy path, and never loosen one to pass.
 - Privacy: no audio or transcript leaves the device unless the user opted into a cloud provider, and then text only.
 
 ## Tests

@@ -10,6 +10,13 @@ struct AppHealthView: View {
     var body: some View {
         let log = collector.log
         List {
+            if let alert = collector.alert {
+                Section("New since you last looked") {
+                    if alert.memoryCloses > 0 { LabeledContent("Closed for memory", value: "\(alert.memoryCloses)×") }
+                    if alert.freezes > 0 { LabeledContent("Froze", value: "\(alert.freezes)×") }
+                    if alert.crashes > 0 { LabeledContent("Crashed", value: "\(alert.crashes)×") }
+                }
+            }
             Section {
                 if !log.days.isEmpty || !log.events.isEmpty {
                     LabeledContent("Summary", value: log.headline)
@@ -61,6 +68,7 @@ struct AppHealthView: View {
             }
         }
         .navigationTitle("App health")
+        .onDisappear { collector.markSeen() }      // looked at: the Today card goes away
     }
 }
 

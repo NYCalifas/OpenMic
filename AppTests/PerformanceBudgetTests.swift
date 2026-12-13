@@ -96,6 +96,30 @@ final class PerformanceBudgetTests {
         #expect(result.medianMS < PerfBudget.listMS)
     }
 
+    /// To-dos tab: every to-do from every conversation, filtered and grouped (the first draw).
+    @Test func todosList() throws {
+        let result = Perf.measure("to-dos list (first draw)", runs: 5) {
+            let all = (try? context.fetch(FetchDescriptor<Conversation>(sortBy: [SortDescriptor(\.startedAt, order: .reverse)]))) ?? []
+            let entries = TaskEntry.all(in: all.live)
+            _ = TaskBoard.groups(TaskBoard.filter(entries, list: .mine, tag: nil), by: .date, list: .mine)
+        }
+        #expect(result.medianMS < PerfBudget.listMS)
+    }
+
+    /// A checkmark, toast or background save re-draws the To-dos tab: it must reuse the
+    /// to-dos it already read, not decode every conversation's to-dos again.
+    @Test func todosRedraw() throws {
+        let all = try context.fetch(FetchDescriptor<Conversation>(sortBy: [SortDescriptor(\.startedAt, order: .reverse)])).live
+        let cache = DerivedCache<[PersistentIdentifier], [TaskEntry]>()
+        _ = cache.value(for: all.modelIDs) { TaskEntry.all(in: all) }
+        let result = Perf.measure("to-dos redraw", runs: 20) {
+            let entries = cache.value(for: all.modelIDs) { TaskEntry.all(in: all) }
+            _ = TaskBoard.groups(TaskBoard.filter(entries, list: .mine, tag: nil), by: .date, list: .mine)
+        }
+        #expect(cache.builds == 1)
+        #expect(result.medianMS < PerfBudget.redrawMS)
+    }
+
     // MARK: Ask
 
     /// Ask: find the best passages across the whole library. Runs off the main thread in the
@@ -115,6 +139,8 @@ final class PerformanceBudgetTests {
 /// 16-29 ms, Ask 255-353 ms. Tighten them as fixes land; never loosen one to pass.
 enum PerfBudget {
     static let tapMS = 2.0
+    /// A list re-draw that reuses its cached data (filter, group, sort only).
+    static let redrawMS = 5.0
     static let openConversationMS = 60.0
     static let openConversationMemoryMB = 30.0
     static let listMS = 60.0
