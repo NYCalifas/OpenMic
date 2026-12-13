@@ -506,7 +506,7 @@
     {
       "stage": "next",
       "status": "next",
-      "when": "Bug fix",
+      "when": "Build 202612130615",
       "title": "Old talks: meetings, summaries",
       "detail": [
         "Checks older conversations itself",

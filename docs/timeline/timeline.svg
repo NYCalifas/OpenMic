@@ -407,7 +407,7 @@
 <circle cx="7233" cy="276" r="4.5" fill="#D97706"/>
 <rect x="7098" y="332" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
 <rect x="7098" y="332" width="6" height="96" rx="3" fill="#D97706"/>
-<text x="7116" y="354" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">48. Bug fix</text>
+<text x="7116" y="354" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">48. Build 202612130615</text>
 <text x="7116" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Old talks: meetings, summaries</text>
 <text x="7116" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Checks older conversations itself</text>
 <text x="7116" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Long ones get a summary again</text>
