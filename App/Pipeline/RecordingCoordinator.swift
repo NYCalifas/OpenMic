@@ -474,6 +474,7 @@ final class RecordingCoordinator {
         Task {
             await processor.upgradeLegacySummaries()      // once per launch, embeddings off the main thread
             if shouldProcess { await processor.processIfAllowed() }
+            else { await processor.catchUpOlderConversations() }   // missing summaries, then "Meeting: …" by themselves
             chargerChanged()      // on the charger: carry on with waiting Re-transcribes after a relaunch
         }
     }

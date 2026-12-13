@@ -81,6 +81,9 @@ extension ConversationProcessor {
     /// re-summarized with the new Outcomes (decisions, action items, follow-ups).
     /// Pins, edits and checked-off to-dos are kept.
     func findMeetingsInOlderConversations(progress: (Int, Int) -> Void) async {
+        guard !isCheckingMeetings else { return }
+        isCheckingMeetings = true
+        defer { isCheckingMeetings = false }
         let conversations = ((try? context.fetch(meetingBackfillDescriptor())) ?? []).filter { !$0.segments.isEmpty }
         for (index, conversation) in conversations.enumerated() {
             guard !Task.isCancelled, deps.summarizer.isAvailable else {
@@ -93,6 +96,38 @@ extension ConversationProcessor {
             save()       // talk time was already counted when these were first processed
         }
         announce(ProcessingNotice(job: .meetingCheck, total: conversations.count, done: conversations.count))
+    }
+
+    /// Older conversations are checked by themselves after the update (Javier 2026-12-13), so sure
+    /// meetings get "Meeting: …" without a tap. A few per pass on battery, all of them while charging;
+    /// it carries on at the next app open or background run until none are left. Quiet (no
+    /// "Processing finished" notice) until the last one is done.
+    func checkOlderMeetingsAutomatically(limit: Int = 5) async {
+        guard !isCheckingMeetings, !isProcessing, deps.settings.meetings.findMeetings, deps.summarizer.isAvailable,
+              deps.settings.processingMode.mayProcess(isCharging: deps.conditions.isCharging,
+                                                      thermalIsSerious: deps.conditions.thermalIsSerious)
+        else { return }
+        isCheckingMeetings = true
+        defer { isCheckingMeetings = false }
+        var descriptor = meetingBackfillDescriptor()
+        if !deps.conditions.isCharging { descriptor.fetchLimit = limit }
+        var checked = 0
+        for conversation in (try? context.fetch(descriptor)) ?? [] {
+            guard !Task.isCancelled, deps.summarizer.isAvailable, !isProcessing else { break }
+            guard !conversation.isGone, conversation.meetingCheckedAt == nil else { continue }    // joined earlier
+            guard !conversation.segments.isEmpty else {
+                conversation.meetingCheckedAt = deps.now()     // nothing left to check
+                continue
+            }
+            let pieces = await findMeetings(in: conversation)
+            for piece in pieces { await summarize(piece) }
+            checked += 1
+            save()
+        }
+        save()
+        if checked > 0, meetingBackfillCount() == 0 {
+            announce(ProcessingNotice(job: .meetingCheck, total: checked, done: checked))
+        }
     }
 
     private func meetingBackfillDescriptor() -> FetchDescriptor<Conversation> {
