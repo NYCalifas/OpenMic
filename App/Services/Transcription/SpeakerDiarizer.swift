@@ -41,8 +41,27 @@ actor FluidAudioDiarizer: SpeakerDiarizing {
     }
 
     private var prepared: PreparedManager?
+    /// The job running now. Actors let a second call start while the first awaits, so
+    /// without this a speaker change ran voice checks and voice learning on the same
+    /// FluidAudio manager at once (and loaded the models twice). Jobs now run one at a time.
+    private var last: Task<Void, Never>?
+
+    /// Runs `work` after every earlier job has finished.
+    private func serially<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        let previous = last
+        let job = Task<T, Error> {
+            await previous?.value
+            return try await work()
+        }
+        last = Task { _ = try? await job.value }
+        return try await job.value
+    }
 
     func prepare() async throws {
+        try await serially { try await self.prepareNow() }
+    }
+
+    private func prepareNow() async throws {
         guard prepared == nil else { return }
         let manager = OfflineDiarizerManager(config: OfflineDiarizerConfig())
         do {
@@ -58,7 +77,11 @@ actor FluidAudioDiarizer: SpeakerDiarizing {
     }
 
     func diarizeWithVoices(samples: [Float]) async throws -> (turns: [SpeakerTurn], voices: [String: [Float]]) {
-        if prepared == nil { try await prepare() }
+        try await serially { try await self.diarizeNow(samples: samples) }
+    }
+
+    private func diarizeNow(samples: [Float]) async throws -> (turns: [SpeakerTurn], voices: [String: [Float]]) {
+        if prepared == nil { try await prepareNow() }
         guard let prepared, !samples.isEmpty else { return ([], [:]) }
         let result: DiarizationResult
         do {

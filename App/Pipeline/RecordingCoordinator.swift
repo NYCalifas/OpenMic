@@ -208,6 +208,7 @@ final class RecordingCoordinator {
     func editSegment(_ segment: TranscriptSegment, text: String) { processor.editSegment(segment, text: text) }
     func revertSegment(_ segment: TranscriptSegment) { processor.revertSegment(segment) }
     func reassignSpeaker(of segment: TranscriptSegment, to key: String) { processor.reassignSpeaker(of: segment, to: key) }
+    func reassignSpeaker(of segments: [TranscriptSegment], to key: String) { processor.reassignSpeaker(of: segments, to: key) }
     @discardableResult
     func assignSpeaker(_ segments: [TranscriptSegment], toName name: String?, in conversation: Conversation) -> String {
         processor.assignSpeaker(segments, toName: name, in: conversation)
