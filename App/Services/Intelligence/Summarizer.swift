@@ -581,6 +581,8 @@ struct FoundationModelsRecallAnswerer: RecallAnswering {
         (you are "I"; never say "you couldn't find") and cite no excerpts.
         For to-dos, counts ("how many", "how often"), lists ("all my…") or who the user talks with,
         call the lookup tools: they cover every stored conversation, not just these excerpts.
+        A follow-up comes with its full meaning in parentheses, like "What day? (meaning: What day is
+        the next meeting Juan set up?)": answer the meaning, briefly.
         Today is \(Date.now.formatted(date: .complete, time: .omitted)).
         """
         // Counts and lists are answered from complete data up front (the model may skip tools).
@@ -603,6 +605,38 @@ struct FoundationModelsRecallAnswerer: RecallAnswering {
         } catch {
             throw OpenMicError.intelligenceUnavailable(error.localizedDescription)
         }
+    }
+}
+
+// MARK: - Follow-up rewrite ("What day?" → "What day is the next meeting Juan set up?")
+
+@Generable
+struct FollowUpRewriteResponse {
+    @Guide(description: "The follow-up as one question that makes sense alone, with names, dates and the subject from the chat. Do not answer it.")
+    var standaloneQuestion: String
+
+    @Guide(description: "What the new question continues, in 1 to 4 words, like \"next meeting\" or \"Maya's budget\".")
+    var topic: String
+}
+
+extension FoundationModelsRecallAnswerer {
+    /// Short wait: the user is waiting, and the search falls back to "previous + new question".
+    static let rewriteTimeout: TimeInterval = 8
+
+    func rewrite(followUp: String, history: [RecallTurn]) async -> FollowUpRewrite? {
+        guard !history.isEmpty, (try? await ModelFactory.beginRequest(.userInitiated)) != nil else { return nil }
+        defer { ModelFactory.endRequest() }
+        let earlier = history.map { "Q: \($0.question)\nA: \($0.answer)" }.joined(separator: "\n")
+        let instructions = """
+        You rewrite a follow-up question from a chat about the user's own past conversations.
+        Rewrite it as one question that makes sense without the chat. Do not answer it.
+        """
+        let prompt = "Earlier in this chat:\n\(earlier)\n\nFollow-up: \(followUp)"
+        let response = try? await ModelGate.withDeadline(seconds: Self.rewriteTimeout) {
+            try await ModelFactory.session(instructions: instructions)
+                .respond(to: prompt, generating: FollowUpRewriteResponse.self).content
+        }
+        return response.map { FollowUpRewrite(question: $0.standaloneQuestion, topic: $0.topic) }
     }
 }
 

@@ -48,6 +48,33 @@ struct AskUnderstandingTests {
         #expect(!FollowUp.isFollowUp("What book did Maya recommend at the café on Tuesday morning?"))
         #expect(FollowUp.retrievalQuery("what about Daniel?", previous: "Who owns the budget?") == "Who owns the budget? what about Daniel?")
         #expect(FollowUp.retrievalQuery("Where is the dentist?", previous: "x") == "Where is the dentist?")
+        // Short questions with no subject of their own continue the last topic.
+        #expect(FollowUp.isFollowUp("What day?"))
+        #expect(FollowUp.isFollowUp("Where?"))
+        #expect(FollowUp.isFollowUp("How long?"))
+        #expect(FollowUp.isFollowUp("What time exactly?"))
+        #expect(!FollowUp.isFollowUp("What did I do today?"))
+        #expect(!FollowUp.isFollowUp(""))
+        #expect(FollowUp.retrievalQuery("What day?", previous: "Who set up the next meeting?") == "Who set up the next meeting? What day?")
+    }
+
+    @Test func followUpTopicLabel() {
+        #expect(FollowUp.topic(of: "Who set up the next meeting?") == "next meeting")
+        #expect(FollowUp.topic(of: "What did Maya say about the budget?") == "Maya budget")
+        #expect(FollowUp.topic(of: "Budget review?") == "budget review")
+        #expect(FollowUp.topic(of: "What did he say?") == "What did he say")
+    }
+
+    @Test func followUpHistoryFitsTheBudget() {
+        let long = String(repeating: "a", count: 1_000)
+        let turns = (1...5).map { (question: "Q\($0)", answer: long) }
+        let kept = FollowUp.trimmedHistory(turns)
+        #expect(kept.count == 3)
+        #expect(kept.map(\.question) == ["Q3", "Q4", "Q5"])
+        #expect(kept.allSatisfy { $0.answer.count == 401 })
+        #expect(FollowUp.trimmedHistory(turns, characters: 500).map(\.question) == ["Q5"])
+        #expect(AskFollowUpMode.allCases.map(\.title) == ["Smart", "Smart, show topic", "Off"])
+        #expect(!AskFollowUpMode.off.usesHistory && AskFollowUpMode.showTopic.showsTopic)
     }
 
     @Test func quantizationKeepsRanking() {

@@ -20,6 +20,10 @@ struct RecallResult {
     /// The answer cites these sources. False = they're only the closest matches
     /// (nothing was answered from them), shown under "Closest matches".
     var isCited = true
+    /// Set when the question was answered as a follow-up: what it continued ("next meeting").
+    var followUpTopic: String?
+    /// The text that was searched (the standalone question for a follow-up).
+    var query = ""
 }
 
 /// "Ask your day": retrieval-augmented generation.
@@ -42,37 +46,75 @@ struct RecallEngine {
     var now: () -> Date = { .now }
 
     func ask(_ question: String, history: [RecallTurn] = []) async throws -> RecallResult {
-        let query = FollowUp.retrievalQuery(question, previous: history.last?.question)
-        let (sources, scope, facts) = try await searchOffMain(query)
+        let history = Self.trimmed(history)
+        let (query, topic) = await resolve(question, history: history)
+        let found = try await searchOffMain(query)
+        let scope = found.scope, facts = found.facts
+        var sources = found.sources
+        if topic != nil, let carried = history.last?.sources, !carried.isEmpty {
+            // Keep the moments the last answer used, so "What day?" still sees that meeting.
+            let carriedIDs = Set(carried.map(\.id))
+            sources = Array((carried.prefix(2) + sources.filter { !carriedIDs.contains($0.id) }).prefix(ranker.topK))
+        }
+        func result(_ answer: String, _ sources: [RecallSource], isCited: Bool = true) -> RecallResult {
+            RecallResult(answer: answer, sources: sources, scope: scope, isCited: isCited, followUpTopic: topic, query: query)
+        }
         guard answerer.isAvailable else {
             let answer = sources.isEmpty ? "I couldn't find anything about that in your conversations yet."
                                          : "Here are the most relevant moments I found."
-            return RecallResult(answer: answer, sources: sources, scope: scope, isCited: false)
+            return result(answer, sources, isCited: false)
         }
         // Even with no matching passages, lookups (to-dos, counts) may answer it.
         guard !sources.isEmpty || !facts.isEmpty else {
-            return RecallResult(answer: "I couldn't find anything about that in your conversations yet.", sources: [], scope: scope)
+            return result("I couldn't find anything about that in your conversations yet.", [])
         }
         let excerpts = sources.enumerated().map { index, source in
             RecallExcerpt(number: index + 1, date: source.date, placeName: source.placeName,
                           conversationTitle: source.conversationTitle, text: source.text)
         }
+        // A follow-up is answered as its full question, with the short one kept for tone.
+        let asked = query == question ? question : "\(question) (meaning: \(query))"
         do {
-            let (raw, cited) = try await answerer.answer(question: question, excerpts: excerpts, facts: facts,
-                                                         history: Array(history.suffix(3)))
+            let (raw, cited) = try await answerer.answer(question: asked, excerpts: excerpts, facts: facts,
+                                                         history: history)
             let answer = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             let citedSources = cited.compactMap { sources.indices.contains($0 - 1) ? sources[$0 - 1] : nil }
             guard !answer.isEmpty else {
-                return RecallResult(answer: Self.notAnswered, sources: sources, scope: scope, isCited: false)
+                return result(Self.notAnswered, sources, isCited: false)
             }
             // No citations: the passages didn't answer it. Show them as closest matches, not sources.
-            return RecallResult(answer: answer, sources: citedSources.isEmpty ? sources : citedSources,
-                                scope: scope, isCited: !citedSources.isEmpty || sources.isEmpty)
+            return result(answer, citedSources.isEmpty ? sources : citedSources,
+                          isCited: !citedSources.isEmpty || sources.isEmpty)
         } catch {
             // Retrieval still worked: show the matches rather than an error.
             let answer = sources.isEmpty ? "I couldn't find anything about that in your conversations yet."
                                          : "I couldn't write an answer just now. These are the closest moments I found."
-            return RecallResult(answer: answer, sources: sources, scope: scope, isCited: false)
+            return result(answer, sources, isCited: false)
+        }
+    }
+
+    /// What to search for, and the topic a follow-up continues (nil for a new question).
+    /// The model rewrites the follow-up as a standalone question; if it can't, the previous
+    /// question is put in front of it so the search still finds the same moments.
+    func resolve(_ question: String, history: [RecallTurn]) async -> (query: String, topic: String?) {
+        guard let last = history.last, FollowUp.isFollowUp(question) else { return (question, nil) }
+        let previous = last.query ?? last.question
+        if answerer.isAvailable, let rewrite = await answerer.rewrite(followUp: question, history: history) {
+            let standalone = rewrite.question.trimmingCharacters(in: .whitespacesAndNewlines)
+            let topic = rewrite.topic.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !standalone.isEmpty {
+                return (standalone, topic.isEmpty ? FollowUp.topic(of: previous) : topic)
+            }
+        }
+        return (previous + " " + question, FollowUp.topic(of: previous))
+    }
+
+    /// The last 3 turns, with long answers cut, so the prompt fits the on-device model's
+    /// context (4K tokens on iPhone 15 Pro). Each turn keeps its searched query and sources.
+    static func trimmed(_ history: [RecallTurn]) -> [RecallTurn] {
+        let kept = FollowUp.trimmedHistory(history.map { ($0.question, $0.answer) })
+        return zip(history.suffix(kept.count), kept).map { turn, short in
+            RecallTurn(question: turn.question, answer: short.answer, query: turn.query, sources: turn.sources)
         }
     }
 

@@ -196,6 +196,17 @@ struct RecallExcerpt: Sendable, Equatable {
 struct RecallTurn: Sendable, Equatable {
     let question: String
     let answer: String
+    /// What was actually searched: the standalone version of a follow-up ("What day is the
+    /// next meeting Juan set up?"), so a chain of follow-ups keeps the original subject.
+    var query: String?
+    /// The passages the answer cited, offered again to the next follow-up.
+    var sources: [RecallSource] = []
+}
+
+/// A follow-up rewritten so it makes sense on its own, plus a 1–4 word topic label.
+struct FollowUpRewrite: Sendable, Equatable {
+    let question: String
+    let topic: String
 }
 
 protocol RecallAnswering: Sendable {
@@ -204,6 +215,13 @@ protocol RecallAnswering: Sendable {
     /// `facts` back the lookup tools (to-dos, counts, people); `history` holds earlier turns.
     func answer(question: String, excerpts: [RecallExcerpt], facts: [ConversationFact],
                 history: [RecallTurn]) async throws -> (answer: String, cited: [Int])
+    /// Rewrites a follow-up ("What day?") as a standalone question from the earlier turns.
+    /// nil when it can't (no model, busy, too slow): the caller falls back to `FollowUp`.
+    func rewrite(followUp: String, history: [RecallTurn]) async -> FollowUpRewrite?
+}
+
+extension RecallAnswering {
+    func rewrite(followUp: String, history: [RecallTurn]) async -> FollowUpRewrite? { nil }
 }
 
 // MARK: Reminders

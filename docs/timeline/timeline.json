@@ -534,6 +534,16 @@
       ]
     },
     {
+      "stage": "next",
+      "status": "next",
+      "when": "Built",
+      "title": "Ask follow-up questions",
+      "detail": [
+        "\"What day?\" keeps the topic",
+        "Following up on · New topic"
+      ]
+    },
+    {
       "stage": "roadmap",
       "status": "later",
       "when": "Backlog",

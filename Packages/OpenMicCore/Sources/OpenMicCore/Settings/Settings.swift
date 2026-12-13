@@ -45,6 +45,8 @@ public enum SettingsKey {
     public static let askSendDelay = "askSendDelay"
     /// AskSuggestionStyle raw value; Smarter list when unset.
     public static let askSuggestionStyle = "askSuggestionStyle"
+    /// AskFollowUpMode raw value; Smart, show topic when unset (Javier's pick, 2026-12-13).
+    public static let askFollowUps = "askFollowUps"
     /// Read the user's calendar (on device) to spot meetings and write minutes. Off by default.
     public static let calendarMeetings = "calendarMeetings"
     /// The user's first name: summaries say "you" instead of it. Optional.

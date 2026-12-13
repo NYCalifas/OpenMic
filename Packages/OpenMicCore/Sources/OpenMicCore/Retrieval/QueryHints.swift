@@ -164,17 +164,30 @@ public enum OutcomeHint {
     }
 }
 
-/// Follow-up questions ("what about Daniel?", "when was that?") reuse the previous
-/// question for retrieval so pronouns and ellipses still find the right moments.
+/// Follow-up questions ("what about Daniel?", "when was that?", "what day?") reuse the
+/// previous question for retrieval so pronouns and ellipses still find the right moments.
+/// The app first asks the on-device model to rewrite a follow-up as a standalone question
+/// (the standard "condense the question" step of chat-over-your-data apps); this is the
+/// fallback when the model is busy or unavailable.
 public enum FollowUp {
     static let openers = ["and ", "what about ", "how about ", "also ", "then ", "why ", "where was that", "when was that", "who else"]
     static let pronouns: Set<String> = ["he", "she", "they", "them", "him", "her", "it", "that", "this", "those", "there"]
+    /// Words that ask for a detail without naming a subject: "What day?", "Where?", "How long?".
+    static let detailWords: Set<String> = [
+        "what", "when", "where", "who", "whom", "whose", "why", "how", "which", "else", "more",
+        "day", "days", "date", "time", "times", "week", "month", "year", "hour", "o'clock",
+        "place", "room", "much", "many", "long", "often", "cost", "price", "exactly", "again",
+        "detail", "details", "is", "was", "are", "were", "will", "did", "does", "do", "the", "a", "an",
+        "for", "at", "on", "in", "about", "of", "to", "so", "ok", "okay", "really", "anything",
+    ]
 
     public static func isFollowUp(_ question: String) -> Bool {
         let q = question.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         if openers.contains(where: q.hasPrefix) { return true }
-        let words = q.split { !$0.isLetter }.map(String.init)
-        return words.count <= 8 && words.contains(where: pronouns.contains)
+        let words = q.split { !$0.isLetter && $0 != "'" }.map(String.init)
+        if words.count <= 8 && words.contains(where: pronouns.contains) { return true }
+        // A short question with no subject of its own: "What day?", "Where?", "How much?".
+        return !words.isEmpty && words.count <= 4 && words.allSatisfy(detailWords.contains)
     }
 
     /// The text to search with: the follow-up plus what it refers back to.
@@ -182,6 +195,64 @@ public enum FollowUp {
         guard let previous, isFollowUp(question) else { return question }
         return previous + " " + question
     }
+
+    /// A short label for what the previous question was about, for the "Following up on" line
+    /// when the model can't name it: "Who set up the next meeting?" → "next meeting".
+    public static func topic(of previous: String) -> String {
+        let fillers: Set<String> = detailWords.union(pronouns).union([
+            "i", "me", "my", "we", "us", "our", "you", "your", "say", "said", "tell", "told", "set", "up",
+            "talk", "talked", "with", "and", "or", "has", "have", "had", "can", "could", "should", "would",
+            "get", "got", "make", "made", "go", "going", "agree", "agreed", "any", "all", "there",
+        ])
+        let words = previous.split { !$0.isLetter && !$0.isNumber && $0 != "'" }.map(String.init)
+        let kept = words.filter { !fillers.contains($0.lowercased()) }
+        if kept.isEmpty { return previous.trimmingCharacters(in: CharacterSet(charactersIn: "?.! ")) }
+        // Keep names capitalized, except a sentence's first word ("Budget review?" → "budget review").
+        return kept.suffix(4).map { word in
+            word == words.first ? word.lowercased() : word
+        }.joined(separator: " ")
+    }
+
+    /// Earlier turns for the answering model, newest last, kept within `characters`
+    /// (about 4 characters per token) so the prompt fits the on-device model's small
+    /// context (4K tokens on iPhone 15 Pro). Long answers are cut first.
+    public static func trimmedHistory(_ turns: [(question: String, answer: String)], maxTurns: Int = 3,
+                                      answerLimit: Int = 400, characters: Int = 1_600)
+        -> [(question: String, answer: String)] {
+        var kept: [(question: String, answer: String)] = []
+        var used = 0
+        for turn in turns.suffix(maxTurns).reversed() {
+            let answer = turn.answer.count > answerLimit ? String(turn.answer.prefix(answerLimit)) + "…" : turn.answer
+            let cost = turn.question.count + answer.count
+            if used + cost > characters { break }
+            used += cost
+            kept.insert((turn.question, answer), at: 0)
+        }
+        return kept
+    }
+}
+
+/// Settings › Ask › Follow-ups: whether a short question continues the last topic.
+public enum AskFollowUpMode: String, CaseIterable, Identifiable, Sendable {
+    case smart, showTopic, off
+
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .smart: "Smart"
+        case .showTopic: "Smart, show topic"
+        case .off: "Off"
+        }
+    }
+    public var detail: String {
+        switch self {
+        case .smart: "Short questions like \u{201C}What day?\u{201D} continue the last topic."
+        case .showTopic: "Same, plus a \u{201C}Following up on\u{201D} line with a New topic button."
+        case .off: "Every question stands alone."
+        }
+    }
+    public var usesHistory: Bool { self != .off }
+    public var showsTopic: Bool { self == .showTopic }
 }
 
 /// Finds a known place mentioned in a question ("at the office" → "Office — 5th Ave").

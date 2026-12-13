@@ -4,6 +4,14 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added (next build)
+- **Ask understands follow-up questions** (Javier 2026-12-13: "Who set up the next meeting?" then "What day?"). A short question like "What day?", "Where?" or "How long?" now continues the last question's topic. Before, only follow-ups with "it", "that", "he" or "what about…" did; "What day?" searched for just "what day" and usually got "I couldn't find that".
+  - The on-device model rewrites the follow-up as a full question ("What day is the next meeting Juan set up?") and Ask searches with that. If the model is busy, the earlier question is added to the search instead.
+  - The passages the last answer used are offered again, so the answer sees the same meeting. Dates, people and places from the earlier question carry over.
+  - The last 3 questions and answers are kept short so they fit the smaller on-device model on iPhone 15 Pro.
+  - A line under a follow-up shows **Following up on: next meeting · New topic**. Tap **New topic** if Ask guessed wrong: the question is asked again on its own.
+  - **Settings › Ask › Follow-ups:** Smart, Smart show topic (default), or Off (every question stands alone).
+
 ### Fixed (next build)
 - **The To-dos tab scrolls smoothly** (TestFlight 202612130653; Javier 2026-12-13: "lag and a non-smooth scroll"). Every redraw (a checkmark, the Undo toast, a background save while conversations are processed) re-read and decoded the to-dos of every conversation about 7 times. Now they are read once and kept until a to-do changes. The "My open to-dos" tile on Today works the same way.
 - **Ask no longer freezes the screen while it searches** (TestFlight 202612130620; performance audit, Javier 2026-12-13: "no lag, glitches or slowdowns"). Searching a 300-conversation library took 250–350 ms on the main thread on the iPhone 15 Pro simulator, longer on a phone. The search now runs on its own database connection in the background, so typing, scrolling and the keyboard stay smooth.
