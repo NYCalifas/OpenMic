@@ -504,6 +504,16 @@
       ]
     },
     {
+      "stage": "next",
+      "status": "next",
+      "when": "Bug fix",
+      "title": "Old talks: meetings, summaries",
+      "detail": [
+        "Checks older conversations itself",
+        "Long ones get a summary again"
+      ]
+    },
+    {
       "stage": "roadmap",
       "status": "later",
       "when": "Backlog",
