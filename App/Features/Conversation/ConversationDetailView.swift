@@ -939,7 +939,7 @@ struct ConversationDetailView: View {
     }
 
     private func reassign(_ segments: [TranscriptSegment], to key: String) {
-        segments.forEach { coordinator.reassignSpeaker(of: $0, to: key) }
+        coordinator.reassignSpeaker(of: segments, to: key)     // one change for the whole paragraph
         if conversation.speakerNames[key] != nil { teach(key) }
     }
 
@@ -1140,7 +1140,6 @@ private struct TranscriptParagraphRow: View {
     let onTapSentence: (UUID, CGPoint) -> Void
     let onHoldSentence: (UUID, CGPoint) -> Void
     @State private var hits = SentenceHitMap()
-    @State private var textFrame = CGRect.zero
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -1159,8 +1158,9 @@ private struct TranscriptParagraphRow: View {
             text
                 .textRenderer(SentenceHitRenderer(map: hits))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { textFrame = $0 }
-                .sentenceGestures(hits: hits, frame: textFrame, onTap: onTapSentence, onHold: onHoldSentence)
+                // The touch's window position is read when it happens. Tracking each row's frame
+                // in @State redrew every visible paragraph on every scroll frame (slow scrolling).
+                .sentenceGestures(hits: hits, onTap: onTapSentence, onHold: onHoldSentence)
                 .accessibilityHint("Tap a sentence to play it. Touch and hold for Edit Line and Copy.")
         }
         .listRowBackground(segments.contains { highlighted.contains($0.id) } ? Color.yellow.opacity(0.08) : nil)

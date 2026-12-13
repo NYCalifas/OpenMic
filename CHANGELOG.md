@@ -5,6 +5,13 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Fixed (next build)
+- **Changing a speaker no longer closes the app** (Javier 2026-12-13, iPhone Duo, build 202612130429: "crashes" in the Library and in conversations, straight to the Home Screen with no feedback prompt). It wasn't a code crash: iOS closed OpenMic for using too much memory, so no crash report was made. After a speaker change, OpenMic checks the rest of the conversation by voice. On a 1-hour conversation that meant dozens of voice checks in a row, and on the GPU each one built and kept a new compute graph, until the app hit iOS's limit about 6 seconds later. What changed:
+  - The voice model runs on the Neural Engine and CPU only, so nothing piles up on the GPU.
+  - One speaker change checks at most the 12 longest runs of Unknown lines (1–2 s runs rarely give a voice anyway).
+  - Voice checks run one at a time, and audio is read off the main thread.
+  - A paragraph changes speaker in one step: one save and one Ask index refresh, done in the background, instead of one per line.
+  - Lines replaced while voices are checked (Re-transcribe, Undo) are skipped instead of edited.
+- **Long transcripts scroll smoothly again** (Javier 2026-12-13: a 1h 07m conversation scrolled very slowly). Since tap/hold on sentences, every paragraph on screen redrew itself on every scroll frame to track its position. Now the touch position is read only when you tap or hold.
 - **Two people in one paragraph can be split apart** (Javier 2026-12-13: an "Unknown" paragraph held two speakers and there was no way to pick a speaker for one sentence).
   - **Said by… is always in the hold menu.** Touch and hold a sentence, then **Said by…**: this conversation's other speakers, **You**, your People and **Someone New…**. It used to appear only when OpenMic had already found a second voice, so it was missing on Unknown paragraphs. The paragraph splits at that sentence, OpenMic learns that voice from it (as with any tag), and a toast offers **Undo**.
   - **Lines are cut where the voice changes.** Apple's and Whisper's recognizers return long lines, and each line got one speaker by majority, so a short reply was swallowed by the other person. OpenMic now keeps when each word was said and, when finding speakers, cuts a line where the voice changes (each side needs 2+ words and about 1 second of speech). Lines you edited stay whole. Applies to new conversations, Re-transcribe and Find Speakers Again on conversations transcribed from this build on.
