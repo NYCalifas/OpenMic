@@ -330,6 +330,7 @@ struct FoundationModelsSummarizer: Summarizing {
             // Map: condense slices of whole lines into speaker-attributed notes, carrying the story so far
             // so each slice is read in context. Reduce: summarise the notes.
             var notes: [String] = []
+            var declined: LanguageModelSession.GenerationError?
             for slice in Chunker.lineSlices(of: numberedTranscript, maxWords: budget) {
                 try Task.checkCancellation()
                 try await ModelFactory.beginRequest(.background)
@@ -339,11 +340,25 @@ struct FoundationModelsSummarizer: Summarizing {
                     + "Write terse bullet notes of facts, decisions and who committed to what in this part of a conversation. "
                     + "Name who said or promised each thing. End each note with the [n] line numbers it comes from:\n\n\(slice)"
                 let instructions = Self.instructions
-                let note = try await ModelGate.withDeadline(seconds: ModelFactory.backgroundTimeout) {
-                    try await ModelFactory.session(instructions: instructions).respond(to: prompt).content
+                do {
+                    let note = try await ModelGate.withDeadline(seconds: ModelFactory.backgroundTimeout) {
+                        try await ModelFactory.session(instructions: instructions).respond(to: prompt).content
+                    }
+                    notes.append(note)
+                } catch let error as LanguageModelSession.GenerationError {
+                    // One part the safety filter declined, or in a language the model can't read
+                    // (noise, another language), no longer loses the whole conversation's summary
+                    // (Javier 2026-12-13: a 1h 41m conversation had none). The rest is still summarized.
+                    switch error {
+                    case .guardrailViolation, .refusal, .unsupportedLanguageOrLocale: declined = error
+                    default: throw error
+                    }
                 }
-                notes.append(note)
             }
+            if notes.isEmpty, let declined { throw declined }
+            // The notes of a very long conversation can be too long to read in one request:
+            // condense them until they fit, instead of failing with "too long".
+            notes = try await Self.condense(notes, toWords: budget)
             text = "Notes from a long conversation, in order:\n" + notes.joined(separator: "\n")
         }
         var header = "Conversation date: \(date.formatted(.dateTime.weekday(.wide).year().month().day()))"
@@ -369,6 +384,60 @@ struct FoundationModelsSummarizer: Summarizing {
             }
             return Self.makeDigest(digest)
         }
+    }
+
+    /// Merges neighboring notes into shorter ones until all of them fit in `maxWords`,
+    /// keeping their order, who said what and the [n] line numbers.
+    static func condense(_ notes: [String], toWords maxWords: Int) async throws -> [String] {
+        var notes = notes
+        var rounds = 0
+        while notes.count > 1, Chunker.wordCount(notes.joined(separator: "\n")) > maxWords, rounds < 4 {
+            rounds += 1
+            var merged: [String] = []
+            for group in groupNotes(notes, maxWords: maxWords) {
+                guard group.count > 1 else { merged += group; continue }
+                try Task.checkCancellation()
+                try await ModelFactory.beginRequest(.background)
+                defer { ModelFactory.endRequest() }
+                let prompt = "Combine these notes from consecutive parts of one conversation into fewer, shorter bullet notes. "
+                    + "Keep who said or promised each thing, decisions and dates. Keep the [n] line numbers:\n\n"
+                    + group.joined(separator: "\n")
+                let instructions = Self.instructions
+                do {
+                    merged.append(try await ModelGate.withDeadline(seconds: ModelFactory.backgroundTimeout) {
+                        try await ModelFactory.session(instructions: instructions).respond(to: prompt).content
+                    })
+                } catch let error as LanguageModelSession.GenerationError {
+                    switch error {
+                    case .guardrailViolation, .refusal, .unsupportedLanguageOrLocale, .exceededContextWindowSize:
+                        merged += group.map { trimmed($0, toWords: maxWords / max(group.count, 1)) }
+                    default: throw error
+                    }
+                }
+            }
+            notes = merged
+        }
+        // Still too long after a few rounds: keep the start of each note.
+        let total = Chunker.wordCount(notes.joined(separator: "\n"))
+        if total > maxWords { notes = notes.map { trimmed($0, toWords: max(maxWords / max(notes.count, 1), 20)) } }
+        return notes
+    }
+
+    /// Consecutive notes in groups of about `maxWords` words.
+    static func groupNotes(_ notes: [String], maxWords: Int) -> [[String]] {
+        var groups: [[String]] = [], current: [String] = [], words = 0
+        for note in notes {
+            let count = Chunker.wordCount(note)
+            if !current.isEmpty, words + count > maxWords { groups.append(current); current = []; words = 0 }
+            current.append(note); words += count
+        }
+        if !current.isEmpty { groups.append(current) }
+        return groups
+    }
+
+    static func trimmed(_ text: String, toWords maxWords: Int) -> String {
+        let words = text.split(separator: " ", omittingEmptySubsequences: true)
+        return words.count <= maxWords ? text : words.prefix(maxWords).joined(separator: " ") + " …"
     }
 
     /// The last notes, up to `maxWords` words.
