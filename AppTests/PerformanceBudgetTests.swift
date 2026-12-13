@@ -52,6 +52,19 @@ struct PerformanceBudgetTests {
         #expect(result.memoryMB < PerfBudget.openConversationMemoryMB)
     }
 
+    /// A tap, highlight or playback step on the open 1-hour conversation re-renders the
+    /// screen. It must reuse the transcript snapshot, not rebuild it.
+    @Test func tapInLongConversation() throws {
+        let long = try longConversation()
+        let cache = TranscriptCache()
+        cache.refresh(conversation: long, gaps: [])
+        let result = Perf.measure("tap in 1-hour conversation", runs: 20) {
+            cache.refresh(conversation: long, gaps: [])
+        }
+        #expect(cache.builds == 1)
+        #expect(result.medianMS < PerfBudget.tapMS)
+    }
+
     // MARK: Lists
 
     /// Library tab: every conversation, newest first, grouped by day.
@@ -88,6 +101,7 @@ struct PerformanceBudgetTests {
 
 /// Budgets (iPhone 15 Pro simulator). Tighten them as fixes land; never loosen one to pass.
 enum PerfBudget {
+    static let tapMS = 2.0
     static let openConversationMS = 250.0
     static let openConversationMemoryMB = 60.0
     static let listMS = 150.0
