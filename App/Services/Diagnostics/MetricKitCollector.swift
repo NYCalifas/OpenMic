@@ -42,6 +42,11 @@ final class MetricKitCollector {
         load()
     }
 
+    /// A problem OpenMic found itself (an unexpected close, see `RunMonitor`).
+    func recordFound(_ event: HealthEvent) {
+        record(days: [], events: [event], raw: [], prefix: "")
+    }
+
     /// Hides the Today card until iOS reports a new problem.
     func markSeen() {
         let mark = log.seenMark

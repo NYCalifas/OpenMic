@@ -107,6 +107,8 @@ public struct DailyHealth: Codable, Equatable, Sendable, Identifiable {
 public struct HealthEvent: Codable, Equatable, Sendable, Identifiable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
         case crash, hang, cpuException, diskWrite, slowLaunch
+        /// Found by OpenMic itself on the next launch (`RunState`), not sent by MetricKit.
+        case unexpectedClose
 
         public var title: String {
             switch self {
@@ -115,6 +117,7 @@ public struct HealthEvent: Codable, Equatable, Sendable, Identifiable {
             case .cpuException: "Too much CPU"
             case .diskWrite: "Too many disk writes"
             case .slowLaunch: "Slow launch"
+            case .unexpectedClose: "Closed unexpectedly"
             }
         }
     }
@@ -223,15 +226,18 @@ public struct HealthLog: Codable, Equatable, Sendable {
 /// left out: iOS does that to every app in the background and it is not a bug.
 public struct HealthAlert: Equatable, Sendable {
     public var memoryCloses = 0
+    /// Closed while on screen with no report (found on the next launch).
+    public var unexpectedCloses = 0
     public var freezes = 0
     public var crashes = 0
     /// When the newest problem was reported.
     public var latest: Date
 
-    public var isEmpty: Bool { memoryCloses + freezes + crashes == 0 }
+    public var isEmpty: Bool { memoryCloses + unexpectedCloses + freezes + crashes == 0 }
 
     public var title: String {
         if memoryCloses > 0 { return "OpenMic was closed for using too much memory" }
+        if unexpectedCloses > 0 { return "OpenMic closed unexpectedly" }
         if freezes > 0 { return "OpenMic froze" }
         return crashes == 1 ? "OpenMic crashed" : "OpenMic crashed \(crashes) times"
     }
@@ -240,6 +246,7 @@ public struct HealthAlert: Equatable, Sendable {
     public var message: String {
         var parts: [String] = []
         if memoryCloses > 0 { parts.append("closed for memory \(memoryCloses)×") }
+        if unexpectedCloses > 0 { parts.append("closed unexpectedly \(unexpectedCloses)×") }
         if freezes > 0 { parts.append("froze \(freezes)×") }
         if crashes > 0 { parts.append("crashed \(crashes)×") }
         let counts = parts.joined(separator: ", ")
@@ -261,16 +268,19 @@ public struct HealthSeen: Codable, Equatable, Sendable {
 
 extension HealthLog {
     /// Memory closes that count as problems: over the limit (any time), or closed to free
-    /// memory while on screen.
-    static func memoryCloses(_ day: DailyHealth) -> Int {
-        (day.foregroundExits[.memoryLimit] ?? 0) + (day.backgroundExits[.memoryLimit] ?? 0)
+    /// memory while on screen. Closes already caught on relaunch that day (`unexpectedClose`)
+    /// are taken off, so the daily report confirming one doesn't show the card again.
+    func memoryCloses(_ day: DailyHealth) -> Int {
+        let total = (day.foregroundExits[.memoryLimit] ?? 0) + (day.backgroundExits[.memoryLimit] ?? 0)
             + (day.foregroundExits[.memoryPressure] ?? 0)
+        let caught = events.filter { $0.kind == .unexpectedClose && $0.date >= day.start && $0.date < day.end }.count
+        return max(0, total - caught)
     }
 
     /// Everything reported so far, to store when the user dismisses the card.
     public var seenMark: HealthSeen {
         HealthSeen(eventIDs: Set(events.map(\.id)),
-                   memoryByDay: Dictionary(days.map { ($0.start, Self.memoryCloses($0)) }, uniquingKeysWith: max))
+                   memoryByDay: Dictionary(days.map { ($0.start, memoryCloses($0)) }, uniquingKeysWith: max))
     }
 
     /// Problems not in `seen` (all kept reports when the user has never dismissed it), or nil.
@@ -278,7 +288,7 @@ extension HealthLog {
         let seen = seen ?? HealthSeen()
         var alert = HealthAlert(latest: .distantPast)
         for day in days {
-            let new = Self.memoryCloses(day) - (seen.memoryByDay[day.start] ?? 0)
+            let new = memoryCloses(day) - (seen.memoryByDay[day.start] ?? 0)
             if new > 0 {
                 alert.memoryCloses += new
                 alert.latest = max(alert.latest, day.end)
@@ -288,6 +298,7 @@ extension HealthLog {
             switch event.kind {
             case .hang: alert.freezes += 1
             case .crash: alert.crashes += 1
+            case .unexpectedClose: alert.unexpectedCloses += 1
             case .cpuException, .diskWrite, .slowLaunch: continue
             }
             alert.latest = max(alert.latest, event.date)
