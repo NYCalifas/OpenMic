@@ -404,6 +404,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612130540",
+      "title": "Speaker change no longer quits",
+      "detail": [
+        "Voice checks capped, no GPU",
+        "Long transcripts scroll smoothly"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
@@ -491,16 +501,6 @@
       "detail": [
         "Said by… on every sentence",
         "Lines cut where voice changes"
-      ]
-    },
-    {
-      "stage": "next",
-      "status": "next",
-      "when": "Bug fix",
-      "title": "Speaker change no longer quits",
-      "detail": [
-        "Voice checks capped, no GPU",
-        "Long transcripts scroll smoothly"
       ]
     },
     {

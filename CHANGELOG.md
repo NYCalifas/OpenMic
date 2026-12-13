@@ -5,7 +5,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Fixed (next build)
-- **Changing a speaker no longer closes the app** (Javier 2026-12-13, iPhone Duo, build 202612130429: "crashes" in the Library and in conversations, straight to the Home Screen with no feedback prompt). It wasn't a code crash: iOS closed OpenMic for using too much memory, so no crash report was made. After a speaker change, OpenMic checks the rest of the conversation by voice. On a 1-hour conversation that meant dozens of voice checks in a row, and on the GPU each one built and kept a new compute graph, until the app hit iOS's limit about 6 seconds later. What changed:
+- **Changing a speaker no longer closes the app** (TestFlight 202612130540; Javier 2026-12-13, iPhone Duo, build 202612130429: "crashes" in the Library and in conversations, straight to the Home Screen with no feedback prompt). It wasn't a code crash: iOS closed OpenMic for using too much memory, so no crash report was made. After a speaker change, OpenMic checks the rest of the conversation by voice. On a 1-hour conversation that meant dozens of voice checks in a row, and on the GPU each one built and kept a new compute graph, until the app hit iOS's limit about 6 seconds later. What changed:
   - The voice model runs on the Neural Engine and CPU only, so nothing piles up on the GPU.
   - One speaker change checks at most the 12 longest runs of Unknown lines (1–2 s runs rarely give a voice anyway).
   - Voice checks run one at a time, and audio is read off the main thread.
