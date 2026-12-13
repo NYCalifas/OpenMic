@@ -17,7 +17,7 @@ public struct RunState: Codable, Equatable, Sendable {
     /// When the iPhone last started (kern.boottime). A different value = it restarted.
     public var bootTime: Date
     public var debuggerAttached: Bool
-    /// On screen (scene active or inactive) when this was last written.
+    /// On screen and active (not covered by Control Center, a call or the app switcher) when last written.
     public var isForeground: Bool
     /// When the app last came on screen.
     public var foregroundSince: Date?

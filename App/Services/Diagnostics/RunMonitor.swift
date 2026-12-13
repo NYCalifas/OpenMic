@@ -41,7 +41,10 @@ final class RunMonitor {
             center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.setForeground(true) }
             },
-            center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            // Leaving the screen counts from the first sign (resign active), not from "entered
+            // background" seconds later: iOS can stop a backgrounded app in that gap, which would
+            // look like a close on screen (seen on the simulator, 2026-12-13).
+            center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.setForeground(false) }
             },
             center.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
