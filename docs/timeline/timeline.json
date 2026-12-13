@@ -444,6 +444,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612130350",
+      "title": "Re-transcribe moves again",
+      "detail": [
+        "Shows each step, no fake 100%",
+        "AI requests time out"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
@@ -471,16 +481,6 @@
       "detail": [
         "\"Harvey:\" instead of \"you\"",
         "in Share (email does it)"
-      ]
-    },
-    {
-      "stage": "next",
-      "status": "next",
-      "when": "Bug fix",
-      "title": "Re-transcribe moves again",
-      "detail": [
-        "Shows each step, no fake 100%",
-        "AI requests time out"
       ]
     },
     {
