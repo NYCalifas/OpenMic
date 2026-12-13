@@ -133,8 +133,8 @@
       "kind": "model",
       "name": "FluidAudio diarizer",
       "lines": [
-        "Core ML segmentation + voice",
-        "embeddings, 10-min windows"
+        "Core ML on Neural Engine + CPU",
+        "voice embeddings, 10-min windows"
       ]
     },
     {

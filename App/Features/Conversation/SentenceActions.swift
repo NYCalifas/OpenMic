@@ -152,16 +152,15 @@ struct SentenceHitRenderer: TextRenderer {
 extension View {
     /// Tap a sentence, or touch and hold it (0.4 s, with a haptic), and report it with the
     /// touch point in window coordinates.
-    func sentenceGestures(hits: SentenceHitMap, frame: CGRect,
+    func sentenceGestures(hits: SentenceHitMap,
                           onTap: @escaping (UUID, CGPoint) -> Void,
                           onHold: @escaping (UUID, CGPoint) -> Void) -> some View {
-        modifier(SentenceGestures(hits: hits, frame: frame, onTap: onTap, onHold: onHold))
+        modifier(SentenceGestures(hits: hits, onTap: onTap, onHold: onHold))
     }
 }
 
 private struct SentenceGestures: ViewModifier {
     let hits: SentenceHitMap
-    let frame: CGRect
     let onTap: (UUID, CGPoint) -> Void
     let onHold: (UUID, CGPoint) -> Void
     @State private var holdCount = 0
@@ -172,27 +171,24 @@ private struct SentenceGestures: ViewModifier {
     func body(content: Content) -> some View {
         content
             .contentShape(Rectangle())
-            .gesture(SentenceHoldRecognizer { point in
-                guard let id = hits.sentence(at: point) else { return }
+            .gesture(SentenceHoldRecognizer { local, global in
+                guard let id = hits.sentence(at: local) else { return }
                 lastHold = .now
                 holdCount += 1
-                onHold(id, global(point))
+                onHold(id, global)
             })
-            .gesture(SentenceTapRecognizer { point in
+            .gesture(SentenceTapRecognizer { local, global in
                 // The finger lifting after a hold is not a tap.
-                guard Date.now.timeIntervalSince(lastHold) > 0.6, let id = hits.sentence(at: point) else { return }
-                onTap(id, global(point))
+                guard Date.now.timeIntervalSince(lastHold) > 0.6, let id = hits.sentence(at: local) else { return }
+                onTap(id, global)
             })
             .sensoryFeedback(.selection, trigger: holdCount)
-    }
-
-    private func global(_ local: CGPoint) -> CGPoint {
-        CGPoint(x: frame.minX + local.x, y: frame.minY + local.y)
     }
 }
 
 private struct SentenceHoldRecognizer: UIGestureRecognizerRepresentable {
-    let action: (CGPoint) -> Void
+    /// The touch in the Text's own space (to find the sentence) and in window space (to place the menu).
+    let action: (_ local: CGPoint, _ global: CGPoint) -> Void
 
     func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
         let recognizer = UILongPressGestureRecognizer()
@@ -202,17 +198,17 @@ private struct SentenceHoldRecognizer: UIGestureRecognizerRepresentable {
 
     func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
         guard recognizer.state == .began else { return }
-        action(context.converter.localLocation)
+        action(context.converter.localLocation, context.converter.location(in: .global))
     }
 }
 
 private struct SentenceTapRecognizer: UIGestureRecognizerRepresentable {
-    let action: (CGPoint) -> Void
+    let action: (_ local: CGPoint, _ global: CGPoint) -> Void
 
     func makeUIGestureRecognizer(context: Context) -> UITapGestureRecognizer { UITapGestureRecognizer() }
 
     func handleUIGestureRecognizerAction(_ recognizer: UITapGestureRecognizer, context: Context) {
         guard recognizer.state == .ended else { return }
-        action(context.converter.localLocation)
+        action(context.converter.localLocation, context.converter.location(in: .global))
     }
 }

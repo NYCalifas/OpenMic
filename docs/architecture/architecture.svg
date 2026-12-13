@@ -132,8 +132,8 @@
 <text x="190" y="486" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Typing-only clips skipped</text>
 <rect x="494" y="564" width="290" height="84" rx="10" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.75"/>
 <text x="508" y="590" font-size="15" font-weight="700" fill="#111827" text-anchor="start">FluidAudio diarizer</text>
-<text x="508" y="612" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Core ML segmentation + voice</text>
-<text x="508" y="630" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">embeddings, 10-min windows</text>
+<text x="508" y="612" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Core ML on Neural Engine + CPU</text>
+<text x="508" y="630" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">voice embeddings, 10-min windows</text>
 <rect x="812" y="564" width="290" height="84" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.75"/>
 <text x="826" y="590" font-size="15" font-weight="700" fill="#111827" text-anchor="start">Voice matcher</text>
 <text x="826" y="612" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Your voice: "Me" at &gt;= 0.72</text>
