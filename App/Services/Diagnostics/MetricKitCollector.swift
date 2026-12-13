@@ -20,15 +20,34 @@ import os
 final class MetricKitCollector {
     private(set) var log = HealthLog()
     private(set) var lastReportAt: Date?
+    /// Reports the user had seen when they last dismissed the Today card or left App health.
+    private(set) var seen: HealthSeen?
+    /// New memory closes, freezes and crashes for the card on Today (nil = nothing new).
+    var alert: HealthAlert? { log.alert(after: seen) }
 
     @ObservationIgnored private let directory: URL
     @ObservationIgnored private let subscriber = Subscriber()
+    @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let logger = Logger(subsystem: "app.openmic", category: "metrickit")
     private static let rawFileLimit = 40
 
-    init(directory: URL = URL.applicationSupportDirectory.appending(path: "Diagnostics", directoryHint: .isDirectory)) {
+    static let seenKey = "appHealthSeen"
+
+    /// Built after the first unlock (AppSession), so the settings below are readable.
+    init(directory: URL = URL.applicationSupportDirectory.appending(path: "Diagnostics", directoryHint: .isDirectory),
+         defaults: UserDefaults = .standard) {
         self.directory = directory
+        self.defaults = defaults
+        seen = (defaults.data(forKey: Self.seenKey)).flatMap { try? JSONDecoder().decode(HealthSeen.self, from: $0) }
         load()
+    }
+
+    /// Hides the Today card until iOS reports a new problem.
+    func markSeen() {
+        let mark = log.seenMark
+        guard mark != seen else { return }
+        seen = mark
+        defaults.set(try? JSONEncoder().encode(mark), forKey: Self.seenKey)
     }
 
     /// Subscribe and pick up anything iOS delivered while we weren't listening.

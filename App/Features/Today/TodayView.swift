@@ -42,6 +42,8 @@ struct GapMarker: View {
 
 struct TodayView: View {
     @Environment(RecordingCoordinator.self) private var coordinator
+    /// MetricKit reports, for the "OpenMic was closed for memory / froze" card.
+    @Environment(MetricKitCollector.self) private var health: MetricKitCollector?
     @Environment(\.modelContext) private var context
     @Query(filter: Conversation.todayPredicate(), sort: \Conversation.startedAt, order: .reverse)
     private var storedConversations: [Conversation]
@@ -59,6 +61,10 @@ struct TodayView: View {
             ScrollView {
                 VStack(spacing: 24) {
                     ListeningHero()
+
+                    if let health, let alert = health.alert {
+                        HealthAlertCard(collector: health, alert: alert)
+                    }
 
                     StatsRow(conversations: conversations)
 
