@@ -26,7 +26,13 @@ final class ModelGate: Sendable {
     private struct State: Sendable {
         var busy = false
         var waiters: [CheckedContinuation<Void, Never>] = []
+        var coolDownUntil: Date?
     }
+
+    /// After a request times out, background work pauses this long so abandoned requests can
+    /// drain instead of piling up on a slow or busy model (the iPhone's log on 2026-12-13 showed
+    /// hundreds of OpenMic requests in flight at once, each taking 76–140 s).
+    static let timeoutCoolDownSeconds: TimeInterval = 120
 
     private let state = OSAllocatedUnfairLock(initialState: State())
     private let processStart: Date
@@ -40,11 +46,23 @@ final class ModelGate: Sendable {
         max(0, Self.launchSettleSeconds - now.timeIntervalSince(processStart))
     }
 
+    /// Seconds left of the pause after a timeout (0 when none).
+    func coolDownRemaining(now: Date = .now) -> TimeInterval {
+        state.withLock { $0.coolDownUntil }.map { max(0, $0.timeIntervalSince(now)) } ?? 0
+    }
+
+    /// Called when a request ran out of time: background work waits `timeoutCoolDownSeconds`.
+    func noteTimeout(now: Date = .now) {
+        state.withLock { $0.coolDownUntil = now.addingTimeInterval(Self.timeoutCoolDownSeconds) }
+    }
+
     /// Waits for this caller's turn. Every successful `acquire` must be paired with one `release`.
     func acquire(_ priority: Priority) async throws {
         if priority == .background {
             let remaining = launchSettleRemaining()
             if remaining > 0 { try await Task.sleep(for: .seconds(remaining)) }
+            let coolDown = coolDownRemaining()
+            if coolDown > 0 { try await Task.sleep(for: .seconds(coolDown)) }
         }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let runNow = state.withLock { gate -> Bool in
@@ -100,6 +118,7 @@ final class ModelGate: Sendable {
                     try? await Task.sleep(for: .seconds(seconds))
                     guard !Task.isCancelled else { return }
                     worker.cancel()
+                    ModelGate.shared.noteTimeout()
                     finish(.failure(ModelTimeout(seconds: seconds)))
                 }
                 tasks.withLock { $0 = [worker, timer] }

@@ -101,4 +101,13 @@ struct ModelGateTests {
         }
         #expect(waited < .seconds(1))
     }
+
+    @Test func backgroundWorkPausesAfterATimeout() {
+        let gate = ModelGate(processStart: .distantPast)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(gate.coolDownRemaining(now: now) == 0)
+        gate.noteTimeout(now: now)
+        #expect(gate.coolDownRemaining(now: now.addingTimeInterval(20)) == 100)
+        #expect(gate.coolDownRemaining(now: now.addingTimeInterval(200)) == 0)
+    }
 }
