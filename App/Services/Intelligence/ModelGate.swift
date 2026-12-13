@@ -71,6 +71,55 @@ final class ModelGate: Sendable {
         next?.resume()
     }
 
+    /// Runs one model request, but gives up after `seconds`.
+    ///
+    /// Bug 2026-12-13 (Re-transcribe stuck at 100%): nothing limited how long a request could
+    /// take, so one that never returned kept the gate busy and every summary, cleanup and
+    /// Re-transcribe waited behind it until the app was restarted. On timeout the request is
+    /// cancelled and the caller gets an error right away, even if the request ignores
+    /// cancellation, so the caller's `release()` always runs.
+    static func withDeadline<T: Sendable>(seconds: TimeInterval,
+                                          _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        let pending = OSAllocatedUnfairLock<CheckedContinuation<T, any Error>?>(initialState: nil)
+        let tasks = OSAllocatedUnfairLock<[Task<Void, Never>]>(initialState: [])
+        @Sendable func finish(_ result: Result<T, any Error>) {
+            let continuation = pending.withLock { stored -> CheckedContinuation<T, any Error>? in
+                defer { stored = nil }
+                return stored
+            }
+            continuation?.resume(with: result)
+        }
+        defer { tasks.withLock { $0 }.forEach { $0.cancel() } }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<T, any Error>) in
+                pending.withLock { $0 = continuation }
+                let worker = Task {
+                    do { finish(.success(try await work())) } catch { finish(.failure(error)) }
+                }
+                let timer = Task {
+                    try? await Task.sleep(for: .seconds(seconds))
+                    guard !Task.isCancelled else { return }
+                    worker.cancel()
+                    finish(.failure(ModelTimeout(seconds: seconds)))
+                }
+                tasks.withLock { $0 = [worker, timer] }
+                if Task.isCancelled {           // cancelled before the tasks existed
+                    worker.cancel(); timer.cancel()
+                    finish(.failure(CancellationError()))
+                }
+            }
+        } onCancel: {
+            tasks.withLock { $0 }.forEach { $0.cancel() }
+            finish(.failure(CancellationError()))
+        }
+    }
+
+    /// A model request took longer than its deadline.
+    struct ModelTimeout: Error, LocalizedError {
+        let seconds: TimeInterval
+        var errorDescription: String? { "Apple Intelligence didn't answer within \(Int(seconds)) seconds." }
+    }
+
     /// When this process started (from the kernel), so the settle time counts from launch,
     /// not from the first model call.
     static func processStartDate() -> Date {

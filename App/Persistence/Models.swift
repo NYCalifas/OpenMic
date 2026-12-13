@@ -84,6 +84,10 @@ final class Conversation {
     var transcriptionEngineRaw: String?
     /// Re-transcribe was asked for and waits for the charger (Settings › Transcripts or the ••• menu).
     var retranscribeRequestedAt: Date?
+    /// The new transcript is saved but cleanup and the summary still need redoing. Set so that a
+    /// Re-transcribe cut off by the app closing finishes next time instead of leaving the old
+    /// summary on the new transcript (bug 2026-12-13).
+    var retranscribeFinishPending: Bool = false
     /// RetranscribeUndo JSON of the transcript before the last Re-transcribe (Undo).
     @Attribute(.externalStorage) var previousTranscript: Data?
 

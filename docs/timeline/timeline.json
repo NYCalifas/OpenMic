@@ -474,6 +474,16 @@
       ]
     },
     {
+      "stage": "next",
+      "status": "next",
+      "when": "Bug fix",
+      "title": "Re-transcribe moves again",
+      "detail": [
+        "Shows each step, no fake 100%",
+        "AI requests time out"
+      ]
+    },
+    {
       "stage": "roadmap",
       "status": "later",
       "when": "Backlog",
