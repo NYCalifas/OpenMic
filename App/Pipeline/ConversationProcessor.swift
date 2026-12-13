@@ -208,7 +208,15 @@ final class ConversationProcessor {
     }
 
     /// Transcribe queued audio, then label, summarize and index closed conversations.
+    /// While charging, waiting Re-transcribes follow.
     func processAll() async {
+        await processNewAudio()
+        // Outside `isProcessing` (bug 2026-12-13): running the whole Re-transcribe queue inside it
+        // held up new conversations until every waiting one was done.
+        if deps.conditions.isCharging, !Task.isCancelled { await runRetranscribeQueue() }
+    }
+
+    private func processNewAudio() async {
         guard !isProcessing else { return }
         isProcessing = true
         defer { isProcessing = false; refreshPendingCount() }
@@ -219,7 +227,6 @@ final class ConversationProcessor {
             try await processQueue()
             announce(queueNotice(paused: false))
             await retryWaitingSummaries()
-            if deps.conditions.isCharging { await runRetranscribeQueue(fromProcessing: true) }
         } catch is CancellationError {
             log.info("Processing cancelled (will resume next time)")
             announce(queueNotice(paused: true))
@@ -635,9 +642,12 @@ final class ConversationProcessor {
 
     // MARK: Re-transcribe
 
-    /// The conversation being re-transcribed now and how far along it is (0...1).
-    private(set) var retranscribing: (id: UUID, fraction: Double)?
+    /// The conversation being re-transcribed now, which step it's on and how far along.
+    private(set) var retranscribing: ReprocessProgress?
     private var isRetranscribing = false
+    /// The conversation "Redo older conversations" is working on, so Re-transcribe doesn't
+    /// replace its lines at the same time.
+    private var redoingID: UUID?
 
     /// Conversations that still have their audio, so they can be re-transcribed.
     func retranscribeCandidates() -> [Conversation] {
@@ -674,15 +684,26 @@ final class ConversationProcessor {
     }
 
     func cancelRetranscribe(_ conversation: Conversation) {
-        conversation.retranscribeRequestedAt = nil
+        guard conversation.id != retranscribing?.id else { return }    // it's nearly done; let it finish
+        dropFromRetranscribeQueue(conversation)
         save()
     }
 
     func cancelAllRetranscribes() {
-        for conversation in (try? context.fetch(retranscribeQueueDescriptor())) ?? [] {
-            conversation.retranscribeRequestedAt = nil
+        for conversation in (try? context.fetch(retranscribeQueueDescriptor())) ?? [] where conversation.id != retranscribing?.id {
+            dropFromRetranscribeQueue(conversation)
         }
         save()
+    }
+
+    /// A conversation whose new transcript is already in but whose summary isn't redone goes to
+    /// "Redo older conversations" (Settings › Transcripts), so it isn't left half-finished.
+    private func dropFromRetranscribeQueue(_ conversation: Conversation) {
+        if conversation.retranscribeFinishPending {
+            conversation.retranscribeFinishPending = false
+            conversation.summaryCheckedAt = nil
+        }
+        conversation.retranscribeRequestedAt = nil
     }
 
     private func startRetranscribingIfCharging() {
@@ -694,25 +715,33 @@ final class ConversationProcessor {
     }
 
     /// Works through the queue, newest first, while the iPhone stays on the charger.
-    func runRetranscribeQueue(fromProcessing: Bool = false) async {
+    /// New audio goes first: between conversations it waits while new conversations are processed.
+    func runRetranscribeQueue() async {
         guard !isRetranscribing else { return }
         isRetranscribing = true
         defer { isRetranscribing = false }
-        let total = retranscribeQueueCount()
         var done = 0, failed = 0
         while !Task.isCancelled, deps.conditions.isCharging, !deps.conditions.thermalIsSerious {
-            // New audio first: re-transcribing never holds up today's conversations.
-            while !fromProcessing, isProcessing, !Task.isCancelled { try? await Task.sleep(for: .seconds(5)) }
-            guard let next = try? context.fetch(retranscribeQueueDescriptor()).first else {
-                announce(ProcessingNotice(job: .retranscribe, total: done + failed, done: done, failed: failed))
-                return
+            while isProcessing, !Task.isCancelled { try? await Task.sleep(for: .seconds(5)) }
+            let queue = (try? context.fetch(retranscribeQueueDescriptor())) ?? []
+            guard !queue.isEmpty else { break }
+            guard let next = queue.first(where: { $0.id != redoingID }) else {
+                try? await Task.sleep(for: .seconds(5))      // Redo is on the only one left
+                continue
             }
-            if await retranscribe(next) { done += 1 } else { failed += 1; next.retranscribeRequestedAt = nil; save() }
+            let number = done + failed + 1
+            if await retranscribe(next, number: number, total: done + failed + queue.count) {
+                done += 1
+            } else {
+                failed += 1
+                dropFromRetranscribeQueue(next)
+                save()
+            }
         }
         let left = retranscribeQueueCount()
         if left > 0 { deps.background.scheduleProcessing() }
         if done + failed > 0 {
-            announce(ProcessingNotice(job: .retranscribe, total: max(total, done + failed + left), done: done,
+            announce(ProcessingNotice(job: .retranscribe, total: done + failed + left, done: done,
                                       failed: failed, paused: left > 0))
         }
     }
@@ -725,19 +754,51 @@ final class ConversationProcessor {
     /// Transcribes the kept audio again with the engine in Settings, then redoes cleanup,
     /// summary, to-dos and search. Edited lines, speaker names and pins are kept, and the
     /// old transcript is saved for Undo. Returns false if it couldn't run.
+    ///
+    /// The steps are shown as they happen (bug 2026-12-13: the bar used to say 100% after the
+    /// listening pass while cleanup and the summary still had many minutes to go).
     @discardableResult
-    func retranscribe(_ conversation: Conversation) async -> Bool {
-        guard !conversation.isGone, conversation.canRetranscribe else { return false }
-        let id = conversation.id
-        retranscribing = (id, 0)
+    func retranscribe(_ conversation: Conversation, number: Int = 1, total: Int = 1) async -> Bool {
+        guard !conversation.isGone, conversation.retranscribeFinishPending || conversation.canRetranscribe else { return false }
+        retranscribing = ReprocessProgress(id: conversation.id, number: number, total: total)
         defer { retranscribing = nil }
+        if !conversation.retranscribeFinishPending {
+            guard await replaceTranscript(of: conversation) else { return false }
+        }
+        guard !conversation.isGone else { return false }
 
+        // Speakers carry over by time; a conversation that never had them gets a first try.
+        if !conversation.segments.contains(where: { $0.speakerKey != nil }) {
+            retranscribing?.step = .speakers
+            await labelSpeakers(in: conversation)
+        }
+        retranscribing?.step = .cleanup
+        await cleanTranscript(of: conversation) { part, parts in
+            self.retranscribing?.part = part
+            self.retranscribing?.parts = parts
+        }
+        retranscribing?.step = .summary
+        retranscribing?.part = 0
+        retranscribing?.parts = 0
+        await summarize(conversation)        // keeps pins and to-dos; re-indexes Ask
+        // Cut off (the background time ran out): it stays queued and finishes next time.
+        guard !Task.isCancelled else { save(); return true }
+        conversation.retranscribeFinishPending = false
+        conversation.retranscribeRequestedAt = nil
+        save()
+        return true
+    }
+
+    /// Listens to the kept audio again and swaps in the new lines. The old transcript is kept for Undo.
+    /// Leaves the conversation marked `retranscribeFinishPending` for the remaining steps.
+    private func replaceTranscript(of conversation: Conversation) async -> Bool {
         let clips = conversation.audioClips.sorted { $0.startedAt < $1.startedAt }
         let windows = SpeakerWindows.plan(clips.map { (id: $0, duration: $0.endedAt.timeIntervalSince($0.startedAt)) },
                                           maxDuration: Self.diarizationWindow)
         let hints = recognitionHints(for: conversation)
         var heard: [Retranscription.NewLine] = []
         var usedWhisper = false
+        retranscribing?.parts = windows.count
         do {
             for (number, window) in windows.enumerated() {
                 try Task.checkCancellation()
@@ -762,7 +823,8 @@ final class ConversationProcessor {
                     heard.append(.init(start: start, end: max(start, end), text: line.text))
                     usedWhisper = usedWhisper || line.engine == .whisper
                 }
-                retranscribing = (id, Double(number + 1) / Double(max(windows.count, 1)))
+                retranscribing?.part = number + 1
+                retranscribing?.parts = windows.count
             }
         } catch {
             log.error("Re-transcribe failed: \(error.localizedDescription)")
@@ -781,7 +843,6 @@ final class ConversationProcessor {
             .init(start: $0.startedAt, end: $0.endedAt, text: $0.text, speakerKey: $0.speakerKey,
                   isUserEdited: $0.isUserEdited)
         }, new: heard)
-        let hadSpeakers = old.contains { $0.speakerKey != nil }
         old.forEach { context.delete($0) }
         save()
         for line in merged {
@@ -799,11 +860,7 @@ final class ConversationProcessor {
         }
         conversation.previousTranscript = snapshot.encoded()
         conversation.transcriptionEngineRaw = (usedWhisper ? TranscriptionEngine.whisper : .apple).rawValue
-        conversation.retranscribeRequestedAt = nil
-        save()
-        if !hadSpeakers { await labelSpeakers(in: conversation) }
-        await cleanTranscript(of: conversation)
-        await summarize(conversation)        // keeps pins and to-dos; re-indexes Ask
+        conversation.retranscribeFinishPending = true
         save()
         return true
     }
@@ -825,6 +882,8 @@ final class ConversationProcessor {
         }
         conversation.transcriptionEngineRaw = snapshot.engine.rawValue
         conversation.previousTranscript = nil
+        conversation.retranscribeFinishPending = false
+        conversation.retranscribeRequestedAt = nil
         save()
         await summarize(conversation)
         save()
@@ -835,7 +894,8 @@ final class ConversationProcessor {
     /// Tidies the transcript with the surrounding lines as context (Settings › Transcripts).
     /// What was heard is kept in `originalText`; lines the user edited or restored are left alone.
     /// Each result must pass `TranscriptCleanup.accept`, so cleanup can't rewrite a line.
-    func cleanTranscript(of conversation: Conversation) async {
+    /// `progress` gets (windows done, windows) as it goes.
+    func cleanTranscript(of conversation: Conversation, progress: (Int, Int) -> Void = { _, _ in }) async {
         let mode = deps.settings.transcriptCleanup
         guard mode != .asHeard, let cleaner = deps.cleaner, deps.summarizer.isAvailable else { return }
         let segments = conversation.orderedSegments
@@ -849,8 +909,10 @@ final class ConversationProcessor {
                                text: heard))
         }
         let hints = recognitionHints(for: conversation)
-        for window in TranscriptCleanup.windows(lines) {
-            guard !Task.isCancelled else { return }
+        let windows = TranscriptCleanup.windows(lines)
+        for (done, window) in windows.enumerated() {
+            guard !Task.isCancelled, !conversation.isGone else { return }
+            progress(done, windows.count)
             let results: [Int: String]
             do {
                 results = try await cleaner.clean(window, mode: mode, hints: hints)
@@ -880,14 +942,29 @@ final class ConversationProcessor {
     }
 
     /// Cleans up and re-summarizes older conversations, newest first. Pins, edits and to-dos are kept.
-    func redoAccuracy(progress: (Int, Int) -> Void) async {
-        let conversations = ((try? context.fetch(accuracyRedoDescriptor())) ?? []).filter { !$0.segments.isEmpty }
+    /// Conversations waiting for Re-transcribe are left to it, since it does the same steps on the
+    /// new transcript (bug 2026-12-13: both jobs worked on the same conversation at once).
+    func redoAccuracy(progress: (ReprocessProgress) -> Void) async {
+        let conversations = ((try? context.fetch(accuracyRedoDescriptor())) ?? [])
+            .filter { !$0.segments.isEmpty && $0.retranscribeRequestedAt == nil }
+        defer { redoingID = nil }
         for (index, conversation) in conversations.enumerated() {
             guard !Task.isCancelled, deps.summarizer.isAvailable else {
                 return announce(ProcessingNotice(job: .redoAccuracy, total: conversations.count, done: index, paused: true))
             }
-            progress(index + 1, conversations.count)
-            await cleanTranscript(of: conversation)
+            guard !conversation.isGone, conversation.retranscribeRequestedAt == nil else { continue }
+            redoingID = conversation.id
+            var step = ReprocessProgress(id: conversation.id, number: index + 1, total: conversations.count, step: .cleanup)
+            progress(step)
+            await cleanTranscript(of: conversation) { part, parts in
+                step.part = part
+                step.parts = parts
+                progress(step)
+            }
+            step.step = .summary
+            step.part = 0
+            step.parts = 0
+            progress(step)
             await summarize(conversation)
             save()
         }
@@ -1292,7 +1369,10 @@ final class ConversationProcessor {
         save()
     }
 
+    /// A title from the first words, for a conversation that has never been summarized.
+    /// A redo that fails (Re-transcribe, Redo, a timed-out request) keeps the summary's title.
     private func applyFallbackTitle(to conversation: Conversation) {
+        guard conversation.summaryItems.isEmpty, conversation.summary.isEmpty else { return }
         let words = conversation.plainTranscript.split(whereSeparator: \.isWhitespace).prefix(6)
         conversation.title = words.joined(separator: " ") + (words.count == 6 ? "…" : "")
     }

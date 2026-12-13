@@ -26,7 +26,13 @@ final class ModelGate: Sendable {
     private struct State: Sendable {
         var busy = false
         var waiters: [CheckedContinuation<Void, Never>] = []
+        var coolDownUntil: Date?
     }
+
+    /// After a request times out, background work pauses this long so abandoned requests can
+    /// drain instead of piling up on a slow or busy model (the iPhone's log on 2026-12-13 showed
+    /// hundreds of OpenMic requests in flight at once, each taking 76–140 s).
+    static let timeoutCoolDownSeconds: TimeInterval = 120
 
     private let state = OSAllocatedUnfairLock(initialState: State())
     private let processStart: Date
@@ -40,11 +46,23 @@ final class ModelGate: Sendable {
         max(0, Self.launchSettleSeconds - now.timeIntervalSince(processStart))
     }
 
+    /// Seconds left of the pause after a timeout (0 when none).
+    func coolDownRemaining(now: Date = .now) -> TimeInterval {
+        state.withLock { $0.coolDownUntil }.map { max(0, $0.timeIntervalSince(now)) } ?? 0
+    }
+
+    /// Called when a request ran out of time: background work waits `timeoutCoolDownSeconds`.
+    func noteTimeout(now: Date = .now) {
+        state.withLock { $0.coolDownUntil = now.addingTimeInterval(Self.timeoutCoolDownSeconds) }
+    }
+
     /// Waits for this caller's turn. Every successful `acquire` must be paired with one `release`.
     func acquire(_ priority: Priority) async throws {
         if priority == .background {
             let remaining = launchSettleRemaining()
             if remaining > 0 { try await Task.sleep(for: .seconds(remaining)) }
+            let coolDown = coolDownRemaining()
+            if coolDown > 0 { try await Task.sleep(for: .seconds(coolDown)) }
         }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let runNow = state.withLock { gate -> Bool in
@@ -69,6 +87,56 @@ final class ModelGate: Sendable {
             return gate.waiters.removeFirst()
         }
         next?.resume()
+    }
+
+    /// Runs one model request, but gives up after `seconds`.
+    ///
+    /// Bug 2026-12-13 (Re-transcribe stuck at 100%): nothing limited how long a request could
+    /// take, so one that never returned kept the gate busy and every summary, cleanup and
+    /// Re-transcribe waited behind it until the app was restarted. On timeout the request is
+    /// cancelled and the caller gets an error right away, even if the request ignores
+    /// cancellation, so the caller's `release()` always runs.
+    static func withDeadline<T: Sendable>(seconds: TimeInterval,
+                                          _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        let pending = OSAllocatedUnfairLock<CheckedContinuation<T, any Error>?>(initialState: nil)
+        let tasks = OSAllocatedUnfairLock<[Task<Void, Never>]>(initialState: [])
+        @Sendable func finish(_ result: Result<T, any Error>) {
+            let continuation = pending.withLock { stored -> CheckedContinuation<T, any Error>? in
+                defer { stored = nil }
+                return stored
+            }
+            continuation?.resume(with: result)
+        }
+        defer { tasks.withLock { $0 }.forEach { $0.cancel() } }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<T, any Error>) in
+                pending.withLock { $0 = continuation }
+                let worker = Task {
+                    do { finish(.success(try await work())) } catch { finish(.failure(error)) }
+                }
+                let timer = Task {
+                    try? await Task.sleep(for: .seconds(seconds))
+                    guard !Task.isCancelled else { return }
+                    worker.cancel()
+                    ModelGate.shared.noteTimeout()
+                    finish(.failure(ModelTimeout(seconds: seconds)))
+                }
+                tasks.withLock { $0 = [worker, timer] }
+                if Task.isCancelled {           // cancelled before the tasks existed
+                    worker.cancel(); timer.cancel()
+                    finish(.failure(CancellationError()))
+                }
+            }
+        } onCancel: {
+            tasks.withLock { $0 }.forEach { $0.cancel() }
+            finish(.failure(CancellationError()))
+        }
+    }
+
+    /// A model request took longer than its deadline.
+    struct ModelTimeout: Error, LocalizedError {
+        let seconds: TimeInterval
+        var errorDescription: String? { "Apple Intelligence didn't answer within \(Int(seconds)) seconds." }
     }
 
     /// When this process started (from the kernel), so the settle time counts from launch,

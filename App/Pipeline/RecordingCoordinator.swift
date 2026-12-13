@@ -219,7 +219,7 @@ final class RecordingCoordinator {
     func commitEdits(to conversation: Conversation) { processor.commitEdits(to: conversation) }
 
     // Re-transcribe (Settings › Transcripts and the conversation ••• menu)
-    var retranscribing: (id: UUID, fraction: Double)? { processor.retranscribing }
+    var retranscribing: ReprocessProgress? { processor.retranscribing }
     func retranscribeCandidates() -> [Conversation] { processor.retranscribeCandidates() }
     func retranscribeQueueCount() -> Int { processor.retranscribeQueueCount() }
     func requestRetranscribe(_ conversation: Conversation) { processor.requestRetranscribe(conversation) }
@@ -285,7 +285,7 @@ final class RecordingCoordinator {
     }
     func olderSummaryCount() -> Int { processor.olderSummaryCount() }
     func accuracyRedoCount() -> Int { processor.accuracyRedoCount() }
-    func redoAccuracy(progress: (Int, Int) -> Void) async { await processor.redoAccuracy(progress: progress) }
+    func redoAccuracy(progress: (ReprocessProgress) -> Void) async { await processor.redoAccuracy(progress: progress) }
     func updateOlderSummaries(progress: (Int, Int) -> Void) async { await processor.updateOlderSummaries(progress: progress) }
     /// The user picked a type from the badge: rewrite the summary in that format.
     func setKind(_ kind: ConversationKind, for conversation: Conversation) async {
@@ -473,6 +473,7 @@ final class RecordingCoordinator {
         Task {
             await processor.upgradeLegacySummaries()      // once per launch, embeddings off the main thread
             if shouldProcess { await processor.processIfAllowed() }
+            chargerChanged()      // on the charger: carry on with waiting Re-transcribes after a relaunch
         }
     }
 

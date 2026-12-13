@@ -211,6 +211,13 @@ enum ModelFactory {
 
     static func endRequest() { ModelGate.shared.release() }
 
+    /// Longest one background request (a cleanup window, a summary pass, a check batch) may take.
+    /// They usually take 5–60 s on device; past this the request is treated as stuck and dropped,
+    /// so it can't hold up every other summary and Re-transcribe (bug 2026-12-13).
+    static let backgroundTimeout: TimeInterval = 180
+    /// Ask: the user is waiting.
+    static let userTimeout: TimeInterval = 90
+
     static func session(instructions: String, tools: [any Tool] = []) -> LanguageModelSession {
         switch effective {
         case .privateCloud:
@@ -331,8 +338,11 @@ struct FoundationModelsSummarizer: Summarizing {
                 let prompt = (story.isEmpty ? "" : "Story so far (earlier parts, for context only):\n\(story)\n\n")
                     + "Write terse bullet notes of facts, decisions and who committed to what in this part of a conversation. "
                     + "Name who said or promised each thing. End each note with the [n] line numbers it comes from:\n\n\(slice)"
-                let response = try await ModelFactory.session(instructions: Self.instructions).respond(to: prompt)
-                notes.append(response.content)
+                let instructions = Self.instructions
+                let note = try await ModelGate.withDeadline(seconds: ModelFactory.backgroundTimeout) {
+                    try await ModelFactory.session(instructions: instructions).respond(to: prompt).content
+                }
+                notes.append(note)
             }
             text = "Notes from a long conversation, in order:\n" + notes.joined(separator: "\n")
         }
@@ -344,17 +354,19 @@ struct FoundationModelsSummarizer: Summarizing {
         }
         try await ModelFactory.beginRequest(.background)
         defer { ModelFactory.endRequest() }
-        let session = ModelFactory.session(instructions: Self.instructions)
+        let instructions = Self.instructions
         switch context.kind {
         case .meeting:
-            let digest = try await session.respond(
-                to: "\(header)\n\nWrite meeting minutes for this work meeting transcript:\n\n\(text)",
-                generating: MeetingDigest.self).content
+            let prompt = "\(header)\n\nWrite meeting minutes for this work meeting transcript:\n\n\(text)"
+            let digest = try await ModelGate.withDeadline(seconds: ModelFactory.backgroundTimeout) {
+                try await ModelFactory.session(instructions: instructions).respond(to: prompt, generating: MeetingDigest.self).content
+            }
             return Self.makeDigest(digest)
         case .everyday:
-            let digest = try await session.respond(
-                to: "\(header)\n\nSummarize this everyday conversation (not a meeting) as a short gist:\n\n\(text)",
-                generating: GistDigest.self).content
+            let prompt = "\(header)\n\nSummarize this everyday conversation (not a meeting) as a short gist:\n\n\(text)"
+            let digest = try await ModelGate.withDeadline(seconds: ModelFactory.backgroundTimeout) {
+                try await ModelFactory.session(instructions: instructions).respond(to: prompt, generating: GistDigest.self).content
+            }
             return Self.makeDigest(digest)
         }
     }
@@ -446,9 +458,12 @@ extension FoundationModelsSummarizer {
             try await ModelFactory.beginRequest(.background)
             defer { ModelFactory.endRequest() }
             do {
-                let response = try await ModelFactory.session(instructions: Self.cueInstructions)
-                    .respond(to: "Mark the meeting start and end lines:\n\n\(slice)", generating: MeetingCueGuesses.self)
-                for guess in response.content.cues {
+                let instructions = Self.cueInstructions
+                let prompt = "Mark the meeting start and end lines:\n\n\(slice)"
+                let guesses = try await ModelGate.withDeadline(seconds: ModelFactory.backgroundTimeout) {
+                    try await ModelFactory.session(instructions: instructions).respond(to: prompt, generating: MeetingCueGuesses.self).content
+                }
+                for guess in guesses.cues {
                     if let kind = MeetingCueKind(rawValue: guess.kind) { result[guess.line] = kind }
                 }
             } catch let error as LanguageModelSession.GenerationError {
@@ -485,7 +500,7 @@ struct FoundationModelsRecallAnswerer: RecallAnswering {
         }.joined(separator: "\n\n")
         let earlier = history.map { "Q: \($0.question)\nA: \($0.answer)" }.joined(separator: "\n")
 
-        let session = ModelFactory.session(instructions: """
+        let instructions = """
         You help the user remember things from their own past conversations.
         Excerpts are labeled by speaker; "Me" is the user. Talk to the user as "you" ("you had 3 conversations").
         Say who said what. Use plain text without Markdown.
@@ -498,7 +513,7 @@ struct FoundationModelsRecallAnswerer: RecallAnswering {
         For to-dos, counts ("how many", "how often"), lists ("all my…") or who the user talks with,
         call the lookup tools: they cover every stored conversation, not just these excerpts.
         Today is \(Date.now.formatted(date: .complete, time: .omitted)).
-        """, tools: [FindTodosTool(facts: facts), FindConversationsTool(facts: facts), PeopleTool(facts: facts)])
+        """
         // Counts and lists are answered from complete data up front (the model may skip tools).
         let lookup = StructuredLookup.run(for: question, facts: facts)
             .map { "Complete lookup from all stored conversations (trust this for counts and lists):\n\($0)\n\n" } ?? ""
@@ -508,8 +523,12 @@ struct FoundationModelsRecallAnswerer: RecallAnswering {
         try await ModelFactory.beginRequest(.userInitiated)
         defer { ModelFactory.endRequest() }
         do {
-            let response = try await session.respond(to: prompt, generating: RecallResponse.self)
-            return (response.content.answer, response.content.citedExcerpts)
+            let response = try await ModelGate.withDeadline(seconds: ModelFactory.userTimeout) {
+                let tools: [any Tool] = [FindTodosTool(facts: facts), FindConversationsTool(facts: facts), PeopleTool(facts: facts)]
+                return try await ModelFactory.session(instructions: instructions, tools: tools)
+                    .respond(to: prompt, generating: RecallResponse.self).content
+            }
+            return (response.answer, response.citedExcerpts)
         } catch let error as LanguageModelSession.GenerationError {
             throw ModelFactory.userFacing(error)
         } catch {
@@ -645,9 +664,11 @@ extension FoundationModelsSummarizer {
             do {
                 try await ModelFactory.beginRequest(.background)
                 defer { ModelFactory.endRequest() }
-                let response = try await ModelFactory.session(instructions: checkInstructions)
-                    .respond(to: prompt, generating: StatementVerdicts.self)
-                for verdict in response.content.verdicts where (start..<end).contains(verdict.index) {
+                let instructions = checkInstructions, batch = prompt
+                let response = try await ModelGate.withDeadline(seconds: ModelFactory.backgroundTimeout) {
+                    try await ModelFactory.session(instructions: instructions).respond(to: batch, generating: StatementVerdicts.self).content
+                }
+                for verdict in response.verdicts where (start..<end).contains(verdict.index) {
                     guard let kind = SummaryCheck.Verdict(rawValue: verdict.verdict) else { continue }
                     results.append(.init(index: verdict.index, verdict: kind, corrected: verdict.corrected))
                 }

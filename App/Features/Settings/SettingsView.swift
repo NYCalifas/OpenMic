@@ -36,7 +36,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.transcriptCleanup) private var cleanup: TranscriptCleanupMode = .default
     @AppStorage(SettingsKey.checkSummaries) private var checkSummaries = true
     @State private var redoCount = 0
-    @State private var redoing: (done: Int, total: Int)?
+    @State private var redoing: ReprocessProgress?
     @State private var updatingOlder: (done: Int, total: Int)?
     @State private var settingUpVoice = false
     @State private var confirmDeleteVoice = false
@@ -270,15 +270,19 @@ struct SettingsView: View {
                         }
                         if let redoing {
                             HStack {
-                                Text("Redoing \(redoing.done) of \(redoing.total)…")
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Redoing \(redoing.number) of \(redoing.total)")
+                                    Text(redoing.detail).font(.caption)
+                                }
                                 Spacer()
                                 ProgressView()
                             }
                             .foregroundStyle(.secondary)
+                            .accessibilityElement(children: .combine)
                         } else if redoCount > 0 {
                             Button("Redo \(redoCount) Older \(redoCount == 1 ? "Conversation" : "Conversations")") {
                                 Task {
-                                    await coordinator.redoAccuracy { done, total in redoing = (done, total) }
+                                    await coordinator.redoAccuracy { redoing = $0 }
                                     redoing = nil
                                     redoCount = coordinator.accuracyRedoCount()
                                 }
