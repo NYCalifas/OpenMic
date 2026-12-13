@@ -15,7 +15,7 @@ import SwiftData
 @MainActor
 enum PerfLibrary {
     static let longTitle = "Perf: 1-hour planning meeting"
-    static let vectorSize = 384
+    nonisolated static let vectorSize = 384
 
     struct Seeded {
         let long: Conversation

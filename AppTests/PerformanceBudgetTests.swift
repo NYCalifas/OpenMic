@@ -15,7 +15,7 @@ import Testing
 /// for anything that runs on a tap, and below 100 ms for anything that opens a screen.
 @MainActor
 @Suite("Performance budgets", .serialized)
-struct PerformanceBudgetTests {
+final class PerformanceBudgetTests {
     /// Re-opened store with the perf library in it. Kept alive for the whole test.
     private let container: ModelContainer
     private let context: ModelContext
@@ -32,6 +32,13 @@ struct PerformanceBudgetTests {
         // A fresh container: nothing is cached in memory, like opening the app.
         container = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: storeURL))
         context = container.mainContext
+    }
+
+    deinit {
+        // Remove the test database and its journal files (~5 MB per test).
+        for suffix in ["", "-wal", "-shm"] {
+            try? FileManager.default.removeItem(atPath: storeURL.path + suffix)
+        }
     }
 
     private func longConversation() throws -> Conversation {
@@ -88,7 +95,8 @@ struct PerformanceBudgetTests {
 
     // MARK: Ask
 
-    /// Ask: find the best passages across the whole library.
+    /// Ask: find the best passages across the whole library. Runs off the main thread in the
+    /// app (see RecallEngineTests.searchRunsOffTheMainThread); this is how long the answer waits.
     @Test func askRetrieve() throws {
         let engine = RecallEngine(context: context, embedder: PerfEmbedder(), answerer: FakeAnswerer())
         let result = Perf.measure("ask retrieve", runs: 5) {
@@ -99,12 +107,14 @@ struct PerformanceBudgetTests {
     }
 }
 
-/// Budgets (iPhone 15 Pro simulator). Tighten them as fixes land; never loosen one to pass.
+/// Budgets (iPhone 15 Pro simulator on a Mac, about 2-3× faster than the phone).
+/// Baseline 2026-12-13: open 1-hour conversation 11-21 ms, Library 23-30 ms, Today to-dos
+/// 16-29 ms, Ask 255-353 ms. Tighten them as fixes land; never loosen one to pass.
 enum PerfBudget {
     static let tapMS = 2.0
-    static let openConversationMS = 250.0
-    static let openConversationMemoryMB = 60.0
-    static let listMS = 150.0
+    static let openConversationMS = 60.0
+    static let openConversationMemoryMB = 30.0
+    static let listMS = 60.0
     static let askRetrieveMS = 400.0
     static let askRetrieveMemoryMB = 80.0
 }

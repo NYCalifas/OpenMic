@@ -2,7 +2,7 @@ import Foundation
 import OpenMicCore
 import SwiftData
 
-struct RecallSource: Identifiable, Hashable {
+struct RecallSource: Identifiable, Hashable, Sendable {
     let id: UUID              // MemoryChunk id
     let conversationID: UUID?
     let conversationTitle: String
@@ -43,8 +43,7 @@ struct RecallEngine {
 
     func ask(_ question: String, history: [RecallTurn] = []) async throws -> RecallResult {
         let query = FollowUp.retrievalQuery(question, previous: history.last?.question)
-        let (sources, scope) = try retrieve(query)
-        let facts = (try? self.facts()) ?? []
+        let (sources, scope, facts) = try await searchOffMain(query)
         guard answerer.isAvailable else {
             let answer = sources.isEmpty ? "I couldn't find anything about that in your conversations yet."
                                          : "Here are the most relevant moments I found."
@@ -79,10 +78,32 @@ struct RecallEngine {
 
     static let notAnswered = "I couldn't answer that from your conversations. These are the closest moments I found."
 
+    /// The search and the lookups run on their own database connection, off the main thread.
+    /// Scoring every stored passage took 250-350 ms on a 300-conversation library (iPhone 15 Pro
+    /// simulator, 2026-12-13), which froze the Ask screen while it ran.
+    private func searchOffMain(_ query: String) async throws
+        -> (sources: [RecallSource], scope: String, facts: [ConversationFact]) {
+        if context.hasChanges { try? context.save() }      // search what's on screen right now
+        let container = context.container, embedder = embedder, ranker = ranker, flags = flags, now = now()
+        return try await Task.detached(priority: .userInitiated) {
+            let background = ModelContext(container)
+            let (sources, scope) = try Self.search(query, in: background, embedder: embedder, ranker: ranker,
+                                                   flags: flags, now: now)
+            let facts = (try? Self.facts(in: background)) ?? []
+            return (sources, scope, facts)
+        }.value
+    }
+
     /// Ranked passages plus a human description of what was searched.
     func retrieve(_ query: String) throws -> (sources: [RecallSource], scope: String) {
+        try Self.search(query, in: context, embedder: embedder, ranker: ranker, flags: flags, now: now())
+    }
+
+    nonisolated static func search(_ query: String, in context: ModelContext, embedder: EmbeddingProviding,
+                                   ranker: HybridRanker, flags: [FlaggedMoment], now: Date)
+        throws -> (sources: [RecallSource], scope: String) {
         var descriptor = FetchDescriptor<MemoryChunk>()
-        let dateMatch = DateHint.match(in: query, now: now())
+        let dateMatch = DateHint.match(in: query, now: now)
         if let range = dateMatch?.range {
             let lower = range.lowerBound, upper = range.upperBound
             descriptor.predicate = #Predicate { $0.startedAt >= lower && $0.startedAt < upper }
@@ -160,7 +181,9 @@ struct RecallEngine {
     }
 
     /// Snapshot for the lookup tools: every stored conversation, including archived summaries.
-    func facts() throws -> [ConversationFact] {
+    func facts() throws -> [ConversationFact] { try Self.facts(in: context) }
+
+    nonisolated static func facts(in context: ModelContext) throws -> [ConversationFact] {
         // Only processed conversations, so counts match what Ask searched.
         let summarized = ConversationStatus.summarized.rawValue
         return try context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == summarized })).map { conversation in
