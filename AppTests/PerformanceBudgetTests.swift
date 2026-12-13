@@ -39,6 +39,9 @@ final class PerformanceBudgetTests {
         for suffix in ["", "-wal", "-shm"] {
             try? FileManager.default.removeItem(atPath: storeURL.path + suffix)
         }
+        // SwiftData's hidden folder for external storage: ".<name>_SUPPORT".
+        let name = storeURL.deletingPathExtension().lastPathComponent
+        try? FileManager.default.removeItem(at: storeURL.deletingLastPathComponent().appendingPathComponent(".\(name)_SUPPORT"))
     }
 
     private func longConversation() throws -> Conversation {
