@@ -24,8 +24,12 @@ struct AskView: View {
         let question: String
         var result: RecallResult?
         var error: String?
+        /// "New topic" was tapped: this question, and what follows, ignore earlier turns.
+        var startsTopic = false
         var isThinking: Bool { result == nil && error == nil }
     }
+
+    @AppStorage(SettingsKey.askFollowUps) private var followUps: AskFollowUpMode = .showTopic
 
     @AppStorage(SettingsKey.askSuggestionStyle) private var suggestionStyle: AskSuggestionStyle = .list
     @State private var shuffle = 0
@@ -69,7 +73,11 @@ struct AskView: View {
                             }
                         }
                         ForEach(exchanges) { exchange in
-                            ExchangeView(exchange: exchange).id(exchange.id)
+                            ExchangeView(exchange: exchange, showsTopic: followUps.showsTopic,
+                                         canStartNewTopic: exchange.id == exchanges.last?.id && !isBusy) {
+                                newTopic(exchange.id)
+                            }
+                            .id(exchange.id)
                         }
                     }
                     .padding()
@@ -229,18 +237,45 @@ struct AskView: View {
         guard !trimmed.isEmpty, !isBusy else { return }
         draft = ""
         typingInstead = false
-        // Earlier answered turns in this thread, so follow-ups ("what about Daniel?") work.
-        let history = exchanges.compactMap { item in item.result.map { RecallTurn(question: item.question, answer: $0.answer) } }
+        let turns = earlierTurns(before: exchanges.endIndex)
         let exchange = Exchange(question: trimmed)
         exchanges.append(exchange)
+        run(exchange.id, trimmed, history: turns)
+    }
+
+    /// Earlier answered turns since the last "New topic", so follow-ups ("What day?") work.
+    /// Empty when Settings › Ask › Follow-ups is Off.
+    private func earlierTurns(before end: Int) -> [RecallTurn] {
+        guard followUps.usesHistory else { return [] }
+        let earlier = exchanges[..<end]
+        let start = earlier.lastIndex(where: \.startsTopic) ?? earlier.startIndex
+        return earlier[start...].compactMap { item in
+            item.result.map {
+                RecallTurn(question: item.question, answer: $0.answer, query: $0.query.isEmpty ? nil : $0.query,
+                           sources: $0.isCited ? $0.sources : [])
+            }
+        }
+    }
+
+    /// "New topic": ask this question again on its own, and start later follow-ups from it.
+    private func newTopic(_ id: UUID) {
+        // Only the latest question: an older one already fed the follow-ups after it.
+        guard !isBusy, let index = exchanges.indices.last, exchanges[index].id == id else { return }
+        exchanges[index].result = nil
+        exchanges[index].error = nil
+        exchanges[index].startsTopic = true
+        run(id, exchanges[index].question, history: [])
+    }
+
+    private func run(_ id: UUID, _ question: String, history: [RecallTurn]) {
         Task {
             let outcome: Result<RecallResult, Error>
             do {
-                outcome = .success(try await coordinator.makeRecallEngine().ask(trimmed, history: history))
+                outcome = .success(try await coordinator.makeRecallEngine().ask(question, history: history))
             } catch {
                 outcome = .failure(error)
             }
-            guard let index = exchanges.firstIndex(where: { $0.id == exchange.id }) else { return }
+            guard let index = exchanges.firstIndex(where: { $0.id == id }) else { return }
             switch outcome {
             case .success(let result): exchanges[index].result = result
             case .failure(let error): exchanges[index].error = error.localizedDescription
@@ -252,6 +287,9 @@ struct AskView: View {
 /// One question (right, like a sent message) and its answer with sources.
 private struct ExchangeView: View {
     let exchange: AskView.Exchange
+    var showsTopic = false
+    var canStartNewTopic = false
+    var onNewTopic: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -263,6 +301,9 @@ private struct ExchangeView: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.leading, 48)
 
+            if showsTopic, let topic = exchange.result?.followUpTopic {
+                FollowUpLine(topic: topic, onNewTopic: canStartNewTopic ? onNewTopic : nil)
+            }
             if let result = exchange.result {
                 AnswerCard(result: result)
             } else if let error = exchange.error {
@@ -275,6 +316,35 @@ private struct ExchangeView: View {
                 }
             }
         }
+    }
+}
+
+/// "↪ Following up on: next meeting · New topic", under a follow-up question.
+/// New topic asks the question again on its own, for when Ask guessed the topic wrong.
+private struct FollowUpLine: View {
+    let topic: String
+    /// nil on older questions: later follow-ups already built on them.
+    let onNewTopic: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "arrow.turn.down.right")
+                .accessibilityHidden(true)
+            Text("Following up on: \(topic)")
+                .lineLimit(1)
+                .truncationMode(.tail)
+            if let onNewTopic {
+                Text("·").accessibilityHidden(true)
+                Button("New topic", action: onNewTopic)
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: 44)               // HIG minimum tap target
+                    .accessibilityHint("Asks this question again on its own, without the earlier questions.")
+            }
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .accessibilityElement(children: .contain)
     }
 }
 

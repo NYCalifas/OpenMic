@@ -68,6 +68,54 @@ struct RecallEngineTests {
         #expect(result.answer.contains("couldn't find"))
     }
 
+    @Test func followUpKeepsTheTopic() async throws {
+        add("Juan: I'll set up the next meeting for Thursday at ten", at: now.addingTimeInterval(-3_600), title: "Budget review")
+        add("Dentist moved my cleaning to Monday", at: now.addingTimeInterval(-7_200), title: "Dentist")
+        let earlier = RecallTurn(question: "Who set up the next meeting?", answer: "Juan set it up.")
+        let result = try await engine().ask("What day?", history: [earlier])
+        #expect(result.followUpTopic == "next meeting")
+        #expect(result.query == "Who set up the next meeting? What day?")
+        #expect(result.sources.first?.conversationTitle == "Budget review")
+    }
+
+    @Test func followUpUsesTheModelRewrite() async throws {
+        add("Juan: I'll set up the next meeting for Thursday at ten", at: now.addingTimeInterval(-3_600), title: "Budget review")
+        var answerer = FakeAnswerer()
+        answerer.rewriteTo = FollowUpRewrite(question: "What day is the next meeting Juan set up?", topic: "Juan's next meeting")
+        let earlier = RecallTurn(question: "Who set up the next meeting?", answer: "Juan set it up.")
+        let result = try await engine(answerer: answerer).ask("What day?", history: [earlier])
+        #expect(result.query == "What day is the next meeting Juan set up?")
+        #expect(result.followUpTopic == "Juan's next meeting")
+    }
+
+    @Test func followUpCarriesTheLastAnswersSources() async throws {
+        add("Juan: I'll set up the next meeting for Thursday at ten", at: now.addingTimeInterval(-3_600), title: "Budget review")
+        add("Dentist moved my cleaning to Monday", at: now.addingTimeInterval(-7_200), title: "Dentist")
+        let cited = try engine().retrieve("next meeting").sources.filter { $0.conversationTitle == "Budget review" }
+        var answerer = FakeAnswerer()
+        answerer.rewriteTo = FollowUpRewrite(question: "What day is the dentist cleaning?", topic: "dentist")
+        let earlier = RecallTurn(question: "Who set up the next meeting?", answer: "Juan.", sources: cited)
+        let result = try await engine(answerer: answerer).ask("What day?", history: [earlier])
+        #expect(result.sources.first?.conversationTitle == "Budget review")
+    }
+
+    @Test func newQuestionIsNotAFollowUp() async throws {
+        add("Dentist moved my cleaning to Monday", at: now.addingTimeInterval(-7_200), title: "Dentist")
+        let earlier = RecallTurn(question: "Who set up the next meeting?", answer: "Juan set it up.")
+        let result = try await engine().ask("When is my dentist cleaning?", history: [earlier])
+        #expect(result.followUpTopic == nil)
+        #expect(result.query == "When is my dentist cleaning?")
+    }
+
+    @Test func historyIsTrimmedForTheSmallContext() {
+        let long = String(repeating: "word ", count: 400)
+        let turns = (1...5).map { RecallTurn(question: "Q\($0)", answer: long, query: "q\($0)") }
+        let kept = RecallEngine.trimmed(turns)
+        #expect(kept.count <= 3)
+        #expect(kept.last?.query == "q5")
+        #expect(kept.allSatisfy { $0.answer.count <= 401 })
+    }
+
     @Test func flagQuestionsSearchOnlyFlaggedMoments() throws {
         add("budget numbers due Wednesday", at: now.addingTimeInterval(-3_600), title: "Flagged")
         add("budget numbers for marketing", at: now.addingTimeInterval(-7_200), title: "Other")

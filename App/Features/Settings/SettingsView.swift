@@ -21,6 +21,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.speakToAsk) private var speakToAsk = false
     @AppStorage(SettingsKey.askSendDelay) private var sendDelay: AskSendDelay = .fast
     @AppStorage(SettingsKey.askSuggestionStyle) private var suggestionStyle: AskSuggestionStyle = .list
+    @AppStorage(SettingsKey.askFollowUps) private var followUps: AskFollowUpMode = .showTopic
     @AppStorage(SettingsKey.watchFlagStyle) private var watchFlagStyle: WatchFlagStyle = .default
     @AppStorage(SettingsKey.recognizeOthers) private var recognizeOthers = false
     @AppStorage(SettingsKey.voiceLearning) private var voiceLearning = false
@@ -238,6 +239,11 @@ struct SettingsView: View {
                             ForEach(AskSendDelay.allCases) { delay in
                                 Text("\(delay.title) (\(delay.detail))").tag(delay)
                             }
+                        }
+                        NavigationLink {
+                            AskFollowUpsView()
+                        } label: {
+                            LabeledContent("Follow-ups", value: followUps.title)
                         }
                     } header: {
                         Text("Ask")
@@ -500,6 +506,35 @@ struct AskSuggestionStyleView: View {
             .padding()
         }
         .navigationTitle("Suggestions")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Settings › Ask › Follow-ups: whether "What day?" continues the last question's topic.
+struct AskFollowUpsView: View {
+    @AppStorage(SettingsKey.askFollowUps) private var mode: AskFollowUpMode = .showTopic
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Follow-up questions", selection: $mode) {
+                    ForEach(AskFollowUpMode.allCases) { option in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(option == .showTopic ? "\(option.title) (default)" : option.title)
+                            Text(option.detail).font(.caption).foregroundStyle(.secondary)
+                        }
+                        .tag(option)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } header: {
+                Text("Follow-up questions")
+            } footer: {
+                Text("Runs on this iPhone. Ask remembers the last few questions until you start a new question.")
+            }
+        }
+        .navigationTitle("Follow-ups")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

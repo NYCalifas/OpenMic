@@ -182,6 +182,9 @@ struct FakeAnswerer: RecallAnswering {
                 history: [RecallTurn]) async throws -> (answer: String, cited: [Int]) {
         reply ?? ("Found \(excerpts.count)", excerpts.isEmpty ? [] : [1])
     }
+    /// What the model would rewrite a follow-up to; nil = no model rewrite (fallback path).
+    var rewriteTo: FollowUpRewrite?
+    func rewrite(followUp: String, history: [RecallTurn]) async -> FollowUpRewrite? { rewriteTo }
 }
 
 /// In-memory audio: files are just names; samples are 1 s of silence per clip.

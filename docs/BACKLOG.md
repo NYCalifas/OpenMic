@@ -39,6 +39,7 @@ Last reviewed against `main`, the CHANGELOG and the timeline on 2026-12-09 (thro
 
 ## Ask
 - ~~**Smarter Ask: matching by meaning.**~~ Built 2026-12-08 with a bundled MiniLM model (Harvey chose it over Apple's NLContextualEmbedding and an AI re-check). Still open: an on-device AI re-check of the top 20 passages if answers need it.
+- **Follow-ups on the Watch.** Built on iPhone 2026-12-13; the Watch's voice Ask still answers each question on its own. Pass the last question with each Watch ask if it is wanted.
 
 ## AI providers (roadmap, plan §3a)
 - **Cloud summaries (Apple Private Cloud Compute).** Hidden since 2026-12-08 (Harvey chose to hide the switch): it needs Apple's managed entitlement. Revisit by applying at developer.apple.com/private-cloud-compute (free; Small Business Program, under 2M downloads).

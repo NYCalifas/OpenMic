@@ -1,6 +1,6 @@
 {
   "title": "OpenMic: how it was built, and what's next",
-  "updated": "2026-12-12",
+  "updated": "2026-12-13",
   "notes": "Order matters, spacing doesn't. Add new items in the order they happened. status: shipped | next | later. Run `make diagrams` after editing.",
   "stages": [
     {
@@ -511,6 +511,16 @@
       "detail": [
         "Checks older conversations itself",
         "Long ones get a summary again"
+      ]
+    },
+    {
+      "stage": "next",
+      "status": "next",
+      "when": "Built",
+      "title": "Ask follow-up questions",
+      "detail": [
+        "\"What day?\" keeps the topic",
+        "Following up on · New topic"
       ]
     },
     {
