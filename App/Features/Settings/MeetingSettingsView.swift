@@ -127,6 +127,7 @@ struct MeetingSettingsView: View {
                     Text("Older conversations")
                 } footer: {
                     Text("""
+                        OpenMic does this by itself after an update, a few at a time (all at once while charging). \
                         Finds meetings in conversations that still have a transcript, splits them out, and rewrites their \
                         Outcomes (decisions, action items, follow-ups). Your pins, edits and checked-off to-dos are kept. \
                         To also redo the words from kept audio, use Settings › Transcripts › Re-transcribe first.
