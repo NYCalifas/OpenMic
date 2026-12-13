@@ -367,6 +367,37 @@ struct ConversationProcessorTests {
         #expect(processor.lastError?.recovery == OpenMicError.Recovery.none)   // no misleading "will try again"
     }
 
+    /// Javier 2026-12-13: a 1h 41m conversation never got a summary. After the fix, each
+    /// conversation without one is tried once more, and only once.
+    @Test func conversationsWithoutSummaryAreRetriedOnce() async throws {
+        summarizer.shouldFail = true
+        summarizer.failure = .summaryBlocked
+        transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 5, text: "one two three four five six seven eight nine")]
+        let processor = makeProcessor()
+        processor.enqueue(segment("a.m4a", at: 0))
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+        let conversation = try #require(try conversations().first)
+        #expect(conversation.summary.isEmpty && !conversation.needsSummaryUpdate)
+
+        summarizer.shouldFail = false
+        await processor.upgradeLegacySummaries()
+        #expect(conversation.needsSummaryUpdate)
+        await processor.catchUpOlderConversations()
+        #expect(conversation.summary == "Discussed the launch.")
+        #expect(!conversation.needsSummaryUpdate)
+    }
+
+    @Test func longNotesAreGroupedInOrder() {
+        let notes = ["a b c", "d e f g", "h i", "j k l m n"]
+        let groups = FoundationModelsSummarizer.groupNotes(notes, maxWords: 7)
+        #expect(groups == [["a b c", "d e f g"], ["h i", "j k l m n"]])
+        #expect(groups.flatMap { $0 } == notes)
+        #expect(groups.allSatisfy { $0.count == 1 || Chunker.wordCount($0.joined(separator: "\n")) <= 7 })
+        #expect(FoundationModelsSummarizer.trimmed("one two three four", toWords: 2) == "one two …")
+        #expect(FoundationModelsSummarizer.trimmed("one two", toWords: 2) == "one two")
+    }
+
     @Test func keepAudioSetting() async throws {
         transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 5, text: "one two three four five six seven eight nine")]
         let processor = makeProcessor(settings: isolatedSettings([SettingsKey.keepAudio: true]))
