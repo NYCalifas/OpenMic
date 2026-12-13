@@ -5,7 +5,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Fixed (next build)
-- **Re-transcribe no longer looks stuck at "100%"** (Javier 2026-12-13: "100%" with "29 waiting" while charging, and nothing moved; "Redoing 1 of 13" under it didn't move either). What was wrong, and what changed:
+- **Re-transcribe no longer looks stuck at "100%"** (TestFlight 202612130350; Javier 2026-12-13: "100%" with "29 waiting" while charging, and nothing moved; "Redoing 1 of 13" under it didn't move either). What was wrong, and what changed:
   - The bar only counted listening to the audio again. Cleanup, the summary and its check came after it and could take many minutes on a long conversation, with the bar already full. Settings now shows **Conversation 1 of 30**, the step (**Listening again**, **Finding speakers**, **Cleaning up the transcript · part 12 of 32**, **Rewriting the summary**), and a percentage that only reaches 100% when that conversation is done. Below it: **29 more after this one**. "Redo older conversations" shows its step the same way.
   - One Apple Intelligence request that never answered could hold up every summary, cleanup, Re-transcribe and Redo until the app was restarted. Each request now has a time limit (3 minutes; Ask 90 seconds). A request that runs out is dropped, background AI work pauses 2 minutes so the model can catch up, and then the work goes on; a summary that couldn't be redone keeps its old one and its title.
   - Redo and Re-transcribe both started with the newest conversation, so they could work on the same one at once and each ran at half speed. Redo now leaves conversations waiting for Re-transcribe to it, since Re-transcribe does the same cleanup and check.
