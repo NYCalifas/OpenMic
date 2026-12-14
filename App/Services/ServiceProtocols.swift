@@ -34,7 +34,10 @@ protocol AudioCapturing: AnyObject {
     var onEvent: (@MainActor (CaptureEvent) -> Void)? { get set }
     var isRunning: Bool { get }
     func start() throws
+    /// User pause: stops capture and releases the audio session.
     func stop()
+    /// Stops capture but keeps the audio session, so a restart works from the background.
+    func pause()
     /// Tear down and recreate the engine (after a media-services reset).
     func rebuild()
     func setSensitivity(_ value: Double)

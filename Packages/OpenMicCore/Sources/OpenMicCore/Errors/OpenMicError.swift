@@ -6,6 +6,9 @@ public enum OpenMicError: Error, Equatable, Sendable {
     case microphonePermissionDenied
     case speechPermissionDenied
     case microphoneUnavailable
+    /// iOS refused to restart the mic because OpenMic was in the background
+    /// (AVAudioSession `cannotStartRecording`). Not another app.
+    case micBlockedInBackground
     case audioEngineFailed(String)
     case speechModelUnavailable(locale: String)
     case transcriptionFailed(String)
@@ -44,7 +47,7 @@ public enum OpenMicError: Error, Equatable, Sendable {
     /// Whether the pipeline should retry automatically (vs. needing the user).
     public var isTransient: Bool {
         switch self {
-        case .microphoneUnavailable, .audioEngineFailed, .transcriptionFailed,
+        case .microphoneUnavailable, .micBlockedInBackground, .audioEngineFailed, .transcriptionFailed,
              .intelligenceUnavailable, .persistenceFailed, .speechModelUnavailable, .appleIntelligenceDownloading: true
         default: false
         }
@@ -57,6 +60,7 @@ extension OpenMicError: LocalizedError {
         case .microphonePermissionDenied: "OpenMic can't use the microphone."
         case .speechPermissionDenied: "Speech recognition is turned off for OpenMic."
         case .microphoneUnavailable: "Another app is using the microphone."
+        case .micBlockedInBackground: "iOS stopped the microphone while OpenMic was in the background."
         case .audioEngineFailed: "Listening stopped unexpectedly."
         case .speechModelUnavailable(let locale): "The speech model for \(locale) isn't downloaded yet."
         case .transcriptionFailed: "A conversation couldn't be transcribed."
@@ -84,6 +88,8 @@ extension OpenMicError: LocalizedError {
             return "Transcripts and Ask still work. Summaries need an iPhone 15 Pro or newer."
         case .summaryLanguageUnsupported:
             return "Set Settings › Apple Intelligence & Siri › Language to a supported language, such as English."
+        case .micBlockedInBackground:
+            return "Open OpenMic to resume now. It also keeps trying by itself."
         case .summaryBlocked:
             return "Apple's safety filter declined it. The transcript is saved and searchable."
         default:

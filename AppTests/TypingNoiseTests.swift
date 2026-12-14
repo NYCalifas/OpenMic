@@ -46,6 +46,19 @@ struct TypingNoiseTests {
         #expect(store.deleted.contains("keys.m4a"))
     }
 
+    @Test func quietSpeechClipIsKept() async throws {
+        transcriber.linesByFile["far.m4a"] = [TranscribedLine(start: 0, end: 4, text: "Can you send me the budget by Monday?")]
+        check.byFile = ["far.m4a": SpeechPresence(windows: [.init(start: 0, end: 20, speech: 0.2, typing: 0)])]
+        let processor = makeProcessor()
+        processor.enqueue(segment("far.m4a", at: 0))
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+
+        let conversation = try #require(try container.mainContext.fetch(FetchDescriptor<Conversation>()).first)
+        #expect(lines(conversation) == ["Can you send me the budget by Monday?"])
+        #expect(transcriber.transcribedFiles.contains("far.m4a"))   // not skipped by the typing filter
+    }
+
     @Test func madeUpThankYouDuringTypingIsDroppedButSpeechKept() async throws {
         transcriber.linesByFile["mixed.m4a"] = [
             TranscribedLine(start: 0, end: 5, text: "Can you send me the deck before the call tomorrow?"),

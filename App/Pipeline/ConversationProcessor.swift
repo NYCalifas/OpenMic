@@ -364,7 +364,8 @@ final class ConversationProcessor {
         // One continuous pass per ≤10-minute window: sentences that cross a clip edge stay
         // whole and the recognizer keeps earlier context. If that fails, go clip by clip.
         var pending = clips.filter { $0.failedAt == nil }
-        // Typing, clicks and other noise: skip clips with no speech and delete their audio.
+        // Keyboard typing with no speech: skip the clip and delete its audio. Other clips the
+        // classifier isn't sure about (quiet or distant talk) are kept.
         var presence: [String: SpeechPresence] = [:]
         if let check = deps.speechCheck {
             for item in pending {
@@ -372,10 +373,9 @@ final class ConversationProcessor {
                 guard let heard = try? await check.check(fileURL: deps.audioStore.url(for: item.fileName)) else { continue }
                 presence[item.fileName] = heard
             }
-            let noise = pending.filter { presence[$0.fileName]?.isNonSpeech == true }
+            let noise = pending.filter { presence[$0.fileName]?.isTypingNoise == true }
             if !noise.isEmpty {
-                let typing = noise.filter { presence[$0.fileName]?.isMostlyTyping == true }.count
-                log.info("Skipped \(noise.count) clip(s) with no speech (\(typing) mostly typing)")
+                log.info("Skipped \(noise.count) clip(s) of typing with no speech")
                 for item in noise {
                     deps.audioStore.delete(item.fileName)
                     context.delete(item)
