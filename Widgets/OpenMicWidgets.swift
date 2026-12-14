@@ -53,14 +53,26 @@ struct ListeningLiveActivity: Widget {
                     MicButtons(state: context.state).padding(.top, 6)
                 }
             } compactLeading: {
-                Circle().fill(context.state.isListening ? .green : .orange).frame(width: 8, height: 8)
+                if context.state.isListening {
+                    Circle().fill(.green).frame(width: 8, height: 8)
+                } else {
+                    Image(systemName: "pause.fill").foregroundStyle(.orange)
+                }
             } compactTrailing: {
-                Image(systemName: context.state.mic == "AirPods" ? "airpodspro" : "iphone")
-                    .foregroundStyle(.secondary)
+                if let pausedAt = context.state.pausedAt {
+                    PausedTimer(pausedAt: pausedAt).frame(maxWidth: 52)
+                } else {
+                    Image(systemName: context.state.mic == "AirPods" ? "airpodspro" : "iphone")
+                        .foregroundStyle(.secondary)
+                }
             } minimal: {
-                Image(systemName: context.state.mic == "AirPods" ? "airpodspro" : "iphone")
+                if context.state.isListening {
+                    Image(systemName: context.state.mic == "AirPods" ? "airpodspro" : "iphone")
+                } else {
+                    Image(systemName: "pause.fill").foregroundStyle(.orange)
+                }
             }
-            .keylineTint(.green)
+            .keylineTint(context.state.isListening ? .green : .orange)
         }
     }
 }
@@ -81,25 +93,42 @@ private struct ElapsedText: View {
         if state.isListening {
             Text(state.since, style: .timer).monospacedDigit().foregroundStyle(.secondary)
                 .frame(maxWidth: 80, alignment: .trailing)
+        } else if let pausedAt = state.pausedAt {
+            PausedTimer(pausedAt: pausedAt).frame(maxWidth: 80, alignment: .trailing)
         }
     }
 }
 
+/// How long the user has been paused, counting up in orange.
+private struct PausedTimer: View {
+    let pausedAt: Date
+    var body: some View {
+        Text(pausedAt, style: .timer).monospacedDigit().foregroundStyle(.orange)
+            .multilineTextAlignment(.trailing)
+            .accessibilityLabel(Text("Paused for ") + Text(pausedAt, style: .relative))
+    }
+}
+
 /// iPhone | AirPods | pause: the same three buttons on the Lock Screen and island.
+/// While paused the mic buttons dim (still tappable: they pick the mic for Resume)
+/// and pause turns into a green play.
 private struct MicButtons: View {
     let state: ListeningActivityAttributes.ContentState
     var body: some View {
         HStack(spacing: 8) {
-            micButton("iPhone", symbol: "iphone")
-            micButton("AirPods", symbol: "airpodspro")
-                .disabled(!state.airPodsAvailable)
-                .opacity(state.airPodsAvailable ? 1 : 0.45)
+            Group {
+                micButton("iPhone", symbol: "iphone")
+                micButton("AirPods", symbol: "airpodspro")
+                    .disabled(!state.airPodsAvailable)
+                    .opacity(state.airPodsAvailable ? 1 : 0.45)
+            }
+            .opacity(state.isListening ? 1 : 0.6)
             Button(intent: SetListeningIntent(listening: !state.isListening)) {
                 Image(systemName: state.isListening ? "pause.fill" : "play.fill")
                     .frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
-            .background(.white.opacity(0.16), in: Circle())
+            .background(state.isListening ? Color.white.opacity(0.16) : Color.green, in: Circle())
             .accessibilityLabel(state.isListening ? "Pause listening" : "Resume listening")
         }
     }
