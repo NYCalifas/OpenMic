@@ -2,7 +2,8 @@ import ActivityKit
 import AppIntents
 import Foundation
 
-/// Live Activity shown on the Lock Screen and in the Dynamic Island while listening.
+/// Live Activity shown on the Lock Screen and in the Dynamic Island while listening,
+/// and kept (in orange) while the user has paused.
 struct ListeningActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var isListening: Bool
@@ -12,6 +13,9 @@ struct ListeningActivityAttributes: ActivityAttributes {
         var mic: String
         /// AirPods connected, so the AirPods button can be used.
         var airPodsAvailable: Bool
+        /// Set when the user tapped Pause: the card stays, in orange, and counts
+        /// the paused time from here. Nil while listening or when iOS paused the mic.
+        var pausedAt: Date?
     }
 }
 
