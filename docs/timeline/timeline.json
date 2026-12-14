@@ -514,6 +514,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612142015",
+      "title": "Listening keeps going",
+      "detail": [
+        "Resumes after calls, AirPods",
+        "Quiet speech no longer deleted"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
@@ -551,16 +561,6 @@
       "detail": [
         "\"What day?\" keeps the topic",
         "Following up on · New topic"
-      ]
-    },
-    {
-      "stage": "next",
-      "status": "next",
-      "when": "Built",
-      "title": "Listening keeps going",
-      "detail": [
-        "Resumes after calls, AirPods",
-        "Quiet speech no longer deleted"
       ]
     },
     {
