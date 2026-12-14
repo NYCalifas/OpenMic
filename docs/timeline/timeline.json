@@ -564,6 +564,16 @@
       ]
     },
     {
+      "stage": "next",
+      "status": "next",
+      "when": "Built",
+      "title": "Lock Screen card when paused",
+      "detail": [
+        "Orange, counts paused time",
+        "Mic buttons stay; green Resume"
+      ]
+    },
+    {
       "stage": "roadmap",
       "status": "later",
       "when": "Backlog",
