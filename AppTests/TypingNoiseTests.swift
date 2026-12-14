@@ -56,7 +56,7 @@ struct TypingNoiseTests {
 
         let conversation = try #require(try container.mainContext.fetch(FetchDescriptor<Conversation>()).first)
         #expect(lines(conversation) == ["Can you send me the budget by Monday?"])
-        #expect(!store.deleted.contains("far.m4a"))
+        #expect(transcriber.transcribedFiles.contains("far.m4a"))   // not skipped by the typing filter
     }
 
     @Test func madeUpThankYouDuringTypingIsDroppedButSpeechKept() async throws {
