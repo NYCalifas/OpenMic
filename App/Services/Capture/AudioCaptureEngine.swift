@@ -43,9 +43,20 @@ final class AudioCaptureEngine: AudioCapturing {
         do {
             try configureSession()
         } catch {
-            throw OpenMicError.microphoneUnavailable
+            throw Self.mapped(error)
         }
         try startEngine()
+    }
+
+    /// Says why iOS refused the mic. "Another app" only when that's what iOS reports:
+    /// a refused restart in the background used to show the same banner.
+    static func mapped(_ error: Error) -> OpenMicError {
+        if let known = error as? OpenMicError { return known }
+        switch AVAudioSession.ErrorCode(rawValue: (error as NSError).code) {
+        case .cannotStartRecording: return .micBlockedInBackground
+        case .insufficientPriority, .cannotInterruptOthers, .siriIsRecording: return .microphoneUnavailable
+        default: return .audioEngineFailed(error.localizedDescription)
+        }
     }
 
     func setMicChoice(_ choice: MicChoice) {
@@ -54,10 +65,7 @@ final class AudioCaptureEngine: AudioCapturing {
         guard isRunning else { return }
         // Switch live: keep the session active (it can't be re-activated from the
         // background), rebuild the tap for the new input's format.
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
-        isRunning = false
-        processor.flush()
+        halt()
         do {
             try configureSession()
             try startEngine()
@@ -73,8 +81,15 @@ final class AudioCaptureEngine: AudioCapturing {
     }
 
     private func startEngine() throws {
-        let input = engine.inputNode
-        let inputFormat = input.outputFormat(forBus: 0)
+        var input = engine.inputNode
+        var inputFormat = input.outputFormat(forBus: 0)
+        if inputFormat.sampleRate == 0 {
+            // An engine whose input was first read while the session couldn't record
+            // (e.g. during playback) can keep a 0 Hz format. A fresh engine reads it again.
+            engine = AVAudioEngine()
+            input = engine.inputNode
+            inputFormat = input.outputFormat(forBus: 0)
+        }
         guard inputFormat.sampleRate > 0 else { throw OpenMicError.microphoneUnavailable }
         try processor.configure(inputFormat: inputFormat)
 
@@ -88,24 +103,37 @@ final class AudioCaptureEngine: AudioCapturing {
             try engine.start()
         } catch {
             input.removeTap(onBus: 0)
-            throw OpenMicError.audioEngineFailed(error.localizedDescription)
+            throw Self.mapped(error)
         }
         isRunning = true
         log.info("Capture started at \(inputFormat.sampleRate) Hz")
     }
 
+    /// The user paused: stop and give the audio session back to other apps.
     func stop() {
         guard isRunning else { return }
+        halt()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// Stops capture but keeps the audio session active. iOS refuses to re-activate a
+    /// recording session from the background, so every stop that will be followed by a
+    /// restart (route change, playback, dictation, media reset) must use this, not `stop()`.
+    func pause() {
+        guard isRunning else { return }
+        halt()
+    }
+
+    func rebuild() {
+        halt()
+        engine = AVAudioEngine()
+    }
+
+    private func halt() {
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         isRunning = false
         processor.flush()
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    }
-
-    func rebuild() {
-        stop()
-        engine = AVAudioEngine()
     }
 
     /// The tap runs on a real-time audio thread. Building the block in a nonisolated
@@ -174,7 +202,7 @@ final class AudioCaptureEngine: AudioCapturing {
                 guard let self, self.isRunning else { return }
                 let reason = reasonRaw.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
                 guard reason == .newDeviceAvailable || reason == .oldDeviceUnavailable else { return }
-                self.stop()
+                self.halt()        // keep the session: a restart from the background needs it
                 if reason == .oldDeviceUnavailable { self.onEvent?(.headsetDisconnected) }
                 self.onEvent?(.routeChanged)
             }

@@ -72,15 +72,37 @@ struct ListeningSupervisorTests {
         #expect(s.handle(.appBecameActive) == [.startEngine])          // foreground still recovers
     }
 
-    @Test func restartFailuresBackOffThenPause() {
+    @Test func restartFailuresBackOffThenKeepChecking() {
         var s = ListeningSupervisor(policy: RetryPolicy(maxAttempts: 3, baseDelay: 0.5, maxDelay: 2))
         _ = s.handle(.userStarted)
         #expect(s.handle(.engineFailed(isPermissionError: false)) == [.scheduleRetry(after: 0.5)])
         #expect(s.handle(.retryTimerFired) == [.startEngine])
         #expect(s.handle(.engineFailed(isPermissionError: false)) == [.scheduleRetry(after: 1)])
         _ = s.handle(.retryTimerFired)
+        // Quick retries are used up: keep checking every 5 s instead of pausing.
+        #expect(s.handle(.engineFailed(isPermissionError: false)) == [.scheduleRetry(after: 5)])
+        #expect(s.wantsListening && s.state != .paused(.restartFailed))
+        #expect(s.handle(.retryTimerFired) == [.startEngine])
+        _ = s.handle(.engineStarted)
+        #expect(s.isListening)
+    }
+
+    @Test func restartChecksPauseAfterTheLimit() {
+        var s = ListeningSupervisor(policy: RetryPolicy(maxAttempts: 1), micCheckInterval: 5, micCheckLimit: 2)
+        _ = s.handle(.userStarted); _ = s.handle(.engineStarted)
+        _ = s.handle(.routeChanged)
+        #expect(s.handle(.engineFailed(isPermissionError: false)) == [.scheduleRetry(after: 5)])
+        _ = s.handle(.retryTimerFired)
         #expect(s.handle(.engineFailed(isPermissionError: false)) == [.notifyPaused(.restartFailed)])
         #expect(s.state == .paused(.restartFailed))
+        #expect(s.handle(.appBecameActive) == [.startEngine])          // foreground still recovers
+    }
+
+    @Test func openingTheAppRetriesAtOnceWhileRecovering() {
+        var s = listening()
+        _ = s.handle(.routeChanged)
+        _ = s.handle(.engineFailed(isPermissionError: false))
+        #expect(s.handle(.appBecameActive) == [.startEngine])
     }
 
     @Test func permissionDeniedNeedsUser() {
@@ -130,13 +152,15 @@ struct ListeningSupervisorTests {
 struct OpenMicErrorTests {
     @Test func everyErrorHasAMessage() {
         let all: [OpenMicError] = [.microphonePermissionDenied, .speechPermissionDenied, .microphoneUnavailable,
-            .audioEngineFailed("x"), .speechModelUnavailable(locale: "en-US"), .transcriptionFailed("x"),
+            .micBlockedInBackground, .audioEngineFailed("x"), .speechModelUnavailable(locale: "en-US"), .transcriptionFailed("x"),
             .diarizationUnavailable, .intelligenceUnavailable("x"), .intelligenceContextTooLong,
             .storageFull, .persistenceFailed("x")]
         for error in all { #expect(error.errorDescription?.isEmpty == false) }
         #expect(OpenMicError.microphonePermissionDenied.recovery == .openSettings)
         #expect(!OpenMicError.microphonePermissionDenied.isTransient)
         #expect(OpenMicError.transcriptionFailed("x").isTransient)
+        #expect(OpenMicError.micBlockedInBackground.isTransient)
+        #expect(OpenMicError.micBlockedInBackground.errorDescription?.contains("another app") == false)
         #expect(OpenMicError.audioEngineFailed("secret detail").errorDescription?.contains("secret") == false)
     }
 }

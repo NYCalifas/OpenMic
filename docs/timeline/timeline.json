@@ -554,6 +554,16 @@
       ]
     },
     {
+      "stage": "next",
+      "status": "next",
+      "when": "Built",
+      "title": "Listening keeps going",
+      "detail": [
+        "Resumes after calls, AirPods",
+        "Quiet speech no longer deleted"
+      ]
+    },
+    {
       "stage": "roadmap",
       "status": "later",
       "when": "Backlog",

@@ -111,12 +111,24 @@ struct ListeningControllerTests {
         #expect(settings.listeningHeartbeat == nil)
     }
 
-    @Test func failedRestartRetriesThenNotifies() async throws {
+    @Test func failedRestartKeepsCheckingAndResumesByItself() async throws {
         let controller = makeController()
         await controller.start()
-        capture.failuresBeforeSuccess = 5
+        capture.failuresBeforeSuccess = 5          // e.g. AirPods switching while in the background
+        capture.startError = .micBlockedInBackground
         capture.emit(.routeChanged)
-        // Retries run on tasks with a zero-length sleep; give them a moment.
+        for _ in 0..<500 where !controller.isListening { await Task.yield() }
+        #expect(controller.isListening)            // no tap needed
+        #expect(notifications.paused.isEmpty)
+    }
+
+    @Test func failedRestartPausesOnlyAfterTheCheckLimit() async throws {
+        let controller = ListeningController(capture: capture, permissions: permissions, notifications: notifications,
+                                             settings: settings, policy: RetryPolicy(maxAttempts: 3, baseDelay: 0, maxDelay: 0),
+                                             micCheckLimit: 2, sleep: { _ in })
+        await controller.start()
+        capture.failuresBeforeSuccess = 10
+        capture.emit(.routeChanged)
         for _ in 0..<500 where notifications.paused.isEmpty { await Task.yield() }
         #expect(notifications.paused == [.restartFailed])
         #expect(controller.state == .paused(.restartFailed))
@@ -165,6 +177,7 @@ struct ListeningControllerTests {
         await controller.start()
         controller.suspendForDictation()
         #expect(!capture.isRunning)
+        #expect(capture.pauseCalls == 1)                 // session kept for the restart
         #expect(settings.wantsListening)
         capture.emit(.routeChanged)                      // session change from dictation is ignored
         #expect(!capture.isRunning)
