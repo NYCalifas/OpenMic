@@ -71,6 +71,7 @@ public struct ListeningSupervisor: Sendable, Equatable {
         switch (state, event) {
         case (_, .userStarted):
             state = .recovering(attempt: 1)
+            micChecks = 0
             return [.persistWantsListening(true), .clearPausedNotification, .startEngine]
 
         case (_, .userStopped):
@@ -92,6 +93,7 @@ public struct ListeningSupervisor: Sendable, Equatable {
 
         case (_, .engineStarted):
             state = .listening
+            micChecks = 0
             return [.clearPausedNotification]
 
         case (.listening, .interruptionBegan), (.recovering, .interruptionBegan):
@@ -139,6 +141,10 @@ public struct ListeningSupervisor: Sendable, Equatable {
             state = .recovering(attempt: attempt)
             return [.startEngine]
 
+        case (.recovering, .appBecameActive):
+            // Opening the app is the best moment to restart: don't wait for the next check.
+            return [.startEngine]
+
         case (.paused(let reason), .appBecameActive) where reason != .permissionDenied:
             // Bringing the app forward is the earliest moment iOS lets us restart.
             state = .recovering(attempt: 1)
@@ -156,11 +162,18 @@ public struct ListeningSupervisor: Sendable, Equatable {
 
     private mutating func retry(after attempt: Int) -> [Effect] {
         let next = attempt + 1
-        guard let delay = policy.delay(beforeAttempt: next, random: { 0.5 }) else {
+        state = .recovering(attempt: next)
+        if let delay = policy.delay(beforeAttempt: next, random: { 0.5 }) {
+            return [.scheduleRetry(after: delay)]
+        }
+        // Quick retries used up. iOS often refuses a restart for a while (a call still
+        // ending, AirPods or a car switching over, the app in the background), so keep
+        // checking slowly, like an interruption, instead of pausing after 1.5 s.
+        micChecks += 1
+        guard micChecks < micCheckLimit else {
             state = .paused(.restartFailed)
             return [.notifyPaused(.restartFailed)]
         }
-        state = .recovering(attempt: next)
-        return [.scheduleRetry(after: delay)]
+        return [.scheduleRetry(after: micCheckInterval)]
     }
 }

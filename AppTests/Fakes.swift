@@ -20,6 +20,8 @@ final class FakeCapture: AudioCapturing {
         isRunning = true
     }
     func stop() { isRunning = false }
+    private(set) var pauseCalls = 0
+    func pause() { pauseCalls += 1; isRunning = false }
     func rebuild() { rebuildCalls += 1; isRunning = false }
     func setSensitivity(_ value: Double) {}
     private(set) var micChoice: MicChoice = .iPhone

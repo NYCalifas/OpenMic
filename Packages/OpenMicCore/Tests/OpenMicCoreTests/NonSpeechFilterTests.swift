@@ -72,6 +72,16 @@ struct NonSpeechFilterTests {
                                             .init(start: 1, end: 2, speech: 0.85, typing: 0.1)])
         #expect(!talk.isNonSpeech)
         #expect(!SpeechPresence(windows: []).isNonSpeech)   // no result is not proof of silence
+        #expect(typing.isTypingNoise)
+        #expect(!talk.isTypingNoise)
+    }
+
+    @Test func quietSpeechWithoutTypingIsKept() {
+        // Far-away talk: the classifier is unsure (below 0.3) and hears no typing.
+        let quiet = SpeechPresence(windows: [.init(start: 0, end: 1, speech: 0.2, typing: 0.01),
+                                             .init(start: 1, end: 2, speech: 0.15, typing: 0)])
+        #expect(quiet.isNonSpeech)
+        #expect(!quiet.isTypingNoise)
     }
 
     @Test func shiftAndMergeKeepClipTimes() {

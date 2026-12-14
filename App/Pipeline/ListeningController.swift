@@ -55,6 +55,7 @@ final class ListeningController {
          notifications: NotificationScheduling,
          settings: SettingsStore,
          policy: RetryPolicy = .microphoneRestart,
+         micCheckLimit: Int = 360,
          isOnCall: @escaping @MainActor () -> Bool = { false },
          now: @escaping () -> Date = Date.init,
          sleep: @escaping @Sendable (Double) async -> Void = { try? await Task.sleep(for: .seconds($0)) }) {
@@ -65,7 +66,7 @@ final class ListeningController {
         self.sleep = sleep
         self.isOnCall = isOnCall
         self.now = now
-        self.supervisor = ListeningSupervisor(policy: policy)
+        self.supervisor = ListeningSupervisor(policy: policy, micCheckInterval: 5, micCheckLimit: micCheckLimit)
         capture.onEvent = { [weak self] event in self?.handle(event) }
         micChoice = settings.micChoice
         capture.setMicChoice(micChoice)
@@ -142,7 +143,7 @@ final class ListeningController {
         guard capture.isRunning else { return }
         isSuspendedForDictation = true
         isCapturingSpeech = false
-        capture.stop()
+        capture.pause()        // keep the session: resuming may happen after the app leaves the screen
     }
 
     func resumeAfterDictation() {

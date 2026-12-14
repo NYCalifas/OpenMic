@@ -161,6 +161,12 @@ public struct SpeechPresence: Sendable, Equatable {
         !windows.isEmpty && !windows.contains { $0.speech >= Self.speechThreshold }
     }
 
+    /// True when the clip is safe to skip and delete: no speech heard AND typing was the
+    /// main sound. A clip with no clear speech but no typing either (quiet or far-away talk,
+    /// phone in a pocket) is kept and transcribed (2026-12-14: losing real talk is
+    /// worse than a little noise; the line filter still drops made-up stock phrases).
+    public var isTypingNoise: Bool { isNonSpeech && isMostlyTyping }
+
     /// True when typing was the main sound in most of the clip (for logs and counts).
     public var isMostlyTyping: Bool {
         guard !windows.isEmpty else { return false }

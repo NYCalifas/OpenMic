@@ -37,6 +37,8 @@ final class TranscriptPlayer {
     private var total: TimeInterval = 1
     private var playedBefore: TimeInterval = 0
     private var resumeListening: (() -> Void)?
+    /// True when playback set up the audio session itself (OpenMic wasn't listening).
+    private var ownsSession = false
     private var resolve: (String) -> URL? = { _ in nil }
 
     /// - Parameters:
@@ -57,8 +59,15 @@ final class TranscriptPlayer {
         pieceIndex = 0
         playedBefore = 0
         total = max(0.1, playable.prefix(stopAfter).flatMap(\.pieces).reduce(0) { $0 + ($1.to - $1.from) })
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-        try? AVAudioSession.sharedInstance().setActive(true)
+        // While listening, the session is already playAndRecord, which plays too. Switching
+        // it to .playback and deactivating it afterwards meant iOS refused to restart the
+        // mic if the user had left the app by the time playback ended.
+        let session = AVAudioSession.sharedInstance()
+        ownsSession = session.category != .playAndRecord
+        if ownsSession {
+            try? session.setCategory(.playback, mode: .spokenAudio)
+            try? session.setActive(true)
+        }
         isActive = true
         startPiece()
     }
@@ -79,7 +88,10 @@ final class TranscriptPlayer {
         current = nil
         progress = 0
         elapsed = 0
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if ownsSession {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            ownsSession = false
+        }
         resumeListening?()
         resumeListening = nil
     }
