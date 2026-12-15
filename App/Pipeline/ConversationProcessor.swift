@@ -225,6 +225,7 @@ final class ConversationProcessor {
         defer { isProcessing = false; refreshPendingCount() }
         defer { queue = ProcessingQueue() }
         removeNoiseLinesOnce()
+        shareSplitAudioOnce()
         do {
             if deps.conditions.isCharging { resetFailedClips(olderThan: 3600) }   // retry by themselves while charging
             try await processQueue()
@@ -501,6 +502,38 @@ final class ConversationProcessor {
             parts.append(heard.shifted(by: offset))
         }
         return parts.isEmpty ? nil : .merged(parts)
+    }
+
+    static let splitAudioRepairKey = "splitAudioRepair.v1"
+
+    /// One time, for meetings split before 2026-12-15: a clip that straddled the cut went to
+    /// only one side, so lines on the other side had no audio (a tap opened the menu instead
+    /// of playing). Gives each conversation the clips of its neighbors that overlap its lines.
+    func shareSplitAudioOnce() {
+        let defaults = deps.settings.defaults
+        guard !defaults.bool(forKey: Self.splitAudioRepairKey) else { return }
+        defaults.set(true, forKey: Self.splitAudioRepairKey)
+        let conversations = ((try? context.fetch(FetchDescriptor<Conversation>(sortBy: [SortDescriptor(\.startedAt)])))
+                             ?? []).live.filter { !$0.audioClips.isEmpty }
+        var shared = 0
+        for (index, conversation) in conversations.enumerated() {
+            let neighbors = [index - 1, index + 1].filter(conversations.indices.contains).map { conversations[$0] }
+            let have = Set(conversation.audioClips.map(\.fileName))
+            let lines = conversation.segments
+            for clip in neighbors.flatMap(\.audioClips) where !have.contains(clip.fileName) {
+                let uncovered = lines.contains { line in
+                    line.startedAt < clip.endedAt && line.endedAt > clip.startedAt
+                        && !conversation.audioClips.contains { $0.startedAt < line.endedAt && $0.endedAt > line.startedAt }
+                }
+                guard uncovered else { continue }
+                conversation.audioClips.append(clip)
+                shared += 1
+            }
+        }
+        if shared > 0 {
+            save()
+            log.info("Shared \(shared) audio clip(s) across meeting splits")
+        }
     }
 
     /// v2 (2026-12-15) runs again for the foreign-language caption lines added to
@@ -846,6 +879,12 @@ final class ConversationProcessor {
         } catch {
             log.error("Re-transcribe failed: \(error.localizedDescription)")
             return false
+        }
+        // A clip shared with the next or previous conversation (meeting split) also holds
+        // that conversation's speech: keep only lines inside this one.
+        let lower = conversation.startedAt.addingTimeInterval(-1), upper = conversation.endedAt.addingTimeInterval(1)
+        if clips.contains(where: { $0.startedAt < lower || $0.endedAt > upper }) {
+            heard.removeAll { $0.start < lower || $0.start > upper }
         }
         guard !conversation.isGone,
               Chunker.wordCount(heard.map(\.text).joined(separator: " ")) >= Self.minimumWords else { return false }
@@ -1996,8 +2035,14 @@ final class ConversationProcessor {
 
     // MARK: Helpers
 
+    /// Deletes this conversation's audio files, except clips another conversation still uses
+    /// (a meeting split gives a clip that straddles the cut to both sides).
     private func deleteAudio(of conversation: Conversation) {
-        conversation.audioClips.forEach { deps.audioStore.delete($0.fileName) }
+        guard !conversation.audioClips.isEmpty else { return }
+        let id = conversation.id
+        let others = (try? context.fetch(FetchDescriptor<Conversation>(predicate: #Predicate { $0.id != id }))) ?? []
+        let shared = Set(others.flatMap { $0.audioClips.map(\.fileName) })
+        conversation.audioClips.filter { !shared.contains($0.fileName) }.forEach { deps.audioStore.delete($0.fileName) }
         conversation.audioClips = []
     }
 

@@ -176,7 +176,8 @@ extension ConversationProcessor {
         let moving = later.segments
         later.segments.removeAll()
         earlier.segments.append(contentsOf: moving)
-        earlier.audioClips += later.audioClips
+        let have = Set(earlier.audioClips.map(\.fileName))     // a clip shared after a split
+        earlier.audioClips += later.audioClips.filter { !have.contains($0.fileName) }
         later.audioClips = []
         earlier.taskItems += later.taskItems.filter(\.hasUserState)
         for (key, name) in later.speakerNames where earlier.speakerNames[key] == nil { earlier.speakerNames[key] = name }
@@ -225,15 +226,20 @@ extension ConversationProcessor {
             if piece.span == nil, !target.kindIsUserSet, target !== conversation { target.kind = nil }
             result.append(target)
         }
-        // Audio goes with the piece its middle falls in.
+        // Audio goes with every piece it overlaps. A clip (up to 60 s) that straddles a cut
+        // used to go only to the piece its middle fell in, so the other piece's lines there had
+        // no audio: a tap opened the menu instead of playing (Javier 2026-12-15). The file is
+        // shared; `deleteAudio` keeps it while another conversation still uses it.
         let clips = conversation.audioClips
         conversation.audioClips = []
         for clip in clips {
-            let middle = clip.startedAt.addingTimeInterval(clip.endedAt.timeIntervalSince(clip.startedAt) / 2)
-            let owner = result.first { middle >= $0.startedAt && middle <= $0.endedAt }
-                ?? result.min { abs($0.startedAt.timeIntervalSince(middle)) < abs($1.startedAt.timeIntervalSince(middle)) }
-                ?? conversation
-            owner.audioClips.append(clip)
+            var owners = result.filter { clip.startedAt <= $0.endedAt && clip.endedAt >= $0.startedAt }
+            if owners.isEmpty {
+                let middle = clip.startedAt.addingTimeInterval(clip.endedAt.timeIntervalSince(clip.startedAt) / 2)
+                owners = [result.min { abs($0.startedAt.timeIntervalSince(middle)) < abs($1.startedAt.timeIntervalSince(middle)) }
+                          ?? conversation]
+            }
+            owners.forEach { $0.audioClips.append(clip) }
         }
         return result.sorted { $0.startedAt < $1.startedAt }
     }

@@ -92,9 +92,16 @@ public enum PlaybackPlan {
 
     public static let leadIn: TimeInterval = 0.3
 
+    /// How far outside a clip's saved times a line may fall and still play from that clip.
+    /// A clip's file starts with up to 0.5 s of audio from before its saved start (pre-roll),
+    /// so older lines at the end of a clip can land just past it (Javier 2026-12-15: a tap
+    /// opened the menu instead of playing).
+    public static let slack: TimeInterval = 2
+
     public static func pieces(from start: Date, to end: Date, clips: [Clip]) -> [Piece] {
         let begin = start.addingTimeInterval(-leadIn)
-        return clips.sorted { $0.startedAt < $1.startedAt }.compactMap { clip in
+        let sorted = clips.sorted { $0.startedAt < $1.startedAt }
+        let exact: [Piece] = sorted.compactMap { clip in
             let lower = max(begin, clip.startedAt), upper = min(end, clip.endedAt)
             guard upper > lower else { return nil }
             return Piece(fileName: clip.fileName,
@@ -102,5 +109,17 @@ public enum PlaybackPlan {
                          to: upper.timeIntervalSince(clip.startedAt),
                          startsAt: lower)
         }
+        if !exact.isEmpty { return exact }
+        // Just outside every clip: play the nearest one at the line's own offset. The file
+        // runs a little past its saved end, and the player stops at the end of the file.
+        func distance(_ clip: Clip) -> TimeInterval {
+            if start > clip.endedAt { return start.timeIntervalSince(clip.endedAt) }
+            if end < clip.startedAt { return clip.startedAt.timeIntervalSince(end) }
+            return 0
+        }
+        guard let near = sorted.filter({ distance($0) <= slack }).min(by: { distance($0) < distance($1) }) else { return [] }
+        let from = max(0, begin.timeIntervalSince(near.startedAt))
+        let to = max(from + 0.5, end.timeIntervalSince(near.startedAt))
+        return [Piece(fileName: near.fileName, from: from, to: to, startsAt: near.startedAt.addingTimeInterval(from))]
     }
 }
