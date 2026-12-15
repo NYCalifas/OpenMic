@@ -34,29 +34,51 @@ struct MicControl: ControlWidget {
 
 // MARK: Live Activity (Lock Screen + Dynamic Island)
 
+/// What the card can honestly say. The app re-confirms a listening card every
+/// couple of minutes; if it stops (iOS closed the app, an update was lost), iOS
+/// marks the card stale and it says "Not confirmed" instead of "Listening".
+struct CardLook {
+    let state: ListeningActivityAttributes.ContentState
+    let unconfirmed: Bool
+
+    init(_ context: ActivityViewContext<ListeningActivityAttributes>) {
+        self.init(state: context.state, isStale: context.isStale)
+    }
+
+    init(state: ListeningActivityAttributes.ContentState, isStale: Bool) {
+        self.state = state
+        unconfirmed = isStale && state.isListening
+    }
+
+    /// Green "Listening" only for a fresh card from a recording mic.
+    var isListening: Bool { state.isListening && !unconfirmed }
+    var title: String { isListening ? "Listening" : unconfirmed ? "Not confirmed" : "Paused" }
+    var color: Color { isListening ? .green : unconfirmed ? .gray : .orange }
+}
+
 struct ListeningLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ListeningActivityAttributes.self) { context in
-            LockScreenView(state: context.state)
+            LockScreenView(look: CardLook(context))
                 .padding(16)
                 .activityBackgroundTint(Color.black.opacity(0.55))
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    StatusLabel(state: context.state).padding(.leading, 4)
+                    StatusLabel(look: CardLook(context)).padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    ElapsedText(state: context.state).padding(.trailing, 4)
+                    ElapsedText(look: CardLook(context)).padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    MicButtons(state: context.state).padding(.top, 6)
+                    MicButtons(look: CardLook(context)).padding(.top, 6)
                 }
             } compactLeading: {
-                if context.state.isListening {
+                if CardLook(context).isListening {
                     Circle().fill(.green).frame(width: 8, height: 8)
                 } else {
-                    Image(systemName: "pause.fill").foregroundStyle(.orange)
+                    Image(systemName: "pause.fill").foregroundStyle(CardLook(context).color)
                 }
             } compactTrailing: {
                 if let pausedAt = context.state.pausedAt {
@@ -66,31 +88,36 @@ struct ListeningLiveActivity: Widget {
                         .foregroundStyle(.secondary)
                 }
             } minimal: {
-                if context.state.isListening {
+                if CardLook(context).isListening {
                     Image(systemName: context.state.mic == "AirPods" ? "airpodspro" : "iphone")
                 } else {
-                    Image(systemName: "pause.fill").foregroundStyle(.orange)
+                    Image(systemName: "pause.fill").foregroundStyle(CardLook(context).color)
                 }
             }
-            .keylineTint(context.state.isListening ? .green : .orange)
+            .keylineTint(CardLook(context).color)
         }
     }
 }
 
 private struct StatusLabel: View {
-    let state: ListeningActivityAttributes.ContentState
+    let look: CardLook
+    private var state: ListeningActivityAttributes.ContentState { look.state }
     var body: some View {
         HStack(spacing: 8) {
-            Circle().fill(state.isListening ? .green : .orange).frame(width: 9, height: 9)
-            Text(state.isListening ? "Listening" : "Paused").font(.headline)
+            Circle().fill(look.color).frame(width: 9, height: 9)
+            Text(look.title).font(.headline)
         }
     }
 }
 
 private struct ElapsedText: View {
-    let state: ListeningActivityAttributes.ContentState
+    let look: CardLook
+    private var state: ListeningActivityAttributes.ContentState { look.state }
     var body: some View {
-        if state.isListening {
+        if look.unconfirmed {
+            Text("Open to check").font(.subheadline).foregroundStyle(.secondary)
+                .frame(maxWidth: 120, alignment: .trailing)
+        } else if state.isListening {
             Text(state.since, style: .timer).monospacedDigit().foregroundStyle(.secondary)
                 .frame(maxWidth: 80, alignment: .trailing)
         } else if let pausedAt = state.pausedAt {
@@ -113,7 +140,8 @@ private struct PausedTimer: View {
 /// While paused the mic buttons dim (still tappable: they pick the mic for Resume)
 /// and pause turns into a green play.
 private struct MicButtons: View {
-    let state: ListeningActivityAttributes.ContentState
+    let look: CardLook
+    private var state: ListeningActivityAttributes.ContentState { look.state }
     var body: some View {
         HStack(spacing: 8) {
             Group {
@@ -122,14 +150,14 @@ private struct MicButtons: View {
                     .disabled(!state.airPodsAvailable)
                     .opacity(state.airPodsAvailable ? 1 : 0.45)
             }
-            .opacity(state.isListening ? 1 : 0.6)
-            Button(intent: SetListeningIntent(listening: !state.isListening)) {
-                Image(systemName: state.isListening ? "pause.fill" : "play.fill")
+            .opacity(look.isListening ? 1 : 0.6)
+            Button(intent: SetListeningIntent(listening: !look.isListening)) {
+                Image(systemName: look.isListening ? "pause.fill" : "play.fill")
                     .frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
-            .background(state.isListening ? Color.white.opacity(0.16) : Color.green, in: Circle())
-            .accessibilityLabel(state.isListening ? "Pause listening" : "Resume listening")
+            .background(look.isListening ? Color.white.opacity(0.16) : Color.green, in: Circle())
+            .accessibilityLabel(look.isListening ? "Pause listening" : "Resume listening")
         }
     }
 
@@ -147,16 +175,17 @@ private struct MicButtons: View {
 }
 
 private struct LockScreenView: View {
-    let state: ListeningActivityAttributes.ContentState
+    let look: CardLook
+    private var state: ListeningActivityAttributes.ContentState { look.state }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                StatusLabel(state: state)
+                StatusLabel(look: look)
                 Text("OpenMic").font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
-                ElapsedText(state: state)
+                ElapsedText(look: look)
             }
-            MicButtons(state: state)
+            MicButtons(look: look)
         }
         .foregroundStyle(.white)
     }
