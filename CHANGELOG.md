@@ -5,7 +5,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Added (next build)
-- **The Lock Screen card stays while paused** (Javier 2026-12-14: the card went away as soon as he tapped Pause). Pausing used to remove the Live Activity. Now it stays and turns orange:
+- **The Lock Screen card stays while paused** (TestFlight 202612142311; Javier 2026-12-14: the card went away as soon as he tapped Pause). Pausing used to remove the Live Activity. Now it stays and turns orange:
   - **Paused** with an orange dot, and a timer showing how long you've been paused.
   - The iPhone / AirPods buttons stay (dimmed), so you can see and pick which mic Resume will use.
   - Pause becomes a green **Play** that resumes listening from the Lock Screen.
