@@ -19,6 +19,11 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   - **Settings › Ask › Follow-ups:** Smart, Smart show topic (default), or Off (every question stands alone).
 
 ### Fixed (next build)
+- **No more Russian "Продолжение следует..." lines** (Javier 2026-12-14: the same Russian words kept showing up as "Unknown" between English lines). It means "To be continued..." and is a known Whisper glitch: on silence or noise Whisper guessed the language, sometimes guessed Russian, and wrote a subtitle line from its training. What changed:
+  - Whisper is now told the language (your iPhone's language) instead of guessing it.
+  - Subtitle credit lines in other languages ("Продолжение следует", "Subtítulos realizados por…") are always dropped, and sound captions like "*pain*" are removed.
+  - Names from People are now really used as Whisper hints (they were being skipped).
+  - Existing transcripts are cleaned once on the next processing run. Lines you edited are not touched.
 - **Listening no longer stops on its own after a call or AirPods** (TestFlight 202612142015; Javier 2026-12-14: "recording less and then also stopping"; it happened with AirPods and a call). When a restart failed, OpenMic tried 3 times in about 1.5 seconds and then gave up with "Paused. Tap to resume". iOS often refuses a restart for a moment while a call ends or AirPods switch, and always refuses one in the background if the audio session was closed, so listening stayed off until the app was opened. What changed:
   - The audio session stays open through every restart: AirPods or a car connecting or disconnecting, a mic switch, playing back a line, Ask by voice. Only **Pause** closes it.
   - After the quick retries, OpenMic keeps checking every 5 s (as it already did during calls) and only asks for a tap after 30 min. Opening the app restarts it at once.

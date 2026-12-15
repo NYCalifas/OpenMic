@@ -21,6 +21,7 @@ public enum NonSpeechFilter {
         "thank you", "thank you so much", "thank you very much", "thanks", "thank you bye",
         "you", "bye", "bye bye", "okay", "oh", "uh", "um", "hmm", "mm", "so", "yeah", "the end",
         "music", "applause", "laughter", "silence", "typing", "keyboard clicking", "clicking",
+        "to be continued",
     ]
 
     /// Video-caption outros Whisper learned from subtitles. Never real in a conversation
@@ -29,13 +30,23 @@ public enum NonSpeechFilter {
         "thanks for watching", "thank you for watching", "please subscribe", "like and subscribe",
         "subscribe to my channel", "subtitles by", "amara org", "transcribed by", "captioned by",
         "see you in the next video",
+        // The same subtitle credits in other languages. Whisper writes them when it guesses
+        // the wrong language on silence (Javier 2026-12-14: "Продолжение следует..." between
+        // English lines). Kept to full credit phrases, so normal talk in those languages
+        // ("los subtítulos", "gracias") is not touched.
+        "продолжение следует", "субтитры сделал", "субтитры создавал", "редактор субтитров",
+        "спасибо за просмотр", "subtítulos realizados por", "subtítulos por la comunidad",
+        "gracias por ver el video", "legendas pela comunidade", "obrigado por assistir",
+        "sous titres réalisés", "sous titrage st", "merci d avoir regardé cette vidéo",
+        "untertitel im auftrag", "untertitelung des zdf", "danke fürs zuschauen",
+        "sottotitoli creati dalla comunità", "ご視聴ありがとうございました", "字幕由",
     ]
 
     /// Stock phrases that are dropped as loops even with no audio to check. Words people
     /// really say back to back ("yeah", "okay") are left out on purpose.
     public static let loopPhrases: Set<String> = [
         "thank you", "thank you so much", "thank you very much", "thanks", "thank you bye",
-        "you", "bye", "bye bye", "the end", "music", "applause",
+        "you", "bye", "bye bye", "the end", "music", "applause", "to be continued",
     ]
 
     /// How many repeats of one stock phrase make a loop (e.g. "Thank you. Thank you. Thank you.").

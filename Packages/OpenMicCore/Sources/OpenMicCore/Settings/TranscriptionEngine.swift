@@ -70,6 +70,32 @@ public enum WhisperText {
         return text.isEmpty ? nil : text
     }
 
+    /// Languages Whisper large-v3 can be told to transcribe in (its language tokens).
+    public static let supportedLanguages: Set<String> = [
+        "en", "zh", "de", "es", "ru", "ko", "fr", "ja", "pt", "tr", "pl", "ca", "nl", "ar", "sv", "it",
+        "id", "hi", "fi", "vi", "he", "uk", "el", "ms", "cs", "ro", "da", "hu", "ta", "no", "th", "ur",
+        "hr", "bg", "lt", "la", "mi", "ml", "cy", "sk", "te", "fa", "lv", "bn", "sr", "az", "sl", "kn",
+        "et", "mk", "br", "eu", "is", "hy", "ne", "mn", "bs", "kk", "sq", "sw", "gl", "mr", "pa", "si",
+        "km", "sn", "yo", "so", "af", "oc", "ka", "be", "tg", "sd", "gu", "am", "yi", "lo", "uz", "fo",
+        "ht", "ps", "tk", "nn", "mt", "sa", "lb", "my", "bo", "tl", "mg", "as", "tt", "haw", "ln", "ha",
+        "ba", "jw", "su", "yue",
+    ]
+
+    /// The language Whisper transcribes in: the iPhone's first language Whisper knows
+    /// ("en-US" → "en"), else English. Whisper is never left to guess: on silence or
+    /// noise its guess is often wrong, and it then makes up subtitle lines in that
+    /// language, like "Продолжение следует..." (Russian for "To be continued...";
+    /// Javier 2026-12-14). Apple's engine already uses the iPhone's language.
+    public static func language(preferred: [String]) -> String {
+        for identifier in preferred {
+            let code = identifier.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map { String($0).lowercased() } ?? ""
+            if code == "nb" { return "no" }       // Norwegian Bokmål
+            if code == "fil" { return "tl" }      // Filipino → Tagalog
+            if supportedLanguages.contains(code) { return code }
+        }
+        return "en"
+    }
+
     /// OpenAI's reference rule for a segment with no speech: high no-speech probability
     /// and low confidence in the words (typing and clicks), or a very high no-speech
     /// probability on its own.
@@ -78,11 +104,14 @@ public enum WhisperText {
     }
 
     /// Removes Whisper's special tokens (`<|en|>`, `<|0.00|>`) and markers like
-    /// "[BLANK_AUDIO]" or "(music)". Returns nil when nothing spoken is left.
+    /// "[BLANK_AUDIO]", "(music)", "*pain*" or "♪". Returns nil when nothing spoken is left.
     public static func clean(_ text: String) -> String? {
         var out = text.replacingOccurrences(of: #"<\|[^|]*\|>"#, with: "", options: .regularExpression)
         out = out.replacingOccurrences(of: #"\[[A-Z _]+\]"#, with: "", options: .regularExpression)
         out = out.replacingOccurrences(of: #"^\s*\((?:[a-z ]+)\)\s*$"#, with: "", options: .regularExpression)
+        // Sound-effect captions Whisper copies from subtitles: "*pain*", "*laughs*", "♪".
+        out = out.replacingOccurrences(of: #"\*[^*\n]{1,30}\*"#, with: "", options: .regularExpression)
+        out = out.replacingOccurrences(of: #"[♪♫]+"#, with: "", options: .regularExpression)
         out = out.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !out.isEmpty, out.contains(where: { $0.isLetter || $0.isNumber }) else { return nil }
