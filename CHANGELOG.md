@@ -11,7 +11,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   - Pause becomes a green **Play** that resumes listening from the Lock Screen.
   - The Dynamic Island shows an orange pause sign and the paused time; its outline turns orange.
   - Swipe the card away to clear it. iOS removes it on its own after about 8 hours.
-- **Ask understands follow-up questions** (Javier 2026-12-13: "Who set up the next meeting?" then "What day?"). A short question like "What day?", "Where?" or "How long?" now continues the last question's topic. Before, only follow-ups with "it", "that", "he" or "what about…" did; "What day?" searched for just "what day" and usually got "I couldn't find that".
+- **Ask understands follow-up questions** (TestFlight 202612130726; Javier 2026-12-13: "Who set up the next meeting?" then "What day?"). A short question like "What day?", "Where?" or "How long?" now continues the last question's topic. Before, only follow-ups with "it", "that", "he" or "what about…" did; "What day?" searched for just "what day" and usually got "I couldn't find that".
   - The on-device model rewrites the follow-up as a full question ("What day is the next meeting Juan set up?") and Ask searches with that. If the model is busy, the earlier question is added to the search instead.
   - The passages the last answer used are offered again, so the answer sees the same meeting. Dates, people and places from the earlier question carry over.
   - The last 3 questions and answers are kept short so they fit the smaller on-device model on iPhone 15 Pro.

@@ -506,6 +506,16 @@
     {
       "stage": "dec6",
       "status": "shipped",
+      "when": "Build 202612130726",
+      "title": "Ask follow-up questions",
+      "detail": [
+        "\"What day?\" keeps the topic",
+        "Following up on · New topic"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
       "when": "Build 202612131516",
       "title": "To-dos scroll, no stutter",
       "detail": [
@@ -561,16 +571,6 @@
       "detail": [
         "\"Harvey:\" instead of \"you\"",
         "in Share (email does it)"
-      ]
-    },
-    {
-      "stage": "next",
-      "status": "next",
-      "when": "Built",
-      "title": "Ask follow-up questions",
-      "detail": [
-        "\"What day?\" keeps the topic",
-        "Following up on · New topic"
       ]
     },
     {
