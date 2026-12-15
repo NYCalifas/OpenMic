@@ -19,6 +19,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   - **Settings › Ask › Follow-ups:** Smart, Smart show topic (default), or Off (every question stands alone).
 
 ### Fixed (next build)
+- **Tapping a sentence plays it again instead of opening the menu** (Javier 2026-12-15, with Delete audio after at 30 days). A tap opens the menu only when OpenMic finds no saved audio for that line, and some lines with kept audio looked like they had none:
+  - **Meeting splits:** audio is saved in chunks of up to 60 s. When a meeting was split out, a chunk that straddled the cut went to only one side, so the other side's lines lost their audio. It now goes to both sides, and the file is deleted only when neither needs it. Meetings split earlier get the missing chunk back once, on the next processing run.
+  - **Timing:** each chunk's start was saved about half a second late (the moment speech was confirmed, not the start of the 0.5 s kept before it), so lines at the end of a chunk could land just outside it. New chunks save the true start, and a line up to 2 s outside a chunk now plays from it.
 - **No more Russian "Продолжение следует..." lines** (TestFlight 202612150308; Javier 2026-12-14: the same Russian words kept showing up as "Unknown" between English lines). It means "To be continued..." and is a known Whisper glitch: on silence or noise Whisper guessed the language, sometimes guessed Russian, and wrote a subtitle line from its training. What changed:
   - Whisper is now told the language (your iPhone's language) instead of guessing it.
   - Subtitle credit lines in other languages ("Продолжение следует", "Subtítulos realizados por…") are always dropped, and sound captions like "*pain*" are removed.
