@@ -556,6 +556,16 @@
     {
       "stage": "next",
       "status": "next",
+      "when": "Built",
+      "title": "Lock Screen matches app",
+      "detail": [
+        "Listening only when recording",
+        "Not confirmed if out of date"
+      ]
+    },
+    {
+      "stage": "next",
+      "status": "next",
       "when": "Approved",
       "title": "Email minutes auto-send",
       "detail": [
