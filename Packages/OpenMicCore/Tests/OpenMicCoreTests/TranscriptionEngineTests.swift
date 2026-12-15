@@ -27,12 +27,25 @@ struct TranscriptionEngineTests {
         #expect(prompt?.hasPrefix("Name1, Name2") == true)
     }
 
+    /// Whisper is told the language instead of guessing it (it guessed Russian on silence).
+    @Test func languageFollowsIPhoneLanguages() {
+        #expect(WhisperText.language(preferred: ["en-US", "es-MX"]) == "en")
+        #expect(WhisperText.language(preferred: ["es-US", "en-US"]) == "es")
+        #expect(WhisperText.language(preferred: ["zh-Hans-CN"]) == "zh")
+        #expect(WhisperText.language(preferred: ["nb-NO"]) == "no")
+        #expect(WhisperText.language(preferred: ["xx-YY", "fr-CA"]) == "fr")
+        #expect(WhisperText.language(preferred: []) == "en")
+    }
+
     @Test func cleanStripsTokensAndMarkers() {
         #expect(WhisperText.clean("<|en|><|0.00|> Let's move the launch.<|4.20|>") == "Let's move the launch.")
         #expect(WhisperText.clean(" [BLANK_AUDIO] ") == nil)
         #expect(WhisperText.clean("(music)") == nil)
         #expect(WhisperText.clean("  ...  ") == nil)
         #expect(WhisperText.clean("Okay,   see you at 5.") == "Okay, see you at 5.")
+        #expect(WhisperText.clean("*pain*") == nil)
+        #expect(WhisperText.clean("♪ ♪") == nil)
+        #expect(WhisperText.clean("*laughs* Sure, send it.") == "Sure, send it.")
     }
 }
 

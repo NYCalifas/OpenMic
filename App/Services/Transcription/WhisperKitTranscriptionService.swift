@@ -94,8 +94,11 @@ private final class WhisperPipe: @unchecked Sendable {
 
     func unload() async { await kit.unloadModels() }
 
-    /// Transcribe in the speaker's language (detected), skip silence with VAD chunks,
-    /// and keep segment timestamps so lines line up with the audio for tap-to-play.
+    /// Transcribe in the iPhone's language (never guessed, see `WhisperText.language`),
+    /// skip silence with VAD chunks, and keep segment timestamps so lines line up with
+    /// the audio for tap-to-play. The prefill prompt must be on: it is what sends the
+    /// language token and the name hints to the decoder (with it off, both were ignored
+    /// and Whisper picked a language on its own).
     private func options(_ vocabulary: [String]) -> DecodingOptions {
         var prompt: [Int]?
         if let text = WhisperText.prompt(from: vocabulary), let tokenizer = kit.tokenizer {
@@ -103,9 +106,10 @@ private final class WhisperPipe: @unchecked Sendable {
             prompt = tokenizer.encode(text: " " + text).filter { $0 < limit }
         }
         return DecodingOptions(task: .transcribe,
+                               language: WhisperText.language(preferred: Locale.preferredLanguages),
                                temperature: 0,
-                               usePrefillPrompt: prompt == nil,
-                               detectLanguage: true,
+                               usePrefillPrompt: true,
+                               detectLanguage: false,
                                skipSpecialTokens: true,
                                withoutTimestamps: false,
                                wordTimestamps: true,     // to cut lines where the voice changes

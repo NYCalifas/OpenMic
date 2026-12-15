@@ -503,11 +503,14 @@ final class ConversationProcessor {
         return parts.isEmpty ? nil : .merged(parts)
     }
 
-    static let noiseCleanupKey = "noiseCleanup.v1"
+    /// v2 (2026-12-15) runs again for the foreign-language caption lines added to
+    /// `NonSpeechFilter.outroFragments` ("Продолжение следует...").
+    static let noiseCleanupKey = "noiseCleanup.v2"
 
     /// One time, for transcripts made before the typing filter: removes loops of stock
-    /// phrases ("Thank you. Thank you. Thank you.") and caption outros. The audio is gone,
-    /// so lone "Thank you" lines stay. Lines the user edited are never touched.
+    /// phrases ("Thank you. Thank you. Thank you.") and caption outros in any language.
+    /// The audio may be gone, so lone "Thank you" lines stay. Lines the user edited are
+    /// never touched.
     func removeNoiseLinesOnce() {
         let defaults = deps.settings.defaults
         guard !defaults.bool(forKey: Self.noiseCleanupKey) else { return }

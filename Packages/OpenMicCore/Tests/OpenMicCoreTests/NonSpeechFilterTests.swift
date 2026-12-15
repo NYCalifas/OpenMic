@@ -20,6 +20,36 @@ struct NonSpeechFilterTests {
         #expect(!NonSpeechFilter.isOutro("Thanks for coming in today"))
     }
 
+    /// Javier 2026-12-14: Whisper wrote Russian "To be continued..." on silence between
+    /// English lines, once with a "*pain*" sound caption in front.
+    @Test func spotsForeignCaptionOutros() {
+        #expect(NonSpeechFilter.isOutro("Продолжение следует..."))
+        #expect(NonSpeechFilter.isOutro("*pain* Продолжение следует..."))
+        #expect(NonSpeechFilter.isOutro("Субтитры сделал DimaTorzok"))
+        #expect(NonSpeechFilter.isOutro("Subtítulos realizados por la comunidad de Amara.org"))
+        #expect(NonSpeechFilter.isOutro("ご視聴ありがとうございました"))
+        #expect(!NonSpeechFilter.isOutro("Me gustan los subtítulos en inglés"))
+        #expect(!NonSpeechFilter.isOutro("We will continue this tomorrow"))
+    }
+
+    @Test func oldTranscriptsLoseForeignCaptionLines() {
+        let lines = [
+            Line(start: 0, end: 5, text: "Okay, thank you Kevin. Talk later."),
+            Line(start: 30, end: 33, text: "Продолжение следует..."),
+            Line(start: 50, end: 53, text: "*pain* Продолжение следует..."),
+            Line(start: 70, end: 75, text: "So non-infrastructure goes to the PM."),
+        ]
+        #expect(NonSpeechFilter.keep(lines, speech: nil) == [0, 3])
+    }
+
+    @Test func englishToBeContinuedNeedsSpeech() {
+        let line = [Line(start: 0, end: 2, text: "To be continued...")]
+        let silent = SpeechPresence(windows: [.init(start: 0, end: 2, speech: 0.05, typing: 0)])
+        let talking = SpeechPresence(windows: [.init(start: 0, end: 2, speech: 0.9, typing: 0)])
+        #expect(NonSpeechFilter.keep(line, speech: silent).isEmpty)
+        #expect(NonSpeechFilter.keep(line, speech: talking) == [0])
+    }
+
     @Test func dropsTypingHallucinationsWithNoSpeechHeard() {
         let lines = [Line(start: 0, end: 2, text: "Let's review the budget."),
                      Line(start: 10, end: 12, text: "Thank you."),
