@@ -19,7 +19,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   - **Settings › Ask › Follow-ups:** Smart, Smart show topic (default), or Off (every question stands alone).
 
 ### Fixed (next build)
-- **No more Russian "Продолжение следует..." lines** (Javier 2026-12-14: the same Russian words kept showing up as "Unknown" between English lines). It means "To be continued..." and is a known Whisper glitch: on silence or noise Whisper guessed the language, sometimes guessed Russian, and wrote a subtitle line from its training. What changed:
+- **No more Russian "Продолжение следует..." lines** (TestFlight 202612150308; Javier 2026-12-14: the same Russian words kept showing up as "Unknown" between English lines). It means "To be continued..." and is a known Whisper glitch: on silence or noise Whisper guessed the language, sometimes guessed Russian, and wrote a subtitle line from its training. What changed:
   - Whisper is now told the language (your iPhone's language) instead of guessing it.
   - Subtitle credit lines in other languages ("Продолжение следует", "Subtítulos realizados por…") are always dropped, and sound captions like "*pain*" are removed.
   - Names from People are now really used as Whisper hints (they were being skipped).
