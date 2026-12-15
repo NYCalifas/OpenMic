@@ -534,6 +534,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612142311",
+      "title": "Lock Screen card when paused",
+      "detail": [
+        "Orange, counts paused time",
+        "Mic buttons stay; green Resume"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
@@ -561,16 +571,6 @@
       "detail": [
         "\"Harvey:\" instead of \"you\"",
         "in Share (email does it)"
-      ]
-    },
-    {
-      "stage": "next",
-      "status": "next",
-      "when": "Built",
-      "title": "Lock Screen card when paused",
-      "detail": [
-        "Orange, counts paused time",
-        "Mic buttons stay; green Resume"
       ]
     },
     {
