@@ -1,6 +1,6 @@
 {
   "title": "OpenMic: how it was built, and what's next",
-  "updated": "2026-12-13",
+  "updated": "2026-12-15",
   "notes": "Order matters, spacing doesn't. Add new items in the order they happened. status: shipped | next | later. Run `make diagrams` after editing.",
   "stages": [
     {
@@ -541,6 +541,16 @@
       "detail": [
         "Orange, counts paused time",
         "Mic buttons stay; green Resume"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612150308",
+      "title": "No made-up Russian lines",
+      "detail": [
+        "Whisper uses iPhone language",
+        "Old glitch lines cleaned"
       ]
     },
     {
