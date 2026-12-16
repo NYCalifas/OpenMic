@@ -97,6 +97,12 @@ public enum PlaybackPlan {
     /// stretch plays from that clip (Javier 2026-12-15: a tap opened the menu instead).
     public static let slack: TimeInterval = 0.6
 
+    /// How much of a line its clips must hold for it to play: a quarter of it, and at least
+    /// 0.3 s (half of a line shorter than 0.6 s).
+    public static func minimumCovered(of duration: TimeInterval) -> TimeInterval {
+        max(min(0.3, duration * 0.5), duration * 0.25)
+    }
+
     public static func pieces(from start: Date, to end: Date, clips: [Clip]) -> [Piece] {
         let begin = start.addingTimeInterval(-leadIn)
         let sorted = clips.sorted { $0.startedAt < $1.startedAt }
@@ -113,7 +119,15 @@ public enum PlaybackPlan {
                          to: upper.timeIntervalSince(clip.startedAt),
                          startsAt: lower)
         }
-        if !exact.isEmpty { return exact }
+        if !exact.isEmpty {
+            // Too little of the line itself is in the clips (it barely touches one): playing
+            // that fragment is the wrong sound, so the line counts as having no audio.
+            let duration = max(end, start).timeIntervalSince(start)
+            let covered = holding.reduce(0.0) { sum, clip in
+                sum + max(0, min(max(end, start), clip.endedAt).timeIntervalSince(max(start, clip.startedAt)))
+            }
+            return covered >= minimumCovered(of: duration) ? exact : []
+        }
         // Starts just past a clip's saved end, where an older clip's file still has audio.
         // Never further: past the file's real end there is only the wrong sound or none.
         guard let near = sorted.last(where: { start >= $0.endedAt && start.timeIntervalSince($0.endedAt) <= slack })

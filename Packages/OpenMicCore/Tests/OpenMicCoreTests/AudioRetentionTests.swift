@@ -70,6 +70,20 @@ struct AudioRetentionTests {
         #expect(PlaybackPlan.pieces(from: t0.addingTimeInterval(31), to: t0.addingTimeInterval(33), clips: [a, c]).isEmpty)
     }
 
+    /// A line that only grazes a clip (its first 0.1 s or last 0.2 s) has no playable audio.
+    @Test func lineThatBarelyTouchesAClipDoesNotPlay() {
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let a = PlaybackPlan.Clip(fileName: "a", startedAt: t0, endedAt: t0.addingTimeInterval(30))
+        let b = PlaybackPlan.Clip(fileName: "b", startedAt: t0.addingTimeInterval(35.8), endedAt: t0.addingTimeInterval(60))
+        #expect(PlaybackPlan.pieces(from: t0.addingTimeInterval(29.9), to: t0.addingTimeInterval(32.9), clips: [a]).isEmpty)
+        #expect(PlaybackPlan.pieces(from: t0.addingTimeInterval(33), to: t0.addingTimeInterval(36), clips: [b]).isEmpty)
+        // Across two clips, the parts add up: it plays.
+        let c = PlaybackPlan.Clip(fileName: "c", startedAt: t0.addingTimeInterval(30), endedAt: t0.addingTimeInterval(60))
+        #expect(PlaybackPlan.pieces(from: t0.addingTimeInterval(29), to: t0.addingTimeInterval(31), clips: [a, c]).map(\.fileName) == ["a", "c"])
+        // A short "Yes." mostly inside a clip still plays.
+        #expect(!PlaybackPlan.pieces(from: t0.addingTimeInterval(29.8), to: t0.addingTimeInterval(30.1), clips: [a]).isEmpty)
+    }
+
     @Test func storageEstimateUsesHowLongAudioIsReallyKept() {
         #expect(AudioRetention.rightAway.storageEstimate(transcriptDays: 30) == nil)
         #expect(AudioRetention.week.storageEstimate(transcriptDays: 30) == "About 250 MB")
