@@ -574,9 +574,9 @@
       ]
     },
     {
-      "stage": "next",
-      "status": "next",
-      "when": "Built",
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612160443",
       "title": "Clear summary banner",
       "detail": [
         "Says why; Summarize Now shows",
