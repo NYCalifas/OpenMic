@@ -128,7 +128,7 @@ private struct StatusLabel: View {
         .lineLimit(1)
         // Lock Screen: keep the full line (the app name drops instead). Island: let
         // "Not recording" shrink to fit beside the camera.
-        .minimumScaleFactor(island ? 0.7 : 1)
+        .minimumScaleFactor(island ? 0.6 : 1)
         .fixedSize(horizontal: !island, vertical: false)
         .accessibilityElement(children: .combine)
     }
@@ -207,7 +207,9 @@ private struct MicButtons: View {
         return Button(intent: SetMicIntent(mic: mic)) {
             Group {
                 if named {
-                    Label(mic, systemImage: symbol).lineLimit(1).padding(.horizontal, 10)
+                    Label(mic, systemImage: symbol).lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)   // never "AirP…": keep its full width
+                        .padding(.horizontal, 6)
                 } else {
                     Image(systemName: symbol).accessibilityLabel(mic).padding(.horizontal, 16)
                 }
