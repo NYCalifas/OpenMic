@@ -30,7 +30,9 @@ packages:
   # Whisper transcription engine (Settings › Transcripts). MIT license, see THIRD_PARTY_NOTICES.md.
   WhisperKit:
     url: https://github.com/argmaxinc/WhisperKit.git
-    from: "1.1.1"
+    # Exact: PromptAwareSegmentSeeker works around a 1.1.1 word-timing bug. Re-check it before upgrading,
+    # or a fixed WhisperKit would skip the name-hint rows twice.
+    exactVersion: "1.1.1"
 targets:
   OpenMic:
     type: application

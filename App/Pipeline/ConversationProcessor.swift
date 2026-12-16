@@ -265,6 +265,7 @@ final class ConversationProcessor {
         defer { queue = ProcessingQueue() }
         removeNoiseLinesOnce()
         shareSplitAudioOnce()
+        retimeWhisperConversationsOnce()
         do {
             if deps.conditions.isCharging { resetFailedClips(olderThan: 3600) }   // retry by themselves while charging
             try await processQueue()
@@ -465,11 +466,11 @@ final class ConversationProcessor {
             let timeline = ClipTimeline(window.compactMap { clip in
                 offsets[clip.fileName].map { ClipTimeline.Clip(id: clip.fileName, offset: $0, startedAt: clip.startedAt) }
             })
-            for line in lines {
-                guard let start = timeline.date(at: line.start), let end = timeline.date(at: line.end) else { continue }
-                let segment = TranscriptSegment(startedAt: start, endedAt: max(start, end), text: line.text)
-                segment.wordTimes = line.words
-                segment.recordedOnWatch = timeline.clip(at: line.start).map { WatchClip.isWatchFile($0.id) } ?? false
+            for line in lines.flatMap({ $0.sentences() }) {
+                guard let placed = timeline.place(line) else { continue }
+                let segment = TranscriptSegment(startedAt: placed.start, endedAt: placed.end, text: line.text)
+                segment.wordTimes = placed.words
+                segment.recordedOnWatch = WatchClip.isWatchFile(placed.clipID)
                 segment.conversation = conversation
                 context.insert(segment)
             }
@@ -493,7 +494,7 @@ final class ConversationProcessor {
                                                               vocabulary: hints)
             if let engine = heard.first?.engine { conversation.transcriptionEngineRaw = engine.rawValue }
             let lines = Self.withoutNoise(heard, presence: presence)
-            for line in lines {
+            for line in lines.flatMap({ $0.sentences() }) {
                 let segment = TranscriptSegment(startedAt: item.startedAt.addingTimeInterval(line.start),
                                                 endedAt: item.startedAt.addingTimeInterval(line.end),
                                                 text: line.text)
@@ -573,6 +574,55 @@ final class ConversationProcessor {
             save()
             log.info("Shared \(shared) audio clip(s) across meeting splits")
         }
+    }
+
+    static let whisperRetimeKey = "whisperRetime.v1"
+    /// Conversations queued by `retimeWhisperConversationsOnce` that haven't been redone yet.
+    static let whisperRetimeIDsKey = "whisperRetime.ids"
+    /// Those of them that couldn't be queued yet.
+    static let whisperRetimeWaitingKey = "whisperRetime.waiting"
+
+    /// One time, for Whisper transcripts made before the word-time fix (2026-12-16): their line
+    /// times are wrong (name hints shifted every word), so a tap played other words. Javier chose
+    /// to re-transcribe them automatically: each one with audio still kept is queued for
+    /// Re-transcribe, which runs while charging. Their speakers and edits carry over by words,
+    /// not by the wrong times (`Retranscription.mergeByWords`).
+    /// One that can't run yet (still waiting for its summary, or archived) is queued once it can.
+    func retimeWhisperConversationsOnce() {
+        let defaults = deps.settings.defaults
+        if !defaults.bool(forKey: Self.whisperRetimeKey) {
+            let ids = ((try? context.fetch(FetchDescriptor<Conversation>())) ?? []).live
+                .filter { $0.transcriptionEngine == .whisper && !$0.audioClips.isEmpty && !$0.segments.isEmpty }
+                .map(\.id.uuidString)
+            defaults.set(ids, forKey: Self.whisperRetimeIDsKey)
+            defaults.set(ids, forKey: Self.whisperRetimeWaitingKey)
+            defaults.set(true, forKey: Self.whisperRetimeKey)
+        }
+        let waiting = defaults.stringArray(forKey: Self.whisperRetimeWaitingKey) ?? []
+        guard !waiting.isEmpty else { return }
+        var later: [String] = [], queued = 0
+        for id in waiting {
+            guard let conversation = UUID(uuidString: id).flatMap(fetchConversation), !conversation.isGone,
+                  !conversation.audioClips.isEmpty else { continue }
+            guard conversation.canRetranscribe else { later.append(id); continue }
+            // Halfway through an older Re-transcribe: its new lines have wrong times too, so start over.
+            conversation.retranscribeFinishPending = false
+            if conversation.retranscribeRequestedAt == nil { conversation.retranscribeRequestedAt = deps.now() }
+            queued += 1
+        }
+        save()
+        defaults.set(later, forKey: Self.whisperRetimeWaitingKey)
+        if queued > 0 { log.info("Queued \(queued) Whisper conversation(s) to fix line times") }
+    }
+
+    private func needsRetime(_ conversation: Conversation) -> Bool {
+        (deps.settings.defaults.stringArray(forKey: Self.whisperRetimeIDsKey) ?? []).contains(conversation.id.uuidString)
+    }
+
+    private func retimed(_ conversation: Conversation) {
+        let defaults = deps.settings.defaults
+        let left = (defaults.stringArray(forKey: Self.whisperRetimeIDsKey) ?? []).filter { $0 != conversation.id.uuidString }
+        defaults.set(left, forKey: Self.whisperRetimeIDsKey)
     }
 
     /// v2 (2026-12-15) runs again for the foreign-language caption lines added to
@@ -875,6 +925,8 @@ final class ConversationProcessor {
             let number = done + failed + 1
             if await retranscribe(next, number: number, total: done + failed + queue.count) {
                 done += 1
+            } else if Task.isCancelled {
+                break       // the background time ran out: it stays queued for the next charge
             } else {
                 failed += 1
                 dropFromRetranscribeQueue(next)
@@ -928,6 +980,7 @@ final class ConversationProcessor {
         guard !Task.isCancelled else { save(); return true }
         conversation.retranscribeFinishPending = false
         conversation.retranscribeRequestedAt = nil
+        retimed(conversation)
         save()
         return true
     }
@@ -961,9 +1014,9 @@ final class ConversationProcessor {
                 let timeline = ClipTimeline(window.compactMap { clip in
                     offsets[clip.fileName].map { ClipTimeline.Clip(id: clip.fileName, offset: $0, startedAt: clip.startedAt) }
                 })
-                for line in lines {
-                    guard let start = timeline.date(at: line.start), let end = timeline.date(at: line.end) else { continue }
-                    heard.append(.init(start: start, end: max(start, end), text: line.text, words: line.words))
+                for line in lines.flatMap({ $0.sentences() }) {
+                    guard let placed = timeline.place(line) else { continue }
+                    heard.append(.init(start: placed.start, end: placed.end, text: line.text, words: placed.words))
                     usedWhisper = usedWhisper || line.engine == .whisper
                 }
                 retranscribing?.part = number + 1
@@ -988,10 +1041,13 @@ final class ConversationProcessor {
                   originalText: $0.originalText, cleanedByOpenMic: $0.cleanedByOpenMic,
                   keepAsHeard: $0.keepAsHeard, recordedOnWatch: $0.recordedOnWatch)
         })
-        let merged = Retranscription.merge(old: old.map {
+        let oldLines: [Retranscription.OldLine] = old.map {
             .init(start: $0.startedAt, end: $0.endedAt, text: $0.text, speakerKey: $0.speakerKey,
-                  isUserEdited: $0.isUserEdited)
-        }, new: heard)
+                  isUserEdited: $0.isUserEdited, heard: $0.originalText)
+        }
+        // Old Whisper times can be seconds off: carry speakers and edits over by words instead.
+        let merged = needsRetime(conversation) ? Retranscription.mergeByWords(old: oldLines, new: heard)
+                                               : Retranscription.merge(old: oldLines, new: heard)
         old.forEach { context.delete($0) }
         save()
         for line in merged {
