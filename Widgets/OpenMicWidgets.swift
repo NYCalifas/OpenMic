@@ -54,6 +54,11 @@ struct CardLook {
     var isListening: Bool { state.isListening && !unconfirmed }
     var title: String { isListening ? "Listening" : unconfirmed ? "Not confirmed" : "Paused" }
     var color: Color { isListening ? .green : unconfirmed ? .gray : .orange }
+    /// Option C (Javier 2026-12-16): the state in words, on the title line.
+    /// Nil when not confirmed (that title already says it).
+    var recordingWords: String? { unconfirmed ? nil : (isListening ? "Recording" : "Not recording") }
+    /// The Dynamic Island has little room beside the camera: its title is the state itself.
+    var islandTitle: String { recordingWords ?? title }
 }
 
 struct ListeningLiveActivity: Widget {
@@ -66,7 +71,7 @@ struct ListeningLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    StatusLabel(look: CardLook(context)).padding(.leading, 4)
+                    StatusLabel(look: CardLook(context), island: true).padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     ElapsedText(look: CardLook(context)).padding(.trailing, 4)
@@ -99,14 +104,26 @@ struct ListeningLiveActivity: Widget {
     }
 }
 
+/// "● Paused · Not recording" on the Lock Screen, one line. In the island,
+/// just "● Not recording" (there's no room for both beside the camera).
 private struct StatusLabel: View {
     let look: CardLook
-    private var state: ListeningActivityAttributes.ContentState { look.state }
+    var island = false
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 7) {
             Circle().fill(look.color).frame(width: 9, height: 9)
-            Text(look.title).font(.headline)
+            if island {
+                Text(look.islandTitle).font(.subheadline.weight(.semibold))
+            } else {
+                Text(look.title).font(.headline)
+                if let words = look.recordingWords {
+                    Text("· \(words)").font(.subheadline.weight(.semibold)).foregroundStyle(look.color)
+                }
+            }
         }
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -136,9 +153,9 @@ private struct PausedTimer: View {
     }
 }
 
-/// iPhone | AirPods | pause: the same three buttons on the Lock Screen and island.
+/// iPhone | AirPods | Pause: the same three buttons on the Lock Screen and island.
 /// While paused the mic buttons dim (still tappable: they pick the mic for Resume)
-/// and pause turns into a green play.
+/// and Pause turns into a green Resume.
 private struct MicButtons: View {
     let look: CardLook
     private var state: ListeningActivityAttributes.ContentState { look.state }
@@ -151,12 +168,18 @@ private struct MicButtons: View {
                     .opacity(state.airPodsAvailable ? 1 : 0.45)
             }
             .opacity(look.isListening ? 1 : 0.6)
+            // Option C: the button says what a tap does.
             Button(intent: SetListeningIntent(listening: !look.isListening)) {
-                Image(systemName: look.isListening ? "pause.fill" : "play.fill")
-                    .frame(width: 44, height: 44)
+                Label(look.isListening ? "Pause" : "Resume", systemImage: look.isListening ? "pause.fill" : "play.fill")
+                    .font(.subheadline.weight(.bold))
+                    .lineLimit(1)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .foregroundStyle(look.isListening ? Color.white : Color.black)
             }
             .buttonStyle(.plain)
-            .background(look.isListening ? Color.white.opacity(0.16) : Color.green, in: Circle())
+            .background(look.isListening ? Color.white.opacity(0.16) : Color.green, in: Capsule())
+            .fixedSize()
             .accessibilityLabel(look.isListening ? "Pause listening" : "Resume listening")
         }
     }
@@ -181,7 +204,10 @@ private struct LockScreenView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 StatusLabel(look: look)
-                Text("OpenMic").font(.subheadline).foregroundStyle(.secondary)
+                ViewThatFits(in: .horizontal) {
+                    Text("OpenMic").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Color.clear.frame(width: 0, height: 0)       // narrow phone or large text: drop the app name
+                }
                 Spacer()
                 ElapsedText(look: look)
             }
