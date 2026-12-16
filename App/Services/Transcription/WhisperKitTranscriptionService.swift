@@ -79,6 +79,7 @@ private final class WhisperPipe: @unchecked Sendable {
                                       prewarm: true,
                                       load: true,
                                       download: false)
+        config.segmentSeeker = PromptAwareSegmentSeeker()   // right word times when there are name hints
         return WhisperPipe(kit: try await WhisperKit(config))
     }
 
