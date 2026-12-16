@@ -385,8 +385,9 @@ struct FoundationModelsSummarizer: Summarizing {
         } catch let timeout as ModelGate.ModelTimeout where !isRetry {
             // Writing the summary ran out of time: try once more with less to read.
             if notes.isEmpty {
-                guard Chunker.wordCount(numberedTranscript) > 200 else { throw timeout }
-                return try await generate(numberedTranscript, date: date, context: context, budget: max(budget / 2, 100), isRetry: true)
+                let smaller = max(budget / 2, 100)
+                guard Chunker.wordCount(numberedTranscript) > smaller else { throw timeout }   // would read the same text again
+                return try await generate(numberedTranscript, date: date, context: context, budget: smaller, isRetry: true)
             }
             let shorter = try await Self.condense(notes, toWords: max(budget / 2, 100))
             SummaryPassReporter.report(.writing)

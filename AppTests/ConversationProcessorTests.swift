@@ -981,4 +981,22 @@ struct AccuracyPipelineTests {
         #expect(processor.lastError == .appleIntelligenceOff)
         #expect(banner(processor) == nil)                           // "Turn it on in Settings" banner instead
     }
+
+    @Test func oneSuccessDoesNotHideTheBannerWhileAnotherStillWaits() async throws {
+        summarizer.thrown = ModelGate.ModelTimeout(seconds: 180)
+        transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 5, text: "one two three four five six seven eight nine")]
+        transcriber.linesByFile["b.m4a"] = [TranscribedLine(start: 0, end: 5, text: "ten eleven twelve thirteen fourteen fifteen sixteen seventeen")]
+        let processor = makeProcessor()
+        processor.enqueue(segment("a.m4a", at: 0))
+        processor.closeConversationIfIdle(force: true)
+        processor.enqueue(segment("b.m4a", at: 3_000))
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+        #expect(processor.summariesWaiting == 2)
+        summarizer.thrown = nil
+        await processor.retryWaitingSummaries(limit: 1)        // one gets its summary, one still waits
+        #expect(processor.summariesWaiting == 1)
+        #expect(banner(processor) == .waiting(count: 1, reason: .timedOut, retried: false))
+        #expect(processor.lastError == .summaryTimedOut)       // still waiting, still says why
+    }
 }

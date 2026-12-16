@@ -41,6 +41,8 @@ final class ConversationProcessor {
     /// Whether Today shows that run (the user asked, or the banner was already up; X hides it).
     private var summaryRunVisible = false
     private var isRetryingSummaries = false
+    /// The user tapped Summarize Now while a background run was already going.
+    private var userAskedDuringRun = false
     /// "Summarizing 1 of 2…" on Today.
     var summaryRun: SummaryRunProgress? { summaryRunVisible ? summaryRunProgress : nil }
 
@@ -101,7 +103,10 @@ final class ConversationProcessor {
     func summarizeWaitingNow() async {
         summariesJustFinished = 0
         summaryRunVisible = true
-        guard !isRetryingSummaries else { return }      // already running: now it shows
+        guard !isRetryingSummaries else {               // already running: now it shows
+            userAskedDuringRun = true
+            return
+        }
         ModelGate.shared.clearCoolDown()
         await retryWaitingSummaries(limit: 10, userRequested: true)
     }
@@ -718,6 +723,7 @@ final class ConversationProcessor {
             isRetryingSummaries = false
             summaryRunProgress = nil
             summaryRunVisible = false
+            userAskedDuringRun = false
         }
         var finished = 0
         for (offset, conversation) in waiting.enumerated() {
@@ -733,7 +739,7 @@ final class ConversationProcessor {
         if summariesWaiting == 0 {
             if finished > 0, summaryRunVisible { summariesJustFinished = finished }
             summaryRetried = false
-        } else if userRequested {
+        } else if userRequested || userAskedDuringRun {
             summaryRetried = true
         }
     }
@@ -756,6 +762,9 @@ final class ConversationProcessor {
         let summarized = ConversationStatus.summarized.rawValue
         summariesWaiting = (try? context.fetchCount(FetchDescriptor<Conversation>(
             predicate: #Predicate { $0.statusRaw == summarized && $0.needsSummaryUpdate && !$0.isArchived && $0.summary == "" }))) ?? 0
+        if summariesWaiting == 0, SummaryBanner.reason(for: lastError) != nil {
+            lastError = nil          // nothing left waiting: the reason no longer applies
+        }
     }
 
     /// With nothing new to process: summaries still waiting, then the older-conversation meeting
@@ -1214,7 +1223,12 @@ final class ConversationProcessor {
                 apply(digest, from: numbered, to: conversation, nextMeeting: context.nextMeeting)
                 conversation.summaryCheckedAt = digest.check == nil ? nil : deps.now()
                 conversation.summaryCorrections = digest.check.map { $0.corrections + $0.removed } ?? 0
-                if lastError.map(Self.isSummaryAvailabilityError) == true { lastError = nil }   // it works now
+                // It works now. A Settings problem (off, downloading) clears here; the waiting banner's
+                // reason clears once no conversation is waiting (refreshSummariesWaiting), so one
+                // success doesn't hide the banner while another conversation still has no summary.
+                if let error = lastError, Self.isSummaryAvailabilityError(error), SummaryBanner.reason(for: error) == nil {
+                    lastError = nil
+                }
             } catch {
                 // Keep the transcript searchable even when summaries fail.
                 let problem = (error as? OpenMicError)
