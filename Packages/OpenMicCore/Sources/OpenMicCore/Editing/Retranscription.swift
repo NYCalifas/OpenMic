@@ -12,7 +12,7 @@ public enum Retranscription {
         public var text: String
         public var speakerKey: String?
         public var isUserEdited: Bool
-        /// What speech recognition heard, when the user changed the text (`mergeByWords` matches on it).
+        /// What speech recognition heard, when the text was changed (`mergeByWords` matches on it).
         public var heard: String?
         public init(start: Date, end: Date, text: String, speakerKey: String?, isUserEdited: Bool, heard: String? = nil) {
             self.start = start; self.end = end; self.text = text
@@ -79,8 +79,15 @@ public enum Retranscription {
 
     // MARK: Old times can't be trusted
 
-    /// A new line takes an old line's speaker when at least this share of its words is in it.
+    /// A new line takes an old line's speaker when at least this share of its words is in it, in order.
     public static let minimumWordMatch = 0.6
+    /// Old times were wrong by up to one 30 s Whisper window, so look this close first.
+    static let searchWindow: TimeInterval = 60
+    /// Further away (a wrong time could land before a long silence), only a clear match counts.
+    static let farMinimumWords = 4
+    static let farWordMatch = 0.8
+    /// Lines an edit replaces are next to each other: at most this far apart.
+    static let editPartGap: TimeInterval = 5
 
     /// Like `merge`, for transcripts whose old line times are wrong (Whisper with name hints,
     /// fixed 2026-12-16: words up to 10 s off, lines 0.02 s long or 28 s over others). Matching
@@ -91,16 +98,22 @@ public enum Retranscription {
     ///   An edit no new line matches stays where it was.
     /// - A new line with no match takes the speaker of the line right before it (within 1.5 s).
     public static func mergeByWords(old: [OldLine], new: [NewLine]) -> [Merged] {
-        let oldWords = old.map { words(in: $0.isUserEdited ? ($0.heard ?? $0.text) : $0.text) }
-        let match: [Int?] = new.map { line in
-            let heard = words(in: line.text)
-            guard !heard.isEmpty else { return nil }
-            var best: (index: Int?, share: Double) = (nil, 0)
-            for (index, candidate) in oldWords.enumerated() {
-                let share = Double(common(heard, candidate)) / Double(heard.count)
-                if share > best.share { best = (index, share) }
+        var match = matches(old: old, new: new)
+        // An edit replaces one run of neighboring lines. Another line with the same words
+        // ("Okay.") elsewhere stays, so nothing that was said is lost.
+        for index in old.indices where old[index].isUserEdited {
+            var runs: [[Int]] = []
+            for line in new.indices where match[line] == index {
+                if let last = runs.last?.last, new[line].start.timeIntervalSince(new[last].end) <= editPartGap,
+                   match[last...line].allSatisfy({ $0 == nil || $0 == index }) {
+                    runs[runs.count - 1].append(line)
+                } else {
+                    runs.append([line])
+                }
             }
-            return best.share >= minimumWordMatch ? best.index : nil
+            let size = { (run: [Int]) in run.reduce(0) { $0 + words(in: new[$1].text).count } }
+            guard let main = runs.max(by: { size($0) < size($1) }) else { continue }
+            for line in runs.joined() where !main.contains(line) { match[line] = nil }
         }
 
         var result: [Merged] = []
@@ -132,7 +145,38 @@ public enum Retranscription {
         text.lowercased().split { !$0.isLetter && !$0.isNumber && $0 != "'" }.map(String.init)
     }
 
-    /// Words both lists hold, counting repeats.
+    /// For each new line, the old line its words came from. Each old word is used once, so a
+    /// second "Okay." goes to the next line that has one.
+    private static func matches(old: [OldLine], new: [NewLine]) -> [Int?] {
+        var left = old.map { words(in: $0.heard ?? $0.text) }
+        var last = 0
+        return new.map { line in
+            let said = words(in: line.text)
+            guard !said.isEmpty else { return nil }
+            func best(in candidates: [Int], atLeast share: Double) -> (index: Int, used: [Int])? {
+                var found: (index: Int, used: [Int])?
+                // From the last match onward first: on equal matches, the conversation's order wins.
+                for index in candidates.filter({ $0 >= last }) + candidates.filter({ $0 < last }).reversed() {
+                    let most = common(said, left[index])
+                    guard most > found?.used.count ?? 0, Double(most) >= share * Double(said.count) else { continue }
+                    let used = inOrder(said, left[index])
+                    if used.count > found?.used.count ?? 0, Double(used.count) >= share * Double(said.count) { found = (index, used) }
+                }
+                return found
+            }
+            let near = old.indices.filter {
+                old[$0].start.timeIntervalSince(line.end) <= searchWindow && line.start.timeIntervalSince(old[$0].end) <= searchWindow
+            }
+            var found = best(in: near, atLeast: minimumWordMatch)
+            if found == nil, said.count >= farMinimumWords { found = best(in: Array(old.indices), atLeast: farWordMatch) }
+            guard let found else { return nil }
+            for position in found.used.reversed() { left[found.index].remove(at: position) }
+            last = found.index
+            return found.index
+        }
+    }
+
+    /// Words both lists hold, counting repeats: a quick upper limit for `inOrder`.
     static func common(_ a: [String], _ b: [String]) -> Int {
         var counts: [String: Int] = [:]
         b.forEach { counts[$0, default: 0] += 1 }
@@ -141,6 +185,21 @@ public enum Retranscription {
             counts[word] = left - 1
             return total + 1
         }
+    }
+
+    /// Positions in `b` of the longest run of words that `a` and `b` share in the same order.
+    static func inOrder(_ a: [String], _ b: [String]) -> [Int] {
+        var length = [[Int]](repeating: [Int](repeating: 0, count: b.count + 1), count: a.count + 1)
+        for i in a.indices.reversed() {
+            for j in b.indices.reversed() {
+                length[i][j] = a[i] == b[j] ? length[i + 1][j + 1] + 1 : max(length[i + 1][j], length[i][j + 1])
+            }
+        }
+        var i = 0, j = 0, positions: [Int] = []
+        while i < a.count, j < b.count {
+            if a[i] == b[j] { positions.append(j); i += 1; j += 1 } else if length[i + 1][j] >= length[i][j + 1] { i += 1 } else { j += 1 }
+        }
+        return positions
     }
 
     /// The new line's middle falls inside the edited line.

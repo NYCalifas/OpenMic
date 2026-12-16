@@ -579,25 +579,40 @@ final class ConversationProcessor {
     static let whisperRetimeKey = "whisperRetime.v1"
     /// Conversations queued by `retimeWhisperConversationsOnce` that haven't been redone yet.
     static let whisperRetimeIDsKey = "whisperRetime.ids"
+    /// Those of them that couldn't be queued yet.
+    static let whisperRetimeWaitingKey = "whisperRetime.waiting"
 
     /// One time, for Whisper transcripts made before the word-time fix (2026-12-16): their line
     /// times are wrong (name hints shifted every word), so a tap played other words. Javier chose
     /// to re-transcribe them automatically: each one with audio still kept is queued for
     /// Re-transcribe, which runs while charging. Their speakers and edits carry over by words,
     /// not by the wrong times (`Retranscription.mergeByWords`).
+    /// One that can't run yet (still waiting for its summary, or archived) is queued once it can.
     func retimeWhisperConversationsOnce() {
         let defaults = deps.settings.defaults
-        guard !defaults.bool(forKey: Self.whisperRetimeKey) else { return }
-        defaults.set(true, forKey: Self.whisperRetimeKey)
-        let conversations = ((try? context.fetch(FetchDescriptor<Conversation>())) ?? []).live
-            .filter { $0.transcriptionEngine == .whisper && $0.canRetranscribe }
-        guard !conversations.isEmpty else { return }
-        for conversation in conversations where conversation.retranscribeRequestedAt == nil {
-            conversation.retranscribeRequestedAt = deps.now()
+        if !defaults.bool(forKey: Self.whisperRetimeKey) {
+            let ids = ((try? context.fetch(FetchDescriptor<Conversation>())) ?? []).live
+                .filter { $0.transcriptionEngine == .whisper && !$0.audioClips.isEmpty && !$0.segments.isEmpty }
+                .map(\.id.uuidString)
+            defaults.set(ids, forKey: Self.whisperRetimeIDsKey)
+            defaults.set(ids, forKey: Self.whisperRetimeWaitingKey)
+            defaults.set(true, forKey: Self.whisperRetimeKey)
         }
-        defaults.set(conversations.map(\.id.uuidString), forKey: Self.whisperRetimeIDsKey)
+        let waiting = defaults.stringArray(forKey: Self.whisperRetimeWaitingKey) ?? []
+        guard !waiting.isEmpty else { return }
+        var later: [String] = [], queued = 0
+        for id in waiting {
+            guard let conversation = UUID(uuidString: id).flatMap(fetchConversation), !conversation.isGone,
+                  !conversation.audioClips.isEmpty else { continue }
+            guard conversation.canRetranscribe else { later.append(id); continue }
+            // Halfway through an older Re-transcribe: its new lines have wrong times too, so start over.
+            conversation.retranscribeFinishPending = false
+            if conversation.retranscribeRequestedAt == nil { conversation.retranscribeRequestedAt = deps.now() }
+            queued += 1
+        }
         save()
-        log.info("Queued \(conversations.count) Whisper conversation(s) to fix line times")
+        defaults.set(later, forKey: Self.whisperRetimeWaitingKey)
+        if queued > 0 { log.info("Queued \(queued) Whisper conversation(s) to fix line times") }
     }
 
     private func needsRetime(_ conversation: Conversation) -> Bool {
@@ -910,6 +925,8 @@ final class ConversationProcessor {
             let number = done + failed + 1
             if await retranscribe(next, number: number, total: done + failed + queue.count) {
                 done += 1
+            } else if Task.isCancelled {
+                break       // the background time ran out: it stays queued for the next charge
             } else {
                 failed += 1
                 dropFromRetranscribeQueue(next)

@@ -49,4 +49,54 @@ struct WhisperRetimeTests {
         #expect(whisper.retranscribeRequestedAt == nil)
         #expect(settings.defaults.bool(forKey: ConversationProcessor.whisperRetimeKey))
     }
+
+    /// Cut off while listening (iOS ended the background time), then charging again.
+    private final class CutOffTranscriber: TranscriptionProviding, @unchecked Sendable {
+        var started = false
+        func prepare() async throws {}
+        func transcribe(fileURL: URL, vocabulary: [String]) async throws -> [TranscribedLine] { [] }
+        func transcribe(samples: [Float], vocabulary: [String]) async throws -> [TranscribedLine] {
+            started = true
+            try await Task.sleep(for: .seconds(60))
+            return []
+        }
+    }
+
+    @Test func oneCutOffWhileListeningStaysQueued() async throws {
+        let whisper = conversation(engine: .whisper, audio: true, at: 0)
+        let transcriber = CutOffTranscriber()
+        let processor = ConversationProcessor(context: container.mainContext, dependencies: .init(
+            transcriber: transcriber, diarizer: FakeDiarizer(), embedder: FakeEmbedder(), summarizer: FakeSummarizer(),
+            audioStore: FakeAudioStore(), location: nil, conditions: FakeConditions(isCharging: true), background: FakeBackground(),
+            settings: isolatedSettings(), reminders: nil, now: { self.t0.addingTimeInterval(86_400) }))
+        processor.retimeWhisperConversationsOnce()
+        let run = Task { await processor.runRetranscribeQueue() }
+        while !transcriber.started { try await Task.sleep(for: .milliseconds(10)) }
+        run.cancel()
+        await run.value
+        #expect(whisper.retranscribeRequestedAt != nil)
+    }
+
+    @Test func oneStillWaitingForItsSummaryIsQueuedOnceItHasIt() {
+        let waiting = conversation(engine: .whisper, audio: true, at: 0)
+        waiting.status = .transcribed
+        let processor = makeProcessor(settings: isolatedSettings())
+        processor.retimeWhisperConversationsOnce()
+        #expect(waiting.retranscribeRequestedAt == nil)
+        waiting.status = .summarized
+        processor.retimeWhisperConversationsOnce()
+        #expect(waiting.retranscribeRequestedAt != nil)
+        waiting.retranscribeRequestedAt = nil       // the user cancelled it
+        processor.retimeWhisperConversationsOnce()
+        #expect(waiting.retranscribeRequestedAt == nil)
+    }
+
+    @Test func oneHalfwayThroughAnOldRetranscribeStartsOver() {
+        // Its new lines were made before the fix, so finishing the summary alone isn't enough.
+        let half = conversation(engine: .whisper, audio: true, at: 0)
+        half.retranscribeRequestedAt = t0
+        half.retranscribeFinishPending = true
+        makeProcessor(settings: isolatedSettings()).retimeWhisperConversationsOnce()
+        #expect(half.retranscribeRequestedAt != nil && !half.retranscribeFinishPending)
+    }
 }

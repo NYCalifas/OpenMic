@@ -60,4 +60,64 @@ struct RetimeMergeTests {
         #expect(Retranscription.words(in: "Okay, it's 9 Washington St.") == ["okay", "it's", "9", "washington", "st"])
         #expect(Retranscription.common(["bye", "bye", "bye"], ["bye"]) == 1)
     }
+
+    @Test func aShortLineElsewhereIsNotSwallowedByAnEdit() {
+        let before = [old(0, 4, "Okay, move the launch to the twelfth.", "S1", edited: true, heard: "Okay, move the launch to the 12th."),
+                      old(300, 304, "The painters come on Friday.", "S2"), old(304, 305, "Okay.", "S1")]
+        let after = [new(10, 13, "Okay, move the launch to the 12th."), new(310, 313, "The painters come on Friday."),
+                     new(314, 315, "Okay.")]
+        let merged = Retranscription.mergeByWords(old: before, new: after)
+        #expect(merged.map(\.text) == ["Okay, move the launch to the twelfth.", "The painters come on Friday.", "Okay."])
+        #expect(merged[0].start == at(10) && merged[0].end == at(13))       // not stretched to 315
+    }
+
+    @Test func aShortReplyTakesTheSpeakerNearItNotOneFarAway() {
+        let before = [old(0, 20, "Yeah I think we should book the hotel before prices go up.", "S1"),
+                      old(600, 605, "Can you send me the shopping list tonight?", "S2"), old(606, 607, "Yeah.", "S3")]
+        let after = [new(8, 12, "Yeah I think we should book the hotel before prices go up."),
+                     new(610, 613, "Can you send me the shopping list tonight?"), new(614, 615, "Yeah.")]
+        #expect(Retranscription.mergeByWords(old: before, new: after).map(\.speakerKey) == ["S1", "S2", "S3"])
+    }
+
+    @Test func wordOrderMatters() {
+        let before = [old(0, 5, "The bank will call you after the doctor leaves.", "S1"), old(6, 9, "You will call the doctor.", "S2")]
+        let merged = Retranscription.mergeByWords(old: before, new: [new(16, 18, "You will call the doctor.")])
+        #expect(merged.map(\.speakerKey) == ["S2"])
+    }
+
+    @Test func twoEditsNextToEachOtherEachKeepTheirOwnLines() {
+        let before = [old(0, 2, "Call Anna about the roof.", "S1", edited: true, heard: "Call Hannah about the roof."),
+                      old(2, 4, "Call Anna about the fence.", "S1", edited: true, heard: "Call Hannah about the fence.")]
+        let after = [new(10, 12, "Call Hannah about the roof."), new(12, 14, "Call Hannah about the fence.")]
+        let merged = Retranscription.mergeByWords(old: before, new: after)
+        #expect(merged.map(\.text) == ["Call Anna about the roof.", "Call Anna about the fence."])
+        #expect(merged.map(\.start) == [at(10), at(12)])
+    }
+
+    @Test func aReplyRightAfterAnEditStaysWhenItWasItsOwnLine() {
+        let before = [old(0, 4, "Okay, move it to the twelfth.", "S1", edited: true, heard: "Okay, move it to the 12th."),
+                      old(4, 5, "Okay.", "S2")]
+        let after = [new(10, 13, "Okay, move it to the 12th."), new(13.2, 13.6, "Okay.")]
+        let merged = Retranscription.mergeByWords(old: before, new: after)
+        #expect(merged.map(\.text) == ["Okay, move it to the twelfth.", "Okay."])
+        #expect(merged.map(\.speakerKey) == ["S1", "S2"])
+    }
+
+    @Test func aClearMatchIsFoundAcrossALongSilence() {
+        let before = [old(5, 6, "The painters come on Friday morning.", "S2")]
+        let after = [new(900, 903, "The painters come on Friday morning."), new(960, 961, "On Friday.")]
+        #expect(Retranscription.mergeByWords(old: before, new: after).map(\.speakerKey) == ["S2", nil])
+    }
+
+    @Test func aLongMeetingMergesQuickly() {
+        let pool = "we should move the meeting to friday because the report is late and the budget needs work".split(separator: " ")
+        func text(_ line: Int) -> String {
+            (0..<12).map { String(pool[(line * 7 + $0 * (line % 5 + 1)) % pool.count]) }.joined(separator: " ")
+        }
+        let before = (0..<1500).map { old(Double($0) * 4, Double($0) * 4 + 3, text($0), "S\($0 % 3)", edited: $0 % 100 == 0) }
+        let after = (0..<1500).map { new(Double($0) * 4 + 8, Double($0) * 4 + 11, text($0)) }
+        let took = ContinuousClock().measure { #expect(!Retranscription.mergeByWords(old: before, new: after).isEmpty) }
+        print("merge took \(took)")
+        #expect(took < .seconds(20))        // debug build, busy machine
+    }
 }
