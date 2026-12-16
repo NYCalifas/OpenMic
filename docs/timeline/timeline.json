@@ -454,16 +454,6 @@
       ]
     },
     {
-      "stage": "dec6",
-      "status": "shipped",
-      "when": "Build 202612161556",
-      "title": "Lines play their own words",
-      "detail": [
-        "Whisper word times fixed",
-        "Older ones redone on charge"
-      ]
-    },
-    {
       "stage": "next",
       "status": "shipped",
       "when": "Build 202612130429",
@@ -601,6 +591,16 @@
       "detail": [
         "Exact cut-out, no wrong blips",
         "Copy Audio Timing report"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612161556",
+      "title": "Lines play their own words",
+      "detail": [
+        "Whisper word times fixed",
+        "Older ones redone on charge"
       ]
     },
     {
