@@ -117,7 +117,7 @@ private struct StatusLabel: View {
         HStack(spacing: 7) {
             Circle().fill(look.color).frame(width: 9, height: 9)
             if island {
-                Text(look.islandTitle).font(.subheadline.weight(.semibold)).minimumScaleFactor(0.8)
+                Text(look.islandTitle).font(.subheadline.weight(.semibold))
             } else {
                 Text(look.title).font(.headline)
                 if let words = look.recordingWords {
@@ -126,7 +126,10 @@ private struct StatusLabel: View {
             }
         }
         .lineLimit(1)
-        .fixedSize(horizontal: true, vertical: false)
+        // Lock Screen: keep the full line (the app name drops instead). Island: let
+        // "Not recording" shrink to fit beside the camera.
+        .minimumScaleFactor(island ? 0.7 : 1)
+        .fixedSize(horizontal: !island, vertical: false)
         .accessibilityElement(children: .combine)
     }
 }
@@ -168,11 +171,10 @@ private struct MicButtons: View {
     private var state: ListeningActivityAttributes.ContentState { look.state }
     var body: some View {
         HStack(spacing: 8) {
-            Group {
-                micButton("iPhone", symbol: "iphone")
-                micButton("AirPods", symbol: "airpodspro")
-                    .disabled(!state.airPodsAvailable)
-                    .opacity(state.airPodsAvailable ? 1 : 0.45)
+            // Both mic buttons show their names, or (large text) both show icons only.
+            ViewThatFits(in: .horizontal) {
+                micButtons(named: true)
+                micButtons(named: false)
             }
             .opacity(look.isListening ? 1 : 0.6)
             // Option C: the button says what a tap does.
@@ -191,17 +193,27 @@ private struct MicButtons: View {
         }
     }
 
-    private func micButton(_ mic: String, symbol: String) -> some View {
+    private func micButtons(named: Bool) -> some View {
+        HStack(spacing: 8) {
+            micButton("iPhone", symbol: "iphone", named: named)
+            micButton("AirPods", symbol: "airpodspro", named: named)
+                .disabled(!state.airPodsAvailable)
+                .opacity(state.airPodsAvailable ? 1 : 0.45)
+        }
+    }
+
+    private func micButton(_ mic: String, symbol: String, named: Bool) -> some View {
         let selected = state.mic == mic
         return Button(intent: SetMicIntent(mic: mic)) {
-            // Large text: shrink, then fall back to the icon alone, never "Air-/Pods".
-            ViewThatFits(in: .horizontal) {
-                Label(mic, systemImage: symbol).lineLimit(1)
-                Label(mic, systemImage: symbol).lineLimit(1).minimumScaleFactor(0.75)
-                Image(systemName: symbol).accessibilityLabel(mic)
+            Group {
+                if named {
+                    Label(mic, systemImage: symbol).lineLimit(1).padding(.horizontal, 10)
+                } else {
+                    Image(systemName: symbol).accessibilityLabel(mic).padding(.horizontal, 16)
+                }
             }
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity, minHeight: 44)
+            .font(.subheadline.weight(.semibold))
+            .frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(.plain)
         .background(selected ? Color.white.opacity(0.32) : Color.white.opacity(0.12), in: Capsule())
