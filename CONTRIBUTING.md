@@ -19,3 +19,5 @@
 ## Tests
 - Swift Testing (`import Testing`, `@Test`, `#expect`).
 - `make test-core` for Core and `make test` for everything.
+- **One source of truth for state shown in several places.** The app, Lock Screen / Dynamic Island, Control Center and Watch must all derive "listening" (and any other shared state) from `ListeningSupervisor`, never keep their own copy. Each surface gets a test that walks the recorder through calls, other apps, stops and relaunches and checks it agrees (see `LockScreenCardTests`, `LiveActivityManagerTests`).
+- Code that only runs on a device (ActivityKit, AVAudioSession, WatchConnectivity) goes behind a small protocol so tests can use a fake, as `LiveActivityHost` does.

@@ -94,6 +94,7 @@ final class RecordingCoordinator {
         }
         linkVoicesToPeople()
         listening.onStatusChanged = { [weak self] in self?.syncMicSurfaces() }
+        listening.onHeartbeat = { [weak self] in self?.syncLiveActivity() }   // keeps the card's "Listening" confirmed
         route.onChange = { [weak self] in self?.listening.refreshActiveMic() }
         IntentBridge.setMic = { [weak self] title in
             guard let self, let choice = MicChoice.allCases.first(where: { $0.title == title }) else { return }
@@ -135,10 +136,14 @@ final class RecordingCoordinator {
             ControlCenter.shared.reloadControls(ofKind: "app.openmic.mic-control")
         }
         SharedStore.isListening = listening.isListening
-        liveActivity.update(wantsListening: listening.wantsListening, isListening: listening.isListening,
-                            since: listening.listeningSince, mic: listening.activeMic.title,
-                            airPodsAvailable: route.headsetConnected)
+        syncLiveActivity()
         publishToWatch()
+    }
+
+    /// The Lock Screen card follows the recorder's state, nothing else.
+    private func syncLiveActivity() {
+        liveActivity.sync(state: listening.state, listeningSince: listening.listeningSince,
+                          mic: listening.activeMic.title, airPodsAvailable: route.headsetConnected)
     }
 
     /// The Control Center toggle can run outside the app; it writes the choice to

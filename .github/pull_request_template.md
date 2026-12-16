@@ -7,6 +7,7 @@
 ## How it was tested
 - [ ] `make test-core`
 - [ ] App build and tests on the simulator (`make test`) or on device
+- [ ] State shown in more than one place (app, Lock Screen / Dynamic Island, Control Center, Watch): it comes from one source, and a test checks every place agrees, including after a call, another app, a stop and a relaunch
 
 ## Docs (required, see CLAUDE.md)
 - [ ] `CHANGELOG.md` updated (Unreleased)

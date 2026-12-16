@@ -23,6 +23,8 @@ final class ListeningController {
     var onGap: (@MainActor (ListeningGapRecord) -> Void)?
     /// Listening state or mic changed (drives the Live Activity).
     var onStatusChanged: (@MainActor () -> Void)?
+    /// Capture is alive (about every 30 s while recording): re-confirms the Live Activity.
+    var onHeartbeat: (@MainActor () -> Void)?
 
     /// The mic the user picked, and the one actually in use.
     private(set) var micChoice: MicChoice = .iPhone
@@ -236,6 +238,7 @@ final class ListeningController {
         lastBeat = date
         settings.listeningHeartbeat = date
         notifications.armStoppedAlert(after: Self.stoppedAlertDelay)
+        onHeartbeat?()
     }
 
     private func perform(_ effect: ListeningSupervisor.Effect) {
