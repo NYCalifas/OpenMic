@@ -129,7 +129,7 @@ final class TranscriptPlayer {
                 if let excerpt { try? FileManager.default.removeItem(at: excerpt.url) }
                 return
             }
-            self.play(excerpt, of: piece)
+            self.play(excerpt, of: piece, lineStart: line.startedAt)
         }
     }
 
@@ -138,9 +138,19 @@ final class TranscriptPlayer {
         startPiece()
     }
 
-    private func play(_ excerpt: ClipExcerpt?, of piece: PlaybackPlan.Piece) {
+    /// Less of the line itself than this (after the lead-in) isn't worth playing: it is the
+    /// end of the clip before, not the line (a clip whose file ends before the line does).
+    static let minimumLineAudio: TimeInterval = 0.3
+
+    private func play(_ excerpt: ClipExcerpt?, of piece: PlaybackPlan.Piece, lineStart: Date) {
         removeExcerpt()
-        guard let excerpt, let audio = try? AVAudioPlayer(contentsOf: excerpt.url) else { return skipPiece() }
+        guard let excerpt else { return skipPiece() }
+        let leadIn = max(0, lineStart.timeIntervalSince(piece.startsAt))
+        guard excerpt.duration - leadIn >= Self.minimumLineAudio,
+              let audio = try? AVAudioPlayer(contentsOf: excerpt.url) else {
+            try? FileManager.default.removeItem(at: excerpt.url)
+            return skipPiece()
+        }
         excerptURL = excerpt.url
         audio.enableRate = true
         audio.rate = rate
