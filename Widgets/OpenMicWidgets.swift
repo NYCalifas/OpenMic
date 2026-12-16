@@ -115,8 +115,8 @@ private struct ElapsedText: View {
     private var state: ListeningActivityAttributes.ContentState { look.state }
     var body: some View {
         if look.unconfirmed {
-            Text("Open to check").font(.subheadline).foregroundStyle(.secondary)
-                .frame(maxWidth: 120, alignment: .trailing)
+            Text("Open app").font(.subheadline).foregroundStyle(.secondary)
+                .frame(maxWidth: 90, alignment: .trailing)
         } else if state.isListening {
             Text(state.since, style: .timer).monospacedDigit().foregroundStyle(.secondary)
                 .frame(maxWidth: 80, alignment: .trailing)

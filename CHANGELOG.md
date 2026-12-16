@@ -23,7 +23,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   - The card is worked out from the recorder's own state, the same one Today shows. **Listening** only when the mic is recording; a call, another app or a restart shows orange **Paused**.
   - Every update first checks the cards really on screen: a card left from an earlier run is taken over and corrected, and extra cards are removed.
   - Updates are sent one after another, in order, so an older one can't land last.
-  - While listening, the app re-confirms the card every 2 minutes. If it stops (iOS closed OpenMic, an update was lost), after 5 minutes the card turns grey and says **Not confirmed · Open to check** instead of a green "Listening".
+  - While listening, the app re-confirms the card every 2 minutes. If it stops (iOS closed OpenMic, an update was lost), after 5 minutes the card turns grey and says **Not confirmed · Open app** instead of a green "Listening".
 - **No more Russian "Продолжение следует..." lines** (TestFlight 202612150308; Javier 2026-12-14: the same Russian words kept showing up as "Unknown" between English lines). It means "To be continued..." and is a known Whisper glitch: on silence or noise Whisper guessed the language, sometimes guessed Russian, and wrote a subtitle line from its training. What changed:
   - Whisper is now told the language (your iPhone's language) instead of guessing it.
   - Subtitle credit lines in other languages ("Продолжение следует", "Subtítulos realizados por…") are always dropped, and sound captions like "*pain*" are removed.
