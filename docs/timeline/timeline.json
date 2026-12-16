@@ -584,6 +584,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612160500",
+      "title": "Tap plays the right audio",
+      "detail": [
+        "Exact cut-out, no wrong blips",
+        "Copy Audio Timing report"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
