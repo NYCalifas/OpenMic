@@ -21,6 +21,8 @@ struct AppServices {
     var settings: SettingsStore
     var reminders: RemindersSyncing?
     var calendar: CalendarProviding?
+    /// Extra time from iOS so app-open catch-up never stops mid-save.
+    var backgroundTime: BackgroundTimeGranting = UIKitBackgroundTime()
 
     static func live(settings: SettingsStore = SettingsStore()) -> AppServices {
         let store = FileAudioStore()

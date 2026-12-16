@@ -40,6 +40,12 @@ final class RecordingCoordinator {
     private var closeTimer: Timer?
     /// Summarizes a Watch backup-mic conversation once its clips stop arriving.
     @ObservationIgnored var watchFinishTask: Task<Void, Never>?
+    /// App-open catch-up, held open with background time so iOS never suspends it mid-save.
+    @ObservationIgnored private(set) lazy var catchUp: BackgroundSafeWork = {
+        let work = BackgroundSafeWork(time: services.backgroundTime)
+        work.onExpired = { [weak self] in self?.processor.save() }
+        return work
+    }()
 
     init(services: AppServices, context: ModelContext) {
         self.services = services
@@ -498,12 +504,22 @@ final class RecordingCoordinator {
         processor.seedTalkTimeIfNeeded()
         publishToWatch()
         let shouldProcess = processor.closeConversationIfIdle() || processor.pendingCount > 0
-        Task {
+        catchUp.run("OpenMic catch-up") { [weak self] in
+            guard let self else { return }
             await processor.upgradeLegacySummaries()      // once per launch, embeddings off the main thread
+            if Task.isCancelled { return }
             if shouldProcess { await processor.processIfAllowed() }
             else { await processor.catchUpOlderConversations() }   // missing summaries, then "Meeting: …" by themselves
+            if Task.isCancelled { return }
             chargerChanged()      // on the charger: carry on with waiting Re-transcribes after a relaunch
         }
+    }
+
+    /// The app left the screen. When it isn't listening iOS will suspend it soon, so stop
+    /// catch-up after the item it is on (it keeps its background time until then).
+    func sceneMovedToBackground() {
+        guard !listening.isListening else { return }
+        catchUp.cancelAll()
     }
 
     func handleBackgroundTask(_ task: BGProcessingTask) {

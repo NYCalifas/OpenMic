@@ -19,6 +19,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   - **Settings › Ask › Follow-ups:** Smart, Smart show topic (default), or Off (every question stands alone).
 
 ### Fixed (next build)
+- **No more force-close when you leave the app while it's catching up** (crash on build 202612150308, iPhone Duo, 2026-12-15 5:37 PM ET; iOS code 0xdead10cc). When you open OpenMic it retries waiting summaries and checks older meetings. If you switched away while it was saving, iOS suspended the app mid-write and then killed it for holding the database lock.
+  - That catch-up now asks iOS for extra time (a background task) and holds it until it finishes.
+  - When you leave the app and it isn't listening, catch-up stops after the conversation it's on, saves, and hands the time back. If iOS takes the time back early, unsaved changes are saved first.
 - **Tapped lines play their own words** (TestFlight 202612161556; Javier 2026-12-16, build 202612160500: "a lot of misaligned audio against the text"). Measured with test speech of known timing, recorded, transcribed and cut by the app's own code.
   - **Cause:** Whisper gets a list of names to spell (your corrections, People, calendar attendees). WhisperKit counted that list as part of the speech when it timed the words, so with 12 names every word was about 10 s off and most had no length. OpenMic now skips the list when timing words. The names still help spelling.
   - **Start in the right clip:** a line heard a moment too early used to start in the clip before, which put it on the far side of the silence between them (8 s in the test). It now starts where its own clip starts.
