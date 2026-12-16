@@ -6,7 +6,7 @@ import os
 /// The few ActivityKit calls the manager needs, behind a protocol so tests can
 /// check the Lock Screen card against the recorder without a device.
 @MainActor
-protocol LiveActivityHost: AnyObject {
+protocol LiveActivityHost: AnyObject, Sendable {
     var areActivitiesEnabled: Bool { get }
     /// OpenMic cards on screen now (active or stale).
     func liveCards() -> [(id: String, state: ListeningActivityAttributes.ContentState)]
