@@ -42,6 +42,23 @@ struct AudioRetentionTests {
         #expect(PlaybackPlan.pieces(from: t0.addingTimeInterval(200), to: t0.addingTimeInterval(201), clips: clips).isEmpty)
     }
 
+    @Test func lineJustPastAClipStillPlays() {
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let clips = [PlaybackPlan.Clip(fileName: "a", startedAt: t0, endedAt: t0.addingTimeInterval(30)),
+                     PlaybackPlan.Clip(fileName: "b", startedAt: t0.addingTimeInterval(40), endedAt: t0.addingTimeInterval(70))]
+        // Starts 0.6 s after clip a's saved end (pre-roll drift): plays from clip a at its own offset.
+        let late = PlaybackPlan.pieces(from: t0.addingTimeInterval(30.6), to: t0.addingTimeInterval(32), clips: clips)
+        #expect(late.map(\.fileName) == ["a"])
+        #expect(abs(late[0].from - 30.3) < 0.001)
+        #expect(abs(late[0].to - 32) < 0.001)
+        // Ends just before clip b starts: plays clip b from its start.
+        let early = PlaybackPlan.pieces(from: t0.addingTimeInterval(38), to: t0.addingTimeInterval(39), clips: clips)
+        #expect(early.map(\.fileName) == ["b"])
+        #expect(early[0].from == 0)
+        // Far from any clip: nothing to play.
+        #expect(PlaybackPlan.pieces(from: t0.addingTimeInterval(34), to: t0.addingTimeInterval(36), clips: clips).isEmpty)
+    }
+
     @Test func storageEstimateUsesHowLongAudioIsReallyKept() {
         #expect(AudioRetention.rightAway.storageEstimate(transcriptDays: 30) == nil)
         #expect(AudioRetention.week.storageEstimate(transcriptDays: 30) == "About 250 MB")

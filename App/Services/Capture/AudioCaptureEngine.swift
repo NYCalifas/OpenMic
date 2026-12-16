@@ -268,7 +268,11 @@ private final class CaptureProcessor: @unchecked Sendable {
                                 sampleRate: AudioFormat.sampleRate)
         switch event {
         case .speechStarted:
-            openFile()
+            // The file starts with the pre-roll and this buffer, so its first sample was heard
+            // that long ago. Without this, every line was placed up to ~0.6 s late and lines at
+            // the end of a clip fell outside it (no tap-to-play, no speaker; Javier 2026-12-15).
+            let heldBack = preRoll.reduce(0.0) { $0 + Double($1.frameLength) } + Double(converted.frameLength)
+            openFile(startedAt: Date.now.addingTimeInterval(-heldBack / targetFormat.sampleRate))
             preRoll.forEach { try? file?.write(from: $0) }
             preRoll.removeAll()
             try? file?.write(from: converted)
@@ -328,7 +332,7 @@ private final class CaptureProcessor: @unchecked Sendable {
         }
     }
 
-    private func openFile() {
+    private func openFile(startedAt: Date = .now) {
         // ADTS AAC (.aac): a plain stream of self-contained frames, so a file cut off
         // when iOS closes the app is still readable up to its last frame. (.m4a needs
         // an index written at close and is unreadable without it.) Same size as .m4a.
@@ -346,7 +350,7 @@ private final class CaptureProcessor: @unchecked Sendable {
             try? FileManager.default.setAttributes(
                 [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: url.path(percentEncoded: false))
             fileName = name
-            fileStartedAt = .now
+            fileStartedAt = startedAt
         } catch {
             log.error("Could not open audio file: \(error.localizedDescription)")
             file = nil
