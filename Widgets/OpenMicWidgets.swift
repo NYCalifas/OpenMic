@@ -65,6 +65,7 @@ struct ListeningLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ListeningActivityAttributes.self) { context in
             LockScreenView(look: CardLook(context))
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)     // fixed-size card: cap very large text
                 .padding(16)
                 .activityBackgroundTint(Color.black.opacity(0.55))
                 .activitySystemActionForegroundColor(.white)
@@ -72,12 +73,15 @@ struct ListeningLiveActivity: Widget {
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     StatusLabel(look: CardLook(context), island: true).padding(.leading, 4)
+                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     ElapsedText(look: CardLook(context)).padding(.trailing, 4)
+                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     MicButtons(look: CardLook(context)).padding(.top, 6)
+                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 }
             } compactLeading: {
                 if CardLook(context).isListening {
@@ -113,7 +117,7 @@ private struct StatusLabel: View {
         HStack(spacing: 7) {
             Circle().fill(look.color).frame(width: 9, height: 9)
             if island {
-                Text(look.islandTitle).font(.subheadline.weight(.semibold))
+                Text(look.islandTitle).font(.subheadline.weight(.semibold)).minimumScaleFactor(0.8)
             } else {
                 Text(look.title).font(.headline)
                 if let words = look.recordingWords {
@@ -133,9 +137,11 @@ private struct ElapsedText: View {
     var body: some View {
         if look.unconfirmed {
             Text("Open app").font(.subheadline).foregroundStyle(.secondary)
+                .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(maxWidth: 90, alignment: .trailing)
         } else if state.isListening {
             Text(state.since, style: .timer).monospacedDigit().foregroundStyle(.secondary)
+                .lineLimit(1).minimumScaleFactor(0.6)
                 .frame(maxWidth: 80, alignment: .trailing)
         } else if let pausedAt = state.pausedAt {
             PausedTimer(pausedAt: pausedAt).frame(maxWidth: 80, alignment: .trailing)
@@ -149,6 +155,7 @@ private struct PausedTimer: View {
     var body: some View {
         Text(pausedAt, style: .timer).monospacedDigit().foregroundStyle(.orange)
             .multilineTextAlignment(.trailing)
+            .lineLimit(1).minimumScaleFactor(0.6)
             .accessibilityLabel(Text("Paused for ") + Text(pausedAt, style: .relative))
     }
 }
@@ -187,7 +194,12 @@ private struct MicButtons: View {
     private func micButton(_ mic: String, symbol: String) -> some View {
         let selected = state.mic == mic
         return Button(intent: SetMicIntent(mic: mic)) {
-            Label(mic, systemImage: symbol)
+            // Large text: shrink, then fall back to the icon alone, never "Air-/Pods".
+            ViewThatFits(in: .horizontal) {
+                Label(mic, systemImage: symbol).lineLimit(1)
+                Label(mic, systemImage: symbol).lineLimit(1).minimumScaleFactor(0.75)
+                Image(systemName: symbol).accessibilityLabel(mic)
+            }
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
