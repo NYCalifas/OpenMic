@@ -19,6 +19,11 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   - **Settings › Ask › Follow-ups:** Smart, Smart show topic (default), or Off (every question stands alone).
 
 ### Fixed (next build)
+- **Tapped lines play their own words** (Javier 2026-12-16, build 202612160500: "a lot of misaligned audio against the text"). Measured with test speech of known timing, recorded, transcribed and cut by the app's own code.
+  - **Cause:** Whisper gets a list of names to spell (your corrections, People, calendar attendees). WhisperKit counted that list as part of the speech when it timed the words, so with 12 names every word was about 10 s off and most had no length. OpenMic now skips the list when timing words. The names still help spelling.
+  - **Start in the right clip:** a line heard a moment too early used to start in the clip before, which put it on the far side of the silence between them (8 s in the test). It now starts where its own clip starts.
+  - **One line per sentence:** with names, Whisper wrote up to half a minute as one line. Those lines are now cut at sentence ends, so a tap plays one sentence. A short reply with no pause before it stays with the sentence it follows.
+  - Conversations already transcribed keep their old times until they are transcribed again.
 - **Tapping a line plays that line, not a quarter second of something else** (TestFlight 202612160500; Javier 2026-12-16, build 202612160333: "Give me your hand…" played a blip of the wrong sound; an Unknown line still opened the menu).
   - A line that starts just after an audio chunk ended was matched to that chunk by the 0.3 s lead-in alone, so only the chunk's last 0.25 s played. Now only chunks that hold the line itself count; the lead-in is added afterwards.
   - The player now cuts the line's audio out of its chunk exactly before playing. Jumping inside the saved files was unreliable: past a file's real end it restarted at 0:00.

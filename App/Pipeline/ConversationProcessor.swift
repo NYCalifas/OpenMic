@@ -465,11 +465,11 @@ final class ConversationProcessor {
             let timeline = ClipTimeline(window.compactMap { clip in
                 offsets[clip.fileName].map { ClipTimeline.Clip(id: clip.fileName, offset: $0, startedAt: clip.startedAt) }
             })
-            for line in lines {
-                guard let start = timeline.date(at: line.start), let end = timeline.date(at: line.end) else { continue }
-                let segment = TranscriptSegment(startedAt: start, endedAt: max(start, end), text: line.text)
-                segment.wordTimes = line.words
-                segment.recordedOnWatch = timeline.clip(at: line.start).map { WatchClip.isWatchFile($0.id) } ?? false
+            for line in lines.flatMap({ $0.sentences() }) {
+                guard let placed = timeline.place(line) else { continue }
+                let segment = TranscriptSegment(startedAt: placed.start, endedAt: placed.end, text: line.text)
+                segment.wordTimes = placed.words
+                segment.recordedOnWatch = WatchClip.isWatchFile(placed.clipID)
                 segment.conversation = conversation
                 context.insert(segment)
             }
@@ -493,7 +493,7 @@ final class ConversationProcessor {
                                                               vocabulary: hints)
             if let engine = heard.first?.engine { conversation.transcriptionEngineRaw = engine.rawValue }
             let lines = Self.withoutNoise(heard, presence: presence)
-            for line in lines {
+            for line in lines.flatMap({ $0.sentences() }) {
                 let segment = TranscriptSegment(startedAt: item.startedAt.addingTimeInterval(line.start),
                                                 endedAt: item.startedAt.addingTimeInterval(line.end),
                                                 text: line.text)
@@ -961,9 +961,9 @@ final class ConversationProcessor {
                 let timeline = ClipTimeline(window.compactMap { clip in
                     offsets[clip.fileName].map { ClipTimeline.Clip(id: clip.fileName, offset: $0, startedAt: clip.startedAt) }
                 })
-                for line in lines {
-                    guard let start = timeline.date(at: line.start), let end = timeline.date(at: line.end) else { continue }
-                    heard.append(.init(start: start, end: max(start, end), text: line.text, words: line.words))
+                for line in lines.flatMap({ $0.sentences() }) {
+                    guard let placed = timeline.place(line) else { continue }
+                    heard.append(.init(start: placed.start, end: placed.end, text: line.text, words: placed.words))
                     usedWhisper = usedWhisper || line.engine == .whisper
                 }
                 retranscribing?.part = number + 1
