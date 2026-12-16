@@ -19,7 +19,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   - **Settings › Ask › Follow-ups:** Smart, Smart show topic (default), or Off (every question stands alone).
 
 ### Fixed (next build)
-- **The Lock Screen card never says "Listening" when OpenMic isn't recording** (Javier 2026-12-15: card showed green "Listening 1:52:07" while Today said "Not listening"). The card had stopped getting updates at 4:30 PM and kept its old green look and timer. What changed:
+- **The Lock Screen card never says "Listening" when OpenMic isn't recording** (TestFlight 202612160333; Javier 2026-12-15: card showed green "Listening 1:52:07" while Today said "Not listening"). The card had stopped getting updates at 4:30 PM and kept its old green look and timer. What changed:
   - The card is worked out from the recorder's own state, the same one Today shows. **Listening** only when the mic is recording; a call, another app or a restart shows orange **Paused**.
   - Every update first checks the cards really on screen: a card left from an earlier run is taken over and corrected, and extra cards are removed.
   - Updates are sent one after another, in order, so an older one can't land last.

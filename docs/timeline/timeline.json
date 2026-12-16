@@ -554,9 +554,9 @@
       ]
     },
     {
-      "stage": "next",
-      "status": "next",
-      "when": "Built",
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612160333",
       "title": "Lock Screen matches app",
       "detail": [
         "Listening only when recording",

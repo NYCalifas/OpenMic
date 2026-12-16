@@ -18,15 +18,15 @@
 <text x="858" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">Phase 1 foundation</text>
 <rect x="1014" y="248" width="888" height="28" rx="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
 <text x="1458" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">TestFlight builds 1-14</text>
-<rect x="1914" y="248" width="5988" height="28" rx="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
-<text x="4908" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">Watch + summaries</text>
+<rect x="1914" y="248" width="6138" height="28" rx="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
+<text x="4983" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">Watch + summaries</text>
 <rect x="6414" y="248" width="2088" height="28" rx="14" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
 <text x="7458" y="267" font-size="13" font-weight="700" fill="#2563EB" text-anchor="middle">Next (approved)</text>
 <rect x="8514" y="248" width="888" height="28" rx="14" fill="#E5E7EB" stroke="#6B7280" stroke-width="1.5"/>
 <text x="8958" y="267" font-size="13" font-weight="700" fill="#6B7280" text-anchor="middle">Roadmap</text>
-<line x1="7908" y1="212" x2="7908" y2="312" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="5 4"/>
-<path d="M7908 253 l9 9 l-9 9 l-9 -9 z" fill="#DC2626"/>
-<text x="7900" y="224" font-size="13" font-weight="700" fill="#DC2626" text-anchor="end">Today</text>
+<line x1="8058" y1="212" x2="8058" y2="312" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="5 4"/>
+<path d="M8058 253 l9 9 l-9 9 l-9 -9 z" fill="#DC2626"/>
+<text x="8050" y="224" font-size="13" font-weight="700" fill="#DC2626" text-anchor="end">Today</text>
 <line x1="183" y1="192" x2="183" y2="248" stroke="#2563EB" stroke-width="1.5"/>
 <circle cx="183" cy="248" r="4.5" fill="#2563EB"/>
 <rect x="48" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
@@ -443,11 +443,11 @@
 <text x="7716" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">No made-up Russian lines</text>
 <text x="7716" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Whisper uses iPhone language</text>
 <text x="7716" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Old glitch lines cleaned</text>
-<line x1="7983" y1="192" x2="7983" y2="248" stroke="#D97706" stroke-width="1.5"/>
-<circle cx="7983" cy="248" r="4.5" fill="#D97706"/>
-<rect x="7848" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
-<rect x="7848" y="96" width="6" height="96" rx="3" fill="#D97706"/>
-<text x="7866" y="118" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">53. Built</text>
+<line x1="7983" y1="192" x2="7983" y2="248" stroke="#2563EB" stroke-width="1.5"/>
+<circle cx="7983" cy="248" r="4.5" fill="#2563EB"/>
+<rect x="7848" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+<rect x="7848" y="96" width="6" height="96" rx="3" fill="#2563EB"/>
+<text x="7866" y="118" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">53. Build 202612160333</text>
 <text x="7866" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Lock Screen matches app</text>
 <text x="7866" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Listening only when recording</text>
 <text x="7866" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Not confirmed if out of date</text>
