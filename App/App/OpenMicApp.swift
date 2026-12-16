@@ -97,6 +97,10 @@ struct OpenMicApp: App {
             }
         }
         .onChange(of: scenePhase) { _, phase in
+            if phase == .background {
+                session?.coordinator.sceneMovedToBackground()
+                return
+            }
             guard phase == .active else { return }
             if let session {
                 if !needsConsent { session.coordinator.sceneBecameActive() }
