@@ -1,6 +1,6 @@
 {
   "title": "OpenMic: how it was built, and what's next",
-  "updated": "2026-12-15",
+  "updated": "2026-12-16",
   "notes": "Order matters, spacing doesn't. Add new items in the order they happened. status: shipped | next | later. Run `make diagrams` after editing.",
   "stages": [
     {
@@ -554,9 +554,19 @@
       ]
     },
     {
-      "stage": "next",
-      "status": "next",
-      "when": "Built",
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612160333",
+      "title": "Tap a line plays it again",
+      "detail": [
+        "Audio kept across meeting splits",
+        "Line times match the audio"
+      ]
+    },
+    {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612160333",
       "title": "Lock Screen matches app",
       "detail": [
         "Listening only when recording",
