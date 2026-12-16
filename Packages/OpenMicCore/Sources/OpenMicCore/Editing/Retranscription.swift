@@ -12,9 +12,11 @@ public enum Retranscription {
         public var text: String
         public var speakerKey: String?
         public var isUserEdited: Bool
-        public init(start: Date, end: Date, text: String, speakerKey: String?, isUserEdited: Bool) {
+        /// What speech recognition heard, when the user changed the text (`mergeByWords` matches on it).
+        public var heard: String?
+        public init(start: Date, end: Date, text: String, speakerKey: String?, isUserEdited: Bool, heard: String? = nil) {
             self.start = start; self.end = end; self.text = text
-            self.speakerKey = speakerKey; self.isUserEdited = isUserEdited
+            self.speakerKey = speakerKey; self.isUserEdited = isUserEdited; self.heard = heard
         }
     }
 
@@ -73,6 +75,72 @@ public enum Retranscription {
         }.min { $0.1 < $1.1 }
         guard let nearest, nearest.1 <= nearestSpeakerGap else { return nil }
         return nearest.0
+    }
+
+    // MARK: Old times can't be trusted
+
+    /// A new line takes an old line's speaker when at least this share of its words is in it.
+    public static let minimumWordMatch = 0.6
+
+    /// Like `merge`, for transcripts whose old line times are wrong (Whisper with name hints,
+    /// fixed 2026-12-16: words up to 10 s off, lines 0.02 s long or 28 s over others). Matching
+    /// by time would give lines the wrong speaker and drop new lines under a misplaced edit, so
+    /// speakers and edits carry over by the words instead:
+    /// - Each new line takes the speaker of the old line that holds most of its words.
+    /// - A user edit replaces the new lines whose words came from it, at their (new, right) times.
+    ///   An edit no new line matches stays where it was.
+    /// - A new line with no match takes the speaker of the line right before it (within 1.5 s).
+    public static func mergeByWords(old: [OldLine], new: [NewLine]) -> [Merged] {
+        let oldWords = old.map { words(in: $0.isUserEdited ? ($0.heard ?? $0.text) : $0.text) }
+        let match: [Int?] = new.map { line in
+            let heard = words(in: line.text)
+            guard !heard.isEmpty else { return nil }
+            var best: (index: Int?, share: Double) = (nil, 0)
+            for (index, candidate) in oldWords.enumerated() {
+                let share = Double(common(heard, candidate)) / Double(heard.count)
+                if share > best.share { best = (index, share) }
+            }
+            return best.share >= minimumWordMatch ? best.index : nil
+        }
+
+        var result: [Merged] = []
+        var placedEdits = Set<Int>()
+        for (index, line) in new.enumerated() {
+            if let from = match[index], old[from].isUserEdited {
+                guard !placedEdits.contains(from) else { continue }
+                placedEdits.insert(from)
+                let parts = new.indices.filter { match[$0] == from }.map { new[$0] }
+                result.append(Merged(start: parts.map(\.start).min() ?? line.start, end: parts.map(\.end).max() ?? line.end,
+                                     text: old[from].text, speakerKey: old[from].speakerKey, keptOldIndex: from))
+                continue
+            }
+            var speaker = match[index].flatMap { old[$0].speakerKey }
+            if speaker == nil, let previous = result.last, line.start.timeIntervalSince(previous.end) <= nearestSpeakerGap {
+                speaker = previous.speakerKey
+            }
+            result.append(Merged(start: line.start, end: line.end, text: line.text, speakerKey: speaker,
+                                 keptOldIndex: nil, words: line.words))
+        }
+        for (index, line) in old.enumerated() where line.isUserEdited && !placedEdits.contains(index) {
+            result.append(Merged(start: line.start, end: line.end, text: line.text, speakerKey: line.speakerKey,
+                                 keptOldIndex: index))
+        }
+        return result.sorted { $0.start < $1.start }
+    }
+
+    static func words(in text: String) -> [String] {
+        text.lowercased().split { !$0.isLetter && !$0.isNumber && $0 != "'" }.map(String.init)
+    }
+
+    /// Words both lists hold, counting repeats.
+    static func common(_ a: [String], _ b: [String]) -> Int {
+        var counts: [String: Int] = [:]
+        b.forEach { counts[$0, default: 0] += 1 }
+        return a.reduce(0) { total, word in
+            guard let left = counts[word], left > 0 else { return total }
+            counts[word] = left - 1
+            return total + 1
+        }
     }
 
     /// The new line's middle falls inside the edited line.

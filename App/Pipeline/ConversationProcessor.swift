@@ -265,6 +265,7 @@ final class ConversationProcessor {
         defer { queue = ProcessingQueue() }
         removeNoiseLinesOnce()
         shareSplitAudioOnce()
+        retimeWhisperConversationsOnce()
         do {
             if deps.conditions.isCharging { resetFailedClips(olderThan: 3600) }   // retry by themselves while charging
             try await processQueue()
@@ -573,6 +574,40 @@ final class ConversationProcessor {
             save()
             log.info("Shared \(shared) audio clip(s) across meeting splits")
         }
+    }
+
+    static let whisperRetimeKey = "whisperRetime.v1"
+    /// Conversations queued by `retimeWhisperConversationsOnce` that haven't been redone yet.
+    static let whisperRetimeIDsKey = "whisperRetime.ids"
+
+    /// One time, for Whisper transcripts made before the word-time fix (2026-12-16): their line
+    /// times are wrong (name hints shifted every word), so a tap played other words. Javier chose
+    /// to re-transcribe them automatically: each one with audio still kept is queued for
+    /// Re-transcribe, which runs while charging. Their speakers and edits carry over by words,
+    /// not by the wrong times (`Retranscription.mergeByWords`).
+    func retimeWhisperConversationsOnce() {
+        let defaults = deps.settings.defaults
+        guard !defaults.bool(forKey: Self.whisperRetimeKey) else { return }
+        defaults.set(true, forKey: Self.whisperRetimeKey)
+        let conversations = ((try? context.fetch(FetchDescriptor<Conversation>())) ?? []).live
+            .filter { $0.transcriptionEngine == .whisper && $0.canRetranscribe }
+        guard !conversations.isEmpty else { return }
+        for conversation in conversations where conversation.retranscribeRequestedAt == nil {
+            conversation.retranscribeRequestedAt = deps.now()
+        }
+        defaults.set(conversations.map(\.id.uuidString), forKey: Self.whisperRetimeIDsKey)
+        save()
+        log.info("Queued \(conversations.count) Whisper conversation(s) to fix line times")
+    }
+
+    private func needsRetime(_ conversation: Conversation) -> Bool {
+        (deps.settings.defaults.stringArray(forKey: Self.whisperRetimeIDsKey) ?? []).contains(conversation.id.uuidString)
+    }
+
+    private func retimed(_ conversation: Conversation) {
+        let defaults = deps.settings.defaults
+        let left = (defaults.stringArray(forKey: Self.whisperRetimeIDsKey) ?? []).filter { $0 != conversation.id.uuidString }
+        defaults.set(left, forKey: Self.whisperRetimeIDsKey)
     }
 
     /// v2 (2026-12-15) runs again for the foreign-language caption lines added to
@@ -928,6 +963,7 @@ final class ConversationProcessor {
         guard !Task.isCancelled else { save(); return true }
         conversation.retranscribeFinishPending = false
         conversation.retranscribeRequestedAt = nil
+        retimed(conversation)
         save()
         return true
     }
@@ -988,10 +1024,13 @@ final class ConversationProcessor {
                   originalText: $0.originalText, cleanedByOpenMic: $0.cleanedByOpenMic,
                   keepAsHeard: $0.keepAsHeard, recordedOnWatch: $0.recordedOnWatch)
         })
-        let merged = Retranscription.merge(old: old.map {
+        let oldLines: [Retranscription.OldLine] = old.map {
             .init(start: $0.startedAt, end: $0.endedAt, text: $0.text, speakerKey: $0.speakerKey,
-                  isUserEdited: $0.isUserEdited)
-        }, new: heard)
+                  isUserEdited: $0.isUserEdited, heard: $0.originalText)
+        }
+        // Old Whisper times can be seconds off: carry speakers and edits over by words instead.
+        let merged = needsRetime(conversation) ? Retranscription.mergeByWords(old: oldLines, new: heard)
+                                               : Retranscription.merge(old: oldLines, new: heard)
         old.forEach { context.delete($0) }
         save()
         for line in merged {
