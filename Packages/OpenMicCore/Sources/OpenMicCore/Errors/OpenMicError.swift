@@ -27,6 +27,10 @@ public enum OpenMicError: Error, Equatable, Sendable {
     case summaryLanguageUnsupported
     /// Apple's safety filter declined to summarize this conversation.
     case summaryBlocked
+    /// A summary request took longer than OpenMic allows (long conversations). Retried later.
+    case summaryTimedOut
+    /// iOS limited Apple Intelligence for a moment (background limit, or another request running).
+    case summaryBusy
     case storageFull
     case persistenceFailed(String)
 
@@ -48,7 +52,8 @@ public enum OpenMicError: Error, Equatable, Sendable {
     public var isTransient: Bool {
         switch self {
         case .microphoneUnavailable, .micBlockedInBackground, .audioEngineFailed, .transcriptionFailed,
-             .intelligenceUnavailable, .persistenceFailed, .speechModelUnavailable, .appleIntelligenceDownloading: true
+             .intelligenceUnavailable, .persistenceFailed, .speechModelUnavailable, .appleIntelligenceDownloading,
+             .summaryTimedOut, .summaryBusy: true
         default: false
         }
     }
@@ -73,6 +78,8 @@ extension OpenMicError: LocalizedError {
         case .appleIntelligenceUnsupportedDevice: "This iPhone doesn't support Apple Intelligence."
         case .summaryLanguageUnsupported: "Apple Intelligence doesn't support this iPhone's language yet."
         case .summaryBlocked: "A conversation couldn't be summarized."
+        case .summaryTimedOut: "A long conversation is waiting for a summary."
+        case .summaryBusy: "Apple Intelligence is busy right now."
         case .storageFull: "Your iPhone is almost out of storage."
         case .persistenceFailed: "OpenMic couldn't save your data."
         }

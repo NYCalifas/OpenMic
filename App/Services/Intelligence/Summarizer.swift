@@ -251,6 +251,8 @@ enum ModelFactory {
         case .assetsUnavailable: .appleIntelligenceDownloading
         case .unsupportedLanguageOrLocale: .summaryLanguageUnsupported
         case .guardrailViolation, .refusal: .summaryBlocked
+        // iOS limits Apple Intelligence for apps in the background, or another request is running.
+        case .rateLimited, .concurrentRequests: .summaryBusy
         default: .intelligenceUnavailable(error.localizedDescription)
         }
     }
@@ -265,6 +267,15 @@ enum ModelFactory {
         case .unavailable: return "Summaries aren't available right now."
         }
     }
+}
+
+// MARK: - Progress
+
+/// Tells the Today banner which step of a summary is running ("part 3 of 9"). The processor
+/// sets `current` around one conversation's summary; the summarizer reports each step.
+enum SummaryPassReporter {
+    @TaskLocal static var current: (@Sendable (SummaryRunProgress.Step) -> Void)?
+    static func report(_ step: SummaryRunProgress.Step) { current?(step) }
 }
 
 // MARK: - Summarizer
@@ -314,37 +325,38 @@ struct FoundationModelsSummarizer: Summarizing {
                 digest = try await generate(numberedTranscript, date: date, context: context, budget: ModelFactory.wordsPerPass / 2)
             }
             if context.checkAgainstTranscript {
+                SummaryPassReporter.report(.checking)
                 digest = await Self.check(digest, against: numberedTranscript)
             }
             return digest
         } catch let error as LanguageModelSession.GenerationError {
             throw ModelFactory.userFacing(error)
+        } catch is ModelGate.ModelTimeout {
+            // Bug 2026-12-16 (Javier): this showed as the vague "Summaries are unavailable right now."
+            throw OpenMicError.summaryTimedOut
         }
     }
 
-    private func generate(_ numberedTranscript: String, date: Date, context: SummaryContext, budget: Int) async throws -> SummaryDigest {
+    /// - Parameter isRetry: this is the smaller-parts second try after a request ran out of time.
+    private func generate(_ numberedTranscript: String, date: Date, context: SummaryContext, budget: Int,
+                          isRetry: Bool = false) async throws -> SummaryDigest {
         let text: String
+        var notes: [String] = []
         if Chunker.wordCount(numberedTranscript) <= budget {
             text = numberedTranscript
         } else {
             // Map: condense slices of whole lines into speaker-attributed notes, carrying the story so far
             // so each slice is read in context. Reduce: summarise the notes.
-            var notes: [String] = []
             var declined: LanguageModelSession.GenerationError?
-            for slice in Chunker.lineSlices(of: numberedTranscript, maxWords: budget) {
-                try Task.checkCancellation()
-                try await ModelFactory.beginRequest(.background)
-                defer { ModelFactory.endRequest() }
-                let story = Self.storySoFar(notes, maxWords: 200)
-                let prompt = (story.isEmpty ? "" : "Story so far (earlier parts, for context only):\n\(story)\n\n")
-                    + "Write terse bullet notes of facts, decisions and who committed to what in this part of a conversation. "
-                    + "Name who said or promised each thing. End each note with the [n] line numbers it comes from:\n\n\(slice)"
-                let instructions = Self.instructions
+            // (slice, already a half of a part that ran out of time)
+            var parts = Chunker.lineSlices(of: numberedTranscript, maxWords: budget).map { ($0, false) }
+            var index = 0
+            while index < parts.count {
+                let (slice, isHalf) = parts[index]
+                index += 1
+                SummaryPassReporter.report(.reading(part: index, of: parts.count))
                 do {
-                    let note = try await ModelGate.withDeadline(seconds: ModelFactory.backgroundTimeout) {
-                        try await ModelFactory.session(instructions: instructions).respond(to: prompt).content
-                    }
-                    notes.append(note)
+                    notes.append(try await Self.note(for: slice, after: notes))
                 } catch let error as LanguageModelSession.GenerationError {
                     // One part the safety filter declined, or in a language the model can't read
                     // (noise, another language), no longer loses the whole conversation's summary
@@ -353,14 +365,56 @@ struct FoundationModelsSummarizer: Summarizing {
                     case .guardrailViolation, .refusal, .unsupportedLanguageOrLocale: declined = error
                     default: throw error
                     }
+                } catch let timeout as ModelGate.ModelTimeout where !isHalf {
+                    // Javier 2026-12-16: a 1h 09m conversation got no summary because one part took
+                    // longer than allowed. Read that part again as two smaller halves and carry on.
+                    let halves = Chunker.lineSlices(of: slice, maxWords: max(budget / 2, 100))
+                    guard halves.count > 1 else { throw timeout }
+                    parts.insert(contentsOf: halves.map { ($0, true) }, at: index)
                 }
             }
             if notes.isEmpty, let declined { throw declined }
             // The notes of a very long conversation can be too long to read in one request:
             // condense them until they fit, instead of failing with "too long".
             notes = try await Self.condense(notes, toWords: budget)
-            text = "Notes from a long conversation, in order:\n" + notes.joined(separator: "\n")
+            text = Self.notesText(notes)
         }
+        SummaryPassReporter.report(.writing)
+        do {
+            return try await Self.write(text, date: date, context: context)
+        } catch let timeout as ModelGate.ModelTimeout where !isRetry {
+            // Writing the summary ran out of time: try once more with less to read.
+            if notes.isEmpty {
+                guard Chunker.wordCount(numberedTranscript) > 200 else { throw timeout }
+                return try await generate(numberedTranscript, date: date, context: context, budget: max(budget / 2, 100), isRetry: true)
+            }
+            let shorter = try await Self.condense(notes, toWords: max(budget / 2, 100))
+            SummaryPassReporter.report(.writing)
+            return try await Self.write(Self.notesText(shorter), date: date, context: context)
+        }
+    }
+
+    private static func notesText(_ notes: [String]) -> String {
+        "Notes from a long conversation, in order:\n" + notes.joined(separator: "\n")
+    }
+
+    /// Terse notes for one slice of a long conversation, read with the story so far.
+    private static func note(for slice: String, after notes: [String]) async throws -> String {
+        try Task.checkCancellation()
+        try await ModelFactory.beginRequest(.background)
+        defer { ModelFactory.endRequest() }
+        let story = storySoFar(notes, maxWords: 200)
+        let prompt = (story.isEmpty ? "" : "Story so far (earlier parts, for context only):\n\(story)\n\n")
+            + "Write terse bullet notes of facts, decisions and who committed to what in this part of a conversation. "
+            + "Name who said or promised each thing. End each note with the [n] line numbers it comes from:\n\n\(slice)"
+        let instructions = Self.instructions
+        return try await ModelGate.withDeadline(seconds: ModelFactory.backgroundTimeout) {
+            try await ModelFactory.session(instructions: instructions).respond(to: prompt).content
+        }
+    }
+
+    /// The minutes or the Gist, from the transcript or from the notes of a long conversation.
+    private static func write(_ text: String, date: Date, context: SummaryContext) async throws -> SummaryDigest {
         var header = "Conversation date: \(date.formatted(.dateTime.weekday(.wide).year().month().day()))"
         if let title = context.calendarTitle { header += "\nCalendar event: \(title)" }
         if !context.attendees.isEmpty { header += "\nInvited: \(context.attendees.joined(separator: ", "))" }

@@ -903,4 +903,82 @@ struct AccuracyPipelineTests {
         #expect(conversation.summaryCorrections == 2)
         #expect(processor.accuracyRedoCount() == 0)
     }
+
+    // MARK: Summaries waiting banner (Javier 2026-12-16: "Summaries are unavailable right now",
+    // and Try Again did nothing visible)
+
+    private func savedWithoutSummary(_ error: any Error) async throws -> (ConversationProcessor, Conversation) {
+        summarizer.thrown = error
+        transcriber.linesByFile["a.m4a"] = [TranscribedLine(start: 0, end: 5, text: "one two three four five six seven eight nine")]
+        let processor = makeProcessor()
+        processor.enqueue(segment("a.m4a", at: 0))
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+        return (processor, try #require(try conversations().first))
+    }
+
+    private func banner(_ processor: ConversationProcessor) -> SummaryBanner? {
+        SummaryBanner.current(waiting: processor.summariesWaiting, lastError: processor.lastError,
+                              retried: processor.summaryRetried, run: processor.summaryRun,
+                              justFinished: processor.summariesJustFinished)
+    }
+
+    @Test func timeoutSaysWhyAndKeepsTheConversationWaiting() async throws {
+        let (processor, conversation) = try await savedWithoutSummary(ModelGate.ModelTimeout(seconds: 180))
+        #expect(processor.lastError == .summaryTimedOut)
+        #expect(conversation.isWaitingForSummary)
+        #expect(processor.summariesWaiting == 1)
+        #expect(banner(processor) == .waiting(count: 1, reason: .timedOut, retried: false))
+        #expect(banner(processor)?.actionTitle == "Summarize Now")
+    }
+
+    @Test func summarizeNowFinishesThemAndShowsTheReadyNote() async throws {
+        let (processor, conversation) = try await savedWithoutSummary(ModelGate.ModelTimeout(seconds: 180))
+        summarizer.thrown = nil                                     // Apple Intelligence answers now
+        await processor.summarizeWaitingNow()
+        #expect(conversation.summary == "Discussed the launch.")
+        #expect(!conversation.isWaitingForSummary)
+        #expect(processor.summariesWaiting == 0)
+        #expect(processor.lastError == nil)
+        #expect(processor.summaryRun == nil)
+        #expect(banner(processor) == .done(count: 1))
+        processor.clearSummariesDoneNote()
+        #expect(banner(processor) == nil)
+    }
+
+    @Test func summarizeNowThatFailsAgainSaysSoAndOffersTryAgain() async throws {
+        let (processor, conversation) = try await savedWithoutSummary(ModelGate.ModelTimeout(seconds: 180))
+        await processor.summarizeWaitingNow()
+        #expect(conversation.isWaitingForSummary)                   // still kept for later
+        #expect(banner(processor) == .waiting(count: 1, reason: .timedOut, retried: true))
+        #expect(banner(processor)?.actionTitle == "Try Again")
+        processor.dismissError()
+        #expect(banner(processor) == nil)
+        #expect(!processor.summaryRetried)
+    }
+
+    @Test func summarizeNowWhileAppleIntelligenceIsUnavailableIsNeverSilent() async throws {
+        let (processor, _) = try await savedWithoutSummary(OpenMicError.intelligenceUnavailable("fake"))
+        #expect(banner(processor) == .waiting(count: 1, reason: .noAnswer, retried: false))
+        summarizer.isAvailable = false
+        summarizer.unavailableError = .intelligenceUnavailable("unavailable")
+        await processor.summarizeWaitingNow()
+        #expect(banner(processor) == .waiting(count: 1, reason: .noAnswer, retried: true))
+    }
+
+    @Test func busyAppleIntelligenceIsRetriedLater() async throws {
+        let (processor, conversation) = try await savedWithoutSummary(OpenMicError.summaryBusy)
+        #expect(conversation.isWaitingForSummary)
+        #expect(banner(processor) == .waiting(count: 1, reason: .busy, retried: false))
+        summarizer.thrown = nil
+        await processor.retryWaitingSummaries()                     // on the charger, by itself
+        #expect(conversation.summary == "Discussed the launch.")
+        #expect(banner(processor) == .done(count: 1))               // the banner was up, so say it's done
+    }
+
+    @Test func settingsProblemsKeepTheirOwnBanner() async throws {
+        let (processor, _) = try await savedWithoutSummary(OpenMicError.appleIntelligenceOff)
+        #expect(processor.lastError == .appleIntelligenceOff)
+        #expect(banner(processor) == nil)                           // "Turn it on in Settings" banner instead
+    }
 }

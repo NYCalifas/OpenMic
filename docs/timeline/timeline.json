@@ -576,6 +576,16 @@
     {
       "stage": "next",
       "status": "next",
+      "when": "Built",
+      "title": "Clear summary banner",
+      "detail": [
+        "Says why; Summarize Now shows",
+        "progress; long parts split"
+      ]
+    },
+    {
+      "stage": "next",
+      "status": "next",
       "when": "Approved",
       "title": "Email minutes auto-send",
       "detail": [

@@ -19,6 +19,14 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   - **Settings › Ask › Follow-ups:** Smart, Smart show topic (default), or Off (every question stands alone).
 
 ### Fixed (next build)
+- **"Summaries are unavailable right now" now says why, and Summarize Now visibly works** (Javier 2026-12-16: an orange banner with no reason, and Try Again seemed to do nothing). Long conversations (1h 09m, 35m) had no summary because one Apple Intelligence request took longer than the 3-minute limit, which showed as the catch-all message. Try Again then waited out a hidden 2-minute pause and re-ran every part with no sign of progress. What changed:
+  - The banner says how many conversations are waiting and why: **"2 long conversations are waiting for a summary. Apple Intelligence ran out of time. OpenMic finishes them while charging."** iOS limiting Apple Intelligence in the background has its own wording.
+  - **Summarize Now** starts right away (no pause) and shows **Summarizing 1 of 2…**, the conversation, **part 3 of 9** and a progress bar. The X hides it; the work carries on.
+  - If it still fails: **"1 conversation still has no summary"** with the reason and **Try Again**. When they're done: a green **Summaries ready** note that hides itself after 4 seconds.
+  - Each waiting conversation shows **Summary waiting** on its Today card (**Summarizing…** while it runs).
+  - A part of a long conversation that runs out of time is read again as two halves instead of losing the whole summary; a final step that runs out of time retries once with less to read.
+  - Waiting summaries also start when you plug in the iPhone with OpenMic open.
+  - Apple Intelligence off, still downloading, or an unsupported language keep their own banner with the Settings fix.
 - **The Lock Screen card never says "Listening" when OpenMic isn't recording** (TestFlight 202612160333; Javier 2026-12-15: card showed green "Listening 1:52:07" while Today said "Not listening"). The card had stopped getting updates at 4:30 PM and kept its old green look and timer. What changed:
   - The card is worked out from the recorder's own state, the same one Today shows. **Listening** only when the mic is recording; a call, another app or a restart shows orange **Paused**.
   - Every update first checks the cards really on screen: a card left from an earlier run is taken over and corrected, and extra cards are removed.
