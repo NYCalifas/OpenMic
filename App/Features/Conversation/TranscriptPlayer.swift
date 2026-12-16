@@ -146,7 +146,8 @@ final class TranscriptPlayer {
         removeExcerpt()
         guard let excerpt else { return skipPiece() }
         let leadIn = max(0, lineStart.timeIntervalSince(piece.startsAt))
-        guard excerpt.duration - leadIn >= Self.minimumLineAudio,
+        let wanted = piece.to - piece.from - leadIn                  // a very short line asks for less
+        guard excerpt.duration - leadIn >= min(Self.minimumLineAudio, wanted * 0.5),
               let audio = try? AVAudioPlayer(contentsOf: excerpt.url) else {
             try? FileManager.default.removeItem(at: excerpt.url)
             return skipPiece()
