@@ -144,6 +144,7 @@ private struct ElapsedText: View {
                 .frame(maxWidth: 90, alignment: .trailing)
         } else if state.isListening {
             Text(state.since, style: .timer).monospacedDigit().foregroundStyle(.secondary)
+                .multilineTextAlignment(.trailing)      // timer text fills its frame: keep it at the right edge
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .frame(maxWidth: 80, alignment: .trailing)
         } else if let pausedAt = state.pausedAt {
@@ -198,7 +199,7 @@ private struct MicButtons: View {
             micButton("iPhone", symbol: "iphone", named: named)
             micButton("AirPods", symbol: "airpodspro", named: named)
                 .disabled(!state.airPodsAvailable)
-                .opacity(state.airPodsAvailable ? 1 : 0.45)
+                .opacity(state.airPodsAvailable ? 1 : (look.isListening ? 0.45 : 0.75))   // paused already dims the row
         }
     }
 
