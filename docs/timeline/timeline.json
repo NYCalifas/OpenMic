@@ -604,6 +604,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612162239",
+      "title": "No force-close mid-save",
+      "detail": [
+        "Catch-up gets iOS extra time",
+        "Stops cleanly in background"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
