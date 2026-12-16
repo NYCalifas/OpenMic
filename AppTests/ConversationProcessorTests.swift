@@ -903,9 +903,35 @@ struct AccuracyPipelineTests {
         #expect(conversation.summaryCorrections == 2)
         #expect(processor.accuracyRedoCount() == 0)
     }
+}
 
-    // MARK: Summaries waiting banner (Javier 2026-12-16: "Summaries are unavailable right now",
-    // and Try Again did nothing visible)
+// MARK: - Summaries waiting banner (Javier 2026-12-16: "Summaries are unavailable right now",
+// and Try Again did nothing visible)
+
+@MainActor
+@Suite("Summaries waiting banner")
+struct SummaryBannerFlowTests {
+    let container = Persistence.inMemory()
+    let transcriber = FakeTranscriber()
+    let summarizer = FakeSummarizer()
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func makeProcessor() -> ConversationProcessor {
+        let clock = t0.addingTimeInterval(3_600)
+        return ConversationProcessor(context: container.mainContext, dependencies: .init(
+            transcriber: transcriber, diarizer: FakeDiarizer(), embedder: FakeEmbedder(), summarizer: summarizer,
+            audioStore: FakeAudioStore(), location: nil, conditions: FakeConditions(), background: FakeBackground(),
+            settings: isolatedSettings(), reminders: nil, now: { clock }))
+    }
+
+    func segment(_ name: String, at offset: TimeInterval, length: TimeInterval = 20) -> CapturedSegment {
+        CapturedSegment(fileName: name, startedAt: t0.addingTimeInterval(offset),
+                        endedAt: t0.addingTimeInterval(offset + length))
+    }
+
+    func conversations() throws -> [Conversation] {
+        try container.mainContext.fetch(FetchDescriptor<Conversation>(sortBy: [SortDescriptor(\.startedAt)]))
+    }
 
     private func savedWithoutSummary(_ error: any Error) async throws -> (ConversationProcessor, Conversation) {
         summarizer.thrown = error
