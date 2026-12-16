@@ -46,17 +46,42 @@ struct AudioRetentionTests {
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)
         let clips = [PlaybackPlan.Clip(fileName: "a", startedAt: t0, endedAt: t0.addingTimeInterval(30)),
                      PlaybackPlan.Clip(fileName: "b", startedAt: t0.addingTimeInterval(40), endedAt: t0.addingTimeInterval(70))]
-        // Starts 0.6 s after clip a's saved end (pre-roll drift): plays from clip a at its own offset.
-        let late = PlaybackPlan.pieces(from: t0.addingTimeInterval(30.6), to: t0.addingTimeInterval(32), clips: clips)
+        // Starts 0.5 s after clip a's saved end (an older clip's pre-roll drift): plays from a.
+        let late = PlaybackPlan.pieces(from: t0.addingTimeInterval(30.5), to: t0.addingTimeInterval(32), clips: clips)
         #expect(late.map(\.fileName) == ["a"])
-        #expect(abs(late[0].from - 30.3) < 0.001)
+        #expect(abs(late[0].from - 30.2) < 0.001)
         #expect(abs(late[0].to - 32) < 0.001)
-        // Ends just before clip b starts: plays clip b from its start.
-        let early = PlaybackPlan.pieces(from: t0.addingTimeInterval(38), to: t0.addingTimeInterval(39), clips: clips)
-        #expect(early.map(\.fileName) == ["b"])
-        #expect(early[0].from == 0)
-        // Far from any clip: nothing to play.
-        #expect(PlaybackPlan.pieces(from: t0.addingTimeInterval(34), to: t0.addingTimeInterval(36), clips: clips).isEmpty)
+        // Further past the end, or before a clip starts: that audio isn't in any file.
+        #expect(PlaybackPlan.pieces(from: t0.addingTimeInterval(31), to: t0.addingTimeInterval(33), clips: clips).isEmpty)
+        #expect(PlaybackPlan.pieces(from: t0.addingTimeInterval(38), to: t0.addingTimeInterval(39.9), clips: clips).isEmpty)
+    }
+
+    /// Javier 2026-12-16: a 3 s line starting 0.05 s after a clip ended played only that
+    /// clip's last 0.25 s (the lead-in), the wrong sound.
+    @Test func leadInAloneDoesNotMatchAClip() {
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let a = PlaybackPlan.Clip(fileName: "a", startedAt: t0, endedAt: t0.addingTimeInterval(30))
+        let b = PlaybackPlan.Clip(fileName: "b", startedAt: t0.addingTimeInterval(30.05), endedAt: t0.addingTimeInterval(60))
+        let pieces = PlaybackPlan.pieces(from: t0.addingTimeInterval(30.05), to: t0.addingTimeInterval(33), clips: [a, b])
+        #expect(pieces.map(\.fileName) == ["b"])
+        #expect(pieces[0].from == 0 && abs(pieces[0].to - 2.95) < 0.001)
+        // A line that only touches the next clip with its last instant isn't that clip's either.
+        let c = PlaybackPlan.Clip(fileName: "c", startedAt: t0.addingTimeInterval(33), endedAt: t0.addingTimeInterval(50))
+        #expect(PlaybackPlan.pieces(from: t0.addingTimeInterval(31), to: t0.addingTimeInterval(33), clips: [a, c]).isEmpty)
+    }
+
+    /// A line that only grazes a clip (its first 0.1 s or last 0.2 s) has no playable audio.
+    @Test func lineThatBarelyTouchesAClipDoesNotPlay() {
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let a = PlaybackPlan.Clip(fileName: "a", startedAt: t0, endedAt: t0.addingTimeInterval(30))
+        let b = PlaybackPlan.Clip(fileName: "b", startedAt: t0.addingTimeInterval(35.8), endedAt: t0.addingTimeInterval(60))
+        #expect(PlaybackPlan.pieces(from: t0.addingTimeInterval(29.9), to: t0.addingTimeInterval(32.9), clips: [a]).isEmpty)
+        #expect(PlaybackPlan.pieces(from: t0.addingTimeInterval(33), to: t0.addingTimeInterval(36), clips: [b]).isEmpty)
+        // Across two clips, the parts add up: it plays.
+        let c = PlaybackPlan.Clip(fileName: "c", startedAt: t0.addingTimeInterval(30), endedAt: t0.addingTimeInterval(60))
+        #expect(PlaybackPlan.pieces(from: t0.addingTimeInterval(29), to: t0.addingTimeInterval(31), clips: [a, c]).map(\.fileName) == ["a", "c"])
+        // A short "Yes." mostly inside a clip still plays.
+        #expect(!PlaybackPlan.pieces(from: t0.addingTimeInterval(29.8), to: t0.addingTimeInterval(30.1), clips: [a]).isEmpty)
     }
 
     @Test func storageEstimateUsesHowLongAudioIsReallyKept() {

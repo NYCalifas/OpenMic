@@ -156,6 +156,8 @@ struct ConversationDetailView: View {
                         .disabled(isUpdating || !canUpdateSummary)
                     retranscribeMenuItems
                     Divider()
+                    Button("Copy Audio Timing", systemImage: "waveform.badge.magnifyingglass") { copyAudioTiming() }
+                    Divider()
                     Button("Delete Conversation", systemImage: "trash", role: .destructive) { confirmDelete = true }
                 }
             }
@@ -848,6 +850,32 @@ struct ConversationDetailView: View {
                     audioURL: { coordinator.audioURL(for: $0) },
                     pauseListening: { coordinator.listening.suspendForDictation() },
                     resumeListening: { coordinator.listening.resumeAfterDictation() })
+    }
+
+    /// More › Copy Audio Timing: where each line sits against the saved clips, to send when
+    /// a line won't play (Javier 2026-12-16).
+    private func copyAudioTiming() {
+        let clips = conversation.audioClips.map {
+            AudioTimingReport.Clip(fileName: $0.fileName, startedAt: $0.startedAt, endedAt: $0.endedAt,
+                                   url: coordinator.audioURL(for: $0.fileName))
+        }
+        let lines = transcript.segments.map { segment in
+            AudioTimingReport.Line(startedAt: segment.startedAt, endedAt: segment.endedAt,
+                                   speaker: segment.speakerKey.map(conversation.speakerName(for:)) ?? "Unknown",
+                                   words: segment.text.split(separator: " ").prefix(5).joined(separator: " "))
+        }
+        let title = conversation.title
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        let retention = AudioRetention.stored(audioRetentionRaw.isEmpty ? nil : audioRetentionRaw,
+                                              legacyKeepAudio: legacyKeepAudio).title
+        let engine = conversation.transcriptionEngineRaw ?? "?"
+        Task {
+            let report = await Task.detached(priority: .userInitiated) {
+                AudioTimingReport.make(title: title, build: build, retention: retention, engine: engine,
+                                       clips: clips, lines: lines)
+            }.value
+            UIPasteboard.general.string = report
+        }
     }
 
     // MARK: Tapped sentence buttons

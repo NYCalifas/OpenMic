@@ -19,6 +19,12 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   - **Settings › Ask › Follow-ups:** Smart, Smart show topic (default), or Off (every question stands alone).
 
 ### Fixed (next build)
+- **Tapping a line plays that line, not a quarter second of something else** (Javier 2026-12-16, build 202612160333: "Give me your hand…" played a blip of the wrong sound; an Unknown line still opened the menu).
+  - A line that starts just after an audio chunk ended was matched to that chunk by the 0.3 s lead-in alone, so only the chunk's last 0.25 s played. Now only chunks that hold the line itself count; the lead-in is added afterwards.
+  - The player now cuts the line's audio out of its chunk exactly before playing. Jumping inside the saved files was unreliable: past a file's real end it restarted at 0:00.
+  - A line whose chunks hold under a quarter of it (at least 0.3 s) counts as having no audio, instead of playing a fragment of the wrong sound.
+  - The 2 s allowance from the last fix is now 0.6 s after a chunk's end only, the most an older chunk's file runs past its saved end.
+  - **More › Copy Audio Timing** copies a report of the conversation's audio chunks and lines (times, speakers, first words, no audio) to paste here when a line still won't play.
 - **"Summaries are unavailable right now" now says why, and Summarize Now visibly works** (TestFlight 202612160443; Javier 2026-12-16: an orange banner with no reason, and Try Again seemed to do nothing). Long conversations (1h 09m, 35m) had no summary because one Apple Intelligence request took longer than the 3-minute limit, which showed as the catch-all message. Try Again then waited out a hidden 2-minute pause and re-ran every part with no sign of progress. What changed:
   - The banner says how many conversations are waiting and why: **"2 long conversations are waiting for a summary. Apple Intelligence ran out of time. OpenMic finishes them while charging."** iOS limiting Apple Intelligence in the background has its own wording.
   - **Summarize Now** starts right away (no pause) and shows **Summarizing 1 of 2…**, the conversation, **part 3 of 9** and a progress bar. The X hides it; the work carries on.

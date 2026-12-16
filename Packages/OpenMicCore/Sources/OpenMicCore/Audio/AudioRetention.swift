@@ -92,32 +92,46 @@ public enum PlaybackPlan {
 
     public static let leadIn: TimeInterval = 0.3
 
-    /// How far outside a clip's saved times a line may fall and still play from that clip.
-    /// A clip's file starts with up to 0.5 s of audio from before its saved start (pre-roll),
-    /// so older lines at the end of a clip can land just past it (Javier 2026-12-15: a tap
-    /// opened the menu instead of playing).
-    public static let slack: TimeInterval = 2
+    /// How far past a clip's saved end its file can run: up to ~0.6 s of pre-roll and first
+    /// buffer, for clips saved before 2026-12-15 with a late start. A line starting in that
+    /// stretch plays from that clip (Javier 2026-12-15: a tap opened the menu instead).
+    public static let slack: TimeInterval = 0.6
+
+    /// How much of a line its clips must hold for it to play: a quarter of it, and at least
+    /// 0.3 s (half of a line shorter than 0.6 s).
+    public static func minimumCovered(of duration: TimeInterval) -> TimeInterval {
+        max(min(0.3, duration * 0.5), duration * 0.25)
+    }
 
     public static func pieces(from start: Date, to end: Date, clips: [Clip]) -> [Piece] {
         let begin = start.addingTimeInterval(-leadIn)
         let sorted = clips.sorted { $0.startedAt < $1.startedAt }
-        let exact: [Piece] = sorted.compactMap { clip in
-            let lower = max(begin, clip.startedAt), upper = min(end, clip.endedAt)
+        // Clips that hold the line itself. The lead-in is added only after: matching with it
+        // took a line that starts just after a clip ends as that clip's last 0.25 s, and played
+        // only that sliver of the wrong sound (Javier 2026-12-16).
+        let lineEnd = max(end, start.addingTimeInterval(0.01))
+        let holding = sorted.filter { $0.startedAt < lineEnd && $0.endedAt > start }
+        let exact: [Piece] = holding.enumerated().compactMap { index, clip in
+            let lower = max(index == 0 ? begin : start, clip.startedAt), upper = min(max(end, start), clip.endedAt)
             guard upper > lower else { return nil }
             return Piece(fileName: clip.fileName,
                          from: lower.timeIntervalSince(clip.startedAt),
                          to: upper.timeIntervalSince(clip.startedAt),
                          startsAt: lower)
         }
-        if !exact.isEmpty { return exact }
-        // Just outside every clip: play the nearest one at the line's own offset. The file
-        // runs a little past its saved end, and the player stops at the end of the file.
-        func distance(_ clip: Clip) -> TimeInterval {
-            if start > clip.endedAt { return start.timeIntervalSince(clip.endedAt) }
-            if end < clip.startedAt { return clip.startedAt.timeIntervalSince(end) }
-            return 0
+        if !exact.isEmpty {
+            // Too little of the line itself is in the clips (it barely touches one): playing
+            // that fragment is the wrong sound, so the line counts as having no audio.
+            let duration = max(end, start).timeIntervalSince(start)
+            let covered = holding.reduce(0.0) { sum, clip in
+                sum + max(0, min(max(end, start), clip.endedAt).timeIntervalSince(max(start, clip.startedAt)))
+            }
+            return covered >= minimumCovered(of: duration) ? exact : []
         }
-        guard let near = sorted.filter({ distance($0) <= slack }).min(by: { distance($0) < distance($1) }) else { return [] }
+        // Starts just past a clip's saved end, where an older clip's file still has audio.
+        // Never further: past the file's real end there is only the wrong sound or none.
+        guard let near = sorted.last(where: { start >= $0.endedAt && start.timeIntervalSince($0.endedAt) <= slack })
+        else { return [] }
         let from = max(0, begin.timeIntervalSince(near.startedAt))
         let to = max(from + 0.5, end.timeIntervalSince(near.startedAt))
         return [Piece(fileName: near.fileName, from: from, to: to, startsAt: near.startedAt.addingTimeInterval(from))]
