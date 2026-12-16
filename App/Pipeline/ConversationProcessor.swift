@@ -29,6 +29,23 @@ final class ConversationProcessor {
     private(set) var queue = ProcessingQueue()
     private(set) var lastError: OpenMicError?
 
+    // Today banner for summaries that are waiting (bug 2026-12-16, mockups A–D).
+    /// Conversations saved without a summary that are summarized later.
+    private(set) var summariesWaiting = 0
+    /// The user's Summarize Now ended with some still waiting ("still has no summary").
+    private(set) var summaryRetried = false
+    /// How many the last run finished, for the "Summaries ready" note (0 = no note).
+    private(set) var summariesJustFinished = 0
+    /// The conversation a waiting-summaries run is on, and its step.
+    private(set) var summaryRunProgress: SummaryRunProgress?
+    /// Whether Today shows that run (the user asked, or the banner was already up; X hides it).
+    private var summaryRunVisible = false
+    private var isRetryingSummaries = false
+    /// The user tapped Summarize Now while a background run was already going.
+    private var userAskedDuringRun = false
+    /// "Summarizing 1 of 2…" on Today.
+    var summaryRun: SummaryRunProgress? { summaryRunVisible ? summaryRunProgress : nil }
+
     struct Dependencies {
         var transcriber: TranscriptionProviding
         var diarizer: SpeakerDiarizing
@@ -76,7 +93,29 @@ final class ConversationProcessor {
         refreshPendingCount()
     }
 
-    func dismissError() { lastError = nil }
+    func dismissError() {
+        if SummaryBanner.reason(for: lastError) != nil { summaryRetried = false }
+        lastError = nil
+    }
+
+    /// Summarize Now / Try Again on the Today banner. Starts right away, skipping the pause after
+    /// a timeout, and always shows progress, so the tap never looks like it did nothing.
+    func summarizeWaitingNow() async {
+        summariesJustFinished = 0
+        summaryRunVisible = true
+        guard !isRetryingSummaries else {               // already running: now it shows
+            userAskedDuringRun = true
+            return
+        }
+        ModelGate.shared.clearCoolDown()
+        await retryWaitingSummaries(limit: 10, userRequested: true)
+    }
+
+    /// X on the banner while it summarizes: hide it, the work carries on.
+    func hideSummaryRun() { summaryRunVisible = false }
+
+    /// The "Summaries ready" note hid itself (or was closed).
+    func clearSummariesDoneNote() { summariesJustFinished = 0 }
 
     // MARK: Intake
 
@@ -652,25 +691,79 @@ final class ConversationProcessor {
     /// Problems that go away by themselves or once the user changes a setting.
     static func isSummaryAvailabilityError(_ error: OpenMicError) -> Bool {
         switch error {
-        case .appleIntelligenceOff, .appleIntelligenceDownloading, .summaryLanguageUnsupported, .intelligenceUnavailable: true
+        case .appleIntelligenceOff, .appleIntelligenceDownloading, .summaryLanguageUnsupported, .intelligenceUnavailable,
+             .summaryTimedOut, .summaryBusy: true
         default: false
         }
     }
 
     /// Summarizes conversations that were saved without a summary because Apple
     /// Intelligence was off, downloading or busy. A few per pass to spare the battery.
-    func retryWaitingSummaries(limit: Int = 5) async {
-        guard deps.summarizer.isAvailable else { return }
+    func retryWaitingSummaries(limit: Int = 5, userRequested: Bool = false) async {
+        guard !isRetryingSummaries else { return }
+        guard deps.summarizer.isAvailable else {
+            if userRequested {          // say why instead of doing nothing
+                if let reason = deps.summarizer.unavailableError { report(reason) }
+                summaryRetried = true
+                summaryRunVisible = false
+            }
+            return
+        }
         let summarized = ConversationStatus.summarized.rawValue
         var descriptor = FetchDescriptor<Conversation>(
             predicate: #Predicate { $0.statusRaw == summarized && $0.needsSummaryUpdate && !$0.isArchived && $0.summary == "" },
             sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
         descriptor.fetchLimit = limit
-        for conversation in (try? context.fetch(descriptor)) ?? [] {
-            guard !Task.isCancelled else { return }
+        let waiting = (try? context.fetch(descriptor)) ?? []
+        guard !waiting.isEmpty else { refreshSummariesWaiting(); return }
+        // Show the run when the user asked, or when the banner already told them about these.
+        if userRequested || SummaryBanner.reason(for: lastError) != nil { summaryRunVisible = true }
+        isRetryingSummaries = true
+        defer {
+            isRetryingSummaries = false
+            summaryRunProgress = nil
+            summaryRunVisible = false
+            userAskedDuringRun = false
+        }
+        var finished = 0
+        for (offset, conversation) in waiting.enumerated() {
+            guard !Task.isCancelled else { break }
+            summaryRunProgress = SummaryRunProgress(id: conversation.id, number: offset + 1, total: waiting.count,
+                                                    title: conversation.title)
             conversation.needsSummaryUpdate = false
-            await summarize(conversation)
+            await summarizeShowingSteps(conversation)
             save()
+            if !conversation.summary.isEmpty || !conversation.summaryItems.isEmpty { finished += 1 }
+        }
+        refreshSummariesWaiting()
+        if summariesWaiting == 0 {
+            if finished > 0, summaryRunVisible { summariesJustFinished = finished }
+            summaryRetried = false
+        } else if userRequested || userAskedDuringRun {
+            summaryRetried = true
+        }
+    }
+
+    /// Summarizes one conversation and passes its steps ("part 3 of 9") to the Today banner.
+    private func summarizeShowingSteps(_ conversation: Conversation) async {
+        let id = conversation.id
+        let reporter: @Sendable (SummaryRunProgress.Step) -> Void = { [weak self] step in
+            Task { @MainActor in
+                guard let self, self.summaryRunProgress?.id == id else { return }
+                self.summaryRunProgress?.step = step
+            }
+        }
+        await SummaryPassReporter.$current.withValue(reporter) {
+            await summarize(conversation)
+        }
+    }
+
+    private func refreshSummariesWaiting() {
+        let summarized = ConversationStatus.summarized.rawValue
+        summariesWaiting = (try? context.fetchCount(FetchDescriptor<Conversation>(
+            predicate: #Predicate { $0.statusRaw == summarized && $0.needsSummaryUpdate && !$0.isArchived && $0.summary == "" }))) ?? 0
+        if summariesWaiting == 0, SummaryBanner.reason(for: lastError) != nil {
+            lastError = nil          // nothing left waiting: the reason no longer applies
         }
     }
 
@@ -1130,10 +1223,16 @@ final class ConversationProcessor {
                 apply(digest, from: numbered, to: conversation, nextMeeting: context.nextMeeting)
                 conversation.summaryCheckedAt = digest.check == nil ? nil : deps.now()
                 conversation.summaryCorrections = digest.check.map { $0.corrections + $0.removed } ?? 0
-                if lastError.map(Self.isSummaryAvailabilityError) == true { lastError = nil }   // it works now
+                // It works now. A Settings problem (off, downloading) clears here; the waiting banner's
+                // reason clears once no conversation is waiting (refreshSummariesWaiting), so one
+                // success doesn't hide the banner while another conversation still has no summary.
+                if let error = lastError, Self.isSummaryAvailabilityError(error), SummaryBanner.reason(for: error) == nil {
+                    lastError = nil
+                }
             } catch {
                 // Keep the transcript searchable even when summaries fail.
-                let problem = (error as? OpenMicError) ?? .intelligenceUnavailable(error.localizedDescription)
+                let problem = (error as? OpenMicError)
+                    ?? (error is ModelGate.ModelTimeout ? .summaryTimedOut : .intelligenceUnavailable(error.localizedDescription))
                 report(problem)
                 applyFallbackTitle(to: conversation)
                 // Summarize it later, once Apple Intelligence is ready (not for content it declined).
@@ -1147,6 +1246,7 @@ final class ConversationProcessor {
         conversation.title = MeetingTitle.titled(conversation.title, isSureMeeting: conversation.isSureMeeting)   // "Meeting: …"
         await indexInBackground(conversation)
         conversation.status = .summarized
+        refreshSummariesWaiting()
     }
 
     private func apply(_ digest: SummaryDigest, from numbered: NumberedTranscript, to conversation: Conversation,
@@ -2059,6 +2159,7 @@ final class ConversationProcessor {
         waitingConversations = workList().count
         let failed = ConversationStatus.failed.rawValue
         failedCount = (try? context.fetchCount(FetchDescriptor<Conversation>(predicate: #Predicate { $0.statusRaw == failed }))) ?? 0
+        refreshSummariesWaiting()
     }
 
     func save() {

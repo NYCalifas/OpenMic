@@ -142,6 +142,12 @@ final class Conversation {
     /// then traps inside SwiftData, so views skip it (crash seen in builds 8–12).
     var isGone: Bool { isDeleted || modelContext == nil }
 
+    /// Saved without a summary and summarized later (Apple Intelligence off, busy or too slow):
+    /// "Summary waiting" on its Today card.
+    var isWaitingForSummary: Bool {
+        status == .summarized && needsSummaryUpdate && !isArchived && summary.isEmpty
+    }
+
     /// For the screen only: an unconfirmed suggestion shows as "Maya?".
     var speakerIssue: SpeakerIssue? {
         get { speakerIssueRaw.flatMap(SpeakerIssue.init(rawValue:)) }

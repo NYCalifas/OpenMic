@@ -157,6 +157,8 @@ final class FakeSummarizer: Summarizing, @unchecked Sendable {
     var shouldFail = false
     var failure: OpenMicError = .intelligenceUnavailable("fake")
     var unavailableError: OpenMicError?
+    /// Thrown instead of `failure` when set (for example a `ModelGate.ModelTimeout`).
+    var thrown: (any Error)?
     private(set) var receivedTranscripts: [String] = []
     var digest = SummaryDigest(title: "Launch sync",
                                summary: [SourcedLine(text: "Discussed the launch.", lines: [1])],
@@ -169,6 +171,7 @@ final class FakeSummarizer: Summarizing, @unchecked Sendable {
     func digest(for numberedTranscript: String, date: Date, context: SummaryContext) async throws -> SummaryDigest {
         receivedTranscripts.append(numberedTranscript)
         receivedContexts.append(context)
+        if let thrown { throw thrown }
         if shouldFail { throw failure }
         var result = digest
         if context.checkAgainstTranscript { result.check = checkReport }

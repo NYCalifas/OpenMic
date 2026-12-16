@@ -202,6 +202,26 @@ final class RecordingCoordinator {
         processor.dismissError()
     }
 
+    // MARK: Summaries waiting (Today banner A–D)
+
+    var summaryBanner: SummaryBanner? {
+        SummaryBanner.current(waiting: processor.summariesWaiting, lastError: processor.lastError,
+                              retried: processor.summaryRetried, run: processor.summaryRun,
+                              justFinished: processor.summariesJustFinished)
+    }
+    /// The conversation being summarized now, for its "Summarizing…" label (even with the banner hidden).
+    var summarizingID: UUID? { processor.summaryRunProgress?.id }
+    func summarizeWaitingNow() { Task { await processor.summarizeWaitingNow() } }
+    func dismissSummaryBanner() {
+        switch summaryBanner {
+        case .summarizing: processor.hideSummaryRun()
+        case .done: processor.clearSummariesDoneNote()
+        case .waiting: processor.dismissError()
+        case nil: break
+        }
+    }
+    func clearSummariesDoneNote() { processor.clearSummariesDoneNote() }
+
     // MARK: Intents
 
     func toggleRecording() async { await listening.toggle() }
@@ -236,7 +256,9 @@ final class RecordingCoordinator {
     func undoRetranscribe(_ conversation: Conversation) async { await processor.undoRetranscribe(conversation) }
     /// Plugging in starts waiting Re-transcribes while the app is open.
     func chargerChanged() {
-        guard services.conditions.isCharging, processor.retranscribeQueueCount() > 0 else { return }
+        guard services.conditions.isCharging else { return }
+        if processor.summariesWaiting > 0 { Task { await processor.retryWaitingSummaries() } }   // "finishes them while charging"
+        guard processor.retranscribeQueueCount() > 0 else { return }
         Task { await processor.runRetranscribeQueue() }
     }
     func speakerNamesChanged(in conversation: Conversation) { processor.speakerNamesChanged(in: conversation) }

@@ -56,6 +56,11 @@ final class ModelGate: Sendable {
         state.withLock { $0.coolDownUntil = now.addingTimeInterval(Self.timeoutCoolDownSeconds) }
     }
 
+    /// Summarize Now: the user asked, so skip the pause after a timeout.
+    func clearCoolDown() {
+        state.withLock { $0.coolDownUntil = nil }
+    }
+
     /// Waits for this caller's turn. Every successful `acquire` must be paired with one `release`.
     func acquire(_ priority: Priority) async throws {
         if priority == .background {

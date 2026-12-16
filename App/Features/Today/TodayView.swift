@@ -72,10 +72,19 @@ struct TodayView: View {
                         ProcessingCard()
                     }
 
-                    if let error = coordinator.currentError {
+                    // Summaries that are waiting have their own banner (A–D); this one covers the rest.
+                    if let error = coordinator.currentError, SummaryBanner.reason(for: error) == nil {
                         ErrorBanner(error: error,
                                     onRetry: { Task { await coordinator.processAll() } },
                                     onDismiss: coordinator.dismissError)
+                    }
+
+                    if let banner = coordinator.summaryBanner {
+                        SummaryBannerView(banner: banner,
+                                          onAction: coordinator.summarizeWaitingNow,
+                                          onDismiss: coordinator.dismissSummaryBanner,
+                                          onDoneNoteExpired: coordinator.clearSummariesDoneNote)
+                            .transition(.opacity)
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
@@ -366,6 +375,7 @@ struct QueueBadge: View {
 
 struct ConversationCard: View {
     let conversation: Conversation
+    @Environment(RecordingCoordinator.self) private var coordinator
 
     var body: some View {
         if conversation.isGone { EmptyView() } else { content }
@@ -377,6 +387,13 @@ struct ConversationCard: View {
                 Text(conversation.startedAt, format: .dateTime.hour().minute())
                 Text("·")
                 Text(conversation.duration.compactDuration)
+                if coordinator.summarizingID == conversation.id {
+                    Text("·")
+                    Text("Summarizing…").foregroundStyle(.tint)
+                } else if conversation.isWaitingForSummary {
+                    Text("·")
+                    Text("Summary waiting").foregroundStyle(.orange)
+                }
                 Spacer()
                 QueueBadge(conversation: conversation)
             }
