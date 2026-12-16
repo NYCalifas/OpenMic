@@ -19,7 +19,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   - **Settings › Ask › Follow-ups:** Smart, Smart show topic (default), or Off (every question stands alone).
 
 ### Fixed (next build)
-- **Tapped lines play their own words** (Javier 2026-12-16, build 202612160500: "a lot of misaligned audio against the text"). Measured with test speech of known timing, recorded, transcribed and cut by the app's own code.
+- **Tapped lines play their own words** (TestFlight 202612161556; Javier 2026-12-16, build 202612160500: "a lot of misaligned audio against the text"). Measured with test speech of known timing, recorded, transcribed and cut by the app's own code.
   - **Cause:** Whisper gets a list of names to spell (your corrections, People, calendar attendees). WhisperKit counted that list as part of the speech when it timed the words, so with 12 names every word was about 10 s off and most had no length. OpenMic now skips the list when timing words. The names still help spelling.
   - **Start in the right clip:** a line heard a moment too early used to start in the clip before, which put it on the far side of the silence between them (8 s in the test). It now starts where its own clip starts.
   - **One line per sentence:** with names, Whisper wrote up to half a minute as one line. Those lines are now cut at sentence ends, so a tap plays one sentence. A short reply with no pause before it stays with the sentence it follows.
