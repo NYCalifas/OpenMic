@@ -615,6 +615,23 @@ final class ConversationProcessor {
         if queued > 0 { log.info("Queued \(queued) Whisper conversation(s) to fix line times") }
     }
 
+    /// App open: queues them even on battery, so the conversation shows "Waiting in line", and asks
+    /// iOS for time on the charger, since plugging in with the app closed doesn't reach the app.
+    func queueRetimesForCharging() {
+        retimeWhisperConversationsOnce()
+        if retranscribeQueueCount() > 0 { deps.background.scheduleProcessing() }
+    }
+
+    /// A meeting split moves lines with wrong times into a new conversation: fix that one too.
+    func shareRetime(from source: Conversation, to pieces: [Conversation]) {
+        guard needsRetime(source) else { return }
+        let defaults = deps.settings.defaults
+        let new = pieces.filter { $0 !== source }.map(\.id.uuidString)
+        for key in [Self.whisperRetimeIDsKey, Self.whisperRetimeWaitingKey] {
+            defaults.set((defaults.stringArray(forKey: key) ?? []) + new, forKey: key)
+        }
+    }
+
     private func needsRetime(_ conversation: Conversation) -> Bool {
         (deps.settings.defaults.stringArray(forKey: Self.whisperRetimeIDsKey) ?? []).contains(conversation.id.uuidString)
     }
@@ -859,6 +876,7 @@ final class ConversationProcessor {
     /// Queues one conversation. It runs now if the iPhone is charging, otherwise on the next charge.
     func requestRetranscribe(_ conversation: Conversation) {
         guard conversation.canRetranscribe else { return }
+        retimeWhisperConversationsOnce()      // first: an old transcript must carry over by words, not times
         conversation.retranscribeRequestedAt = deps.now()
         save()
         startRetranscribingIfCharging()
@@ -867,6 +885,7 @@ final class ConversationProcessor {
     /// Settings › Transcripts › Re-transcribe kept audio. Returns how many were queued.
     @discardableResult
     func requestRetranscribeAll() -> Int {
+        retimeWhisperConversationsOnce()
         let candidates = retranscribeCandidates()
         for conversation in candidates where conversation.retranscribeRequestedAt == nil {
             conversation.retranscribeRequestedAt = deps.now()
@@ -939,6 +958,13 @@ final class ConversationProcessor {
             announce(ProcessingNotice(job: .retranscribe, total: done + failed + left, done: done,
                                       failed: failed, paused: left > 0))
         }
+    }
+
+    /// For the background task: a run started while the app was open stops when iOS suspends the app.
+    /// It carries on during the task's time, so the task must not end before it does.
+    func waitForRetranscribes() async {
+        while isRetranscribing, !Task.isCancelled { try? await Task.sleep(for: .seconds(1)) }
+        if retranscribeQueueCount() > 0 { deps.background.scheduleProcessing() }
     }
 
     private func retranscribeQueueDescriptor() -> FetchDescriptor<Conversation> {

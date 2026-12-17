@@ -241,6 +241,7 @@ extension ConversationProcessor {
             }
             owners.forEach { $0.audioClips.append(clip) }
         }
+        shareRetime(from: conversation, to: result)
         return result.sorted { $0.startedAt < $1.startedAt }
     }
 
