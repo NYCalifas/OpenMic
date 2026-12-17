@@ -263,6 +263,9 @@ final class RecordingCoordinator {
     /// Plugging in starts waiting Re-transcribes while the app is open.
     func chargerChanged() {
         guard services.conditions.isCharging else { return }
+        // Also here, not only when new audio is processed: with listening off, the one-time
+        // queue of older Whisper conversations never ran (Javier 2026-12-17, build 202612161556).
+        processor.retimeWhisperConversationsOnce()
         if processor.summariesWaiting > 0 { Task { await processor.retryWaitingSummaries() } }   // "finishes them while charging"
         guard processor.retranscribeQueueCount() > 0 else { return }
         Task { await processor.runRetranscribeQueue() }
