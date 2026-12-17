@@ -487,18 +487,18 @@
 <circle cx="8733" cy="276" r="4.5" fill="#2563EB"/>
 <rect x="8598" y="332" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
 <rect x="8598" y="332" width="6" height="96" rx="3" fill="#2563EB"/>
-<text x="8616" y="354" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">58. Build 202612171307</text>
-<text x="8616" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Older meetings get redone</text>
-<text x="8616" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Queued on app open</text>
-<text x="8616" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Runs on the charger</text>
+<text x="8616" y="354" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">58. Build 202612162239</text>
+<text x="8616" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">No force-close mid-save</text>
+<text x="8616" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Catch-up gets iOS extra time</text>
+<text x="8616" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Stops cleanly in background</text>
 <line x1="8883" y1="192" x2="8883" y2="248" stroke="#2563EB" stroke-width="1.5"/>
 <circle cx="8883" cy="248" r="4.5" fill="#2563EB"/>
 <rect x="8748" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
 <rect x="8748" y="96" width="6" height="96" rx="3" fill="#2563EB"/>
-<text x="8766" y="118" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">59. Build 202612162239</text>
-<text x="8766" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">No force-close mid-save</text>
-<text x="8766" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Catch-up gets iOS extra time</text>
-<text x="8766" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Stops cleanly in background</text>
+<text x="8766" y="118" font-size="12" font-weight="600" fill="#2563EB" text-anchor="start">59. Build 202612171307</text>
+<text x="8766" y="140" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Older meetings get redone</text>
+<text x="8766" y="162" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Queued on app open</text>
+<text x="8766" y="180" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Runs on the charger</text>
 <line x1="9033" y1="276" x2="9033" y2="332" stroke="#D97706" stroke-width="1.5"/>
 <circle cx="9033" cy="276" r="4.5" fill="#D97706"/>
 <rect x="8898" y="332" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>
