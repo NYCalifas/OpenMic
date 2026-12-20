@@ -614,6 +614,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612171307",
+      "title": "Older meetings get redone",
+      "detail": [
+        "Queued on app open",
+        "Runs on the charger"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
