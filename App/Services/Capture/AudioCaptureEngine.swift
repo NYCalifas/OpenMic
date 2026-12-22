@@ -90,14 +90,26 @@ final class AudioCaptureEngine: AudioCapturing {
             input = engine.inputNode
             inputFormat = input.outputFormat(forBus: 0)
         }
-        guard inputFormat.sampleRate > 0 else { throw OpenMicError.microphoneUnavailable }
+        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { throw OpenMicError.microphoneUnavailable }
         try processor.configure(inputFormat: inputFormat)
 
         // A second tap on the same bus is a fatal AVAudioEngine assertion. After an
         // interruption the old tap can still be installed, so always clear it first.
         if engine.isRunning { engine.stop() }
         input.removeTap(onBus: 0)
-        input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat, block: Self.tapBlock(for: processor))
+        // format nil: the tap takes the input's format at this moment. Passing the format read
+        // above crashed build 202612171307 (SIGABRT in installTap, background restart) when the
+        // mic changed in between: AVAudioEngine raises an NSException on a format mismatch, which
+        // Swift can't catch. The processor follows each buffer's own format, and anything Apple
+        // still raises becomes a Swift error so the supervisor retries instead of the app closing.
+        let tap = Self.tapBlock(for: processor)
+        if let exception = OMCatchObjCException({
+            input.installTap(onBus: 0, bufferSize: 4096, format: nil, block: tap)
+        }) {
+            log.error("installTap raised \(exception.name.rawValue): \(exception.reason ?? "")")
+            _ = OMCatchObjCException { input.removeTap(onBus: 0) }
+            throw OpenMicError.audioEngineFailed(exception.reason ?? exception.name.rawValue)
+        }
         engine.prepare()
         do {
             try engine.start()
@@ -309,6 +321,11 @@ private final class CaptureProcessor: @unchecked Sendable {
     // MARK: Lock held below
 
     private func convert(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        // The tap follows the mic's live format, so a route change can bring buffers in a
+        // new format before the engine is rebuilt: follow it instead of failing every buffer.
+        if converter?.inputFormat != buffer.format {
+            converter = AVAudioConverter(from: buffer.format, to: targetFormat)
+        }
         guard let converter else { return nil }
         let ratio = targetFormat.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 32
