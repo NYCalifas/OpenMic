@@ -122,6 +122,9 @@ final class ListeningController {
 
     /// Call once at launch with the persisted intent from the previous run.
     func restore(isForeground: Bool) {
+        // The user tapped Start while launch was still recovering clips: nothing to restore, and
+        // an "app closed" gap opened now would run until the next real pause.
+        guard supervisor.state == .idle else { return }
         // iOS closed OpenMic while listening: the gap starts at the last sign of life.
         if settings.wantsListening, let lastAlive = settings.listeningHeartbeat {
             gaps.stopped(at: lastAlive, cause: .appClosed)

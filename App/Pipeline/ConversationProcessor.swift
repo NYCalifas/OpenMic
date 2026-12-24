@@ -227,12 +227,18 @@ final class ConversationProcessor {
         let orphans = found
             .filter { !claimed.contains($0.fileName) && $0.duration >= 1 }
             .sorted { $0.createdAt < $1.createdAt }
+        guard !orphans.isEmpty else { return }
+        // Anything open now started after launch (the user tapped Start during the wait). Recovered
+        // clips are older: keep them out of it, so it isn't split and its end time doesn't move back.
+        let live = currentConversation
+        currentConversation = nil
         for clip in orphans {
             log.info("Recovered a clip cut off by app termination (\(Int(clip.duration)) s)")
             enqueue(CapturedSegment(fileName: clip.fileName, startedAt: clip.createdAt,
                                     endedAt: clip.createdAt.addingTimeInterval(clip.duration)))
         }
-        if !orphans.isEmpty { closeConversationIfIdle(force: true) }
+        closeConversationIfIdle(force: true)
+        currentConversation = live
     }
 
     /// Audio files that are queued or already belong to a conversation.

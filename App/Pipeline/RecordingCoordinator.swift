@@ -493,9 +493,11 @@ final class RecordingCoordinator {
         if result.conversations > 0 { refreshPlaces() }
     }
 
-    func appLaunched(isForeground: Bool) async {
-        await processor.recoverInterruptedClips()      // before capture opens a new file
-        listening.restore(isForeground: isForeground)
+    /// `isForeground` is asked after the wait: the app may have been opened meanwhile, and a
+    /// stale "background" would leave listening paused on screen.
+    func appLaunched(isForeground: () -> Bool) async {
+        await processor.recoverInterruptedClips()      // before listening resumes
+        listening.restore(isForeground: isForeground())
     }
 
     func sceneBecameActive() {

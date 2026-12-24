@@ -750,6 +750,20 @@ struct ConversationProcessorTests {
         #expect(try conversations().flatMap(\.audioClips).count == 2)
     }
 
+    /// Launch no longer blocks while it recovers clips, so listening can start meanwhile.
+    @Test func recoveredClipsStayOutOfTheLiveConversation() async throws {
+        store.onDisk = [StoredClip(fileName: "orphan.aac", createdAt: t0.addingTimeInterval(-20), duration: 15)]
+        let processor = makeProcessor()
+        processor.enqueue(CapturedSegment(fileName: "live-1.aac", startedAt: t0, endedAt: t0.addingTimeInterval(30)))
+        await processor.recoverInterruptedClips()
+        processor.enqueue(CapturedSegment(fileName: "live-2.aac", startedAt: t0.addingTimeInterval(35),
+                                          endedAt: t0.addingTimeInterval(50)))
+        let live = try #require(try conversations().first { $0.audioClips.contains { $0.fileName == "live-1.aac" } })
+        #expect(live.audioClips.map(\.fileName) == ["live-1.aac", "live-2.aac"])
+        #expect(live.endedAt == t0.addingTimeInterval(50))
+        #expect(try conversations().count == 2)
+    }
+
     /// iOS closed the app for taking over 10 s to launch (0x8BADF00D, 2026-12-17): launch must not
     /// open the audio of saved conversations, and must not open any file on the main thread.
     @Test func launchOpensOnlyUnclaimedAudioOffTheMainThread() async throws {

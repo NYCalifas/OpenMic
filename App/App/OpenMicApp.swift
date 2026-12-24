@@ -83,7 +83,7 @@ struct OpenMicApp: App {
                         // Resume if iOS closed the app mid-listening (never before consent).
                         await session.coordinator.recoverSetAsideStores()
                         if !needsConsent {
-                            await session.coordinator.appLaunched(isForeground: UIApplication.shared.applicationState != .background)
+                            await session.coordinator.appLaunched { UIApplication.shared.applicationState != .background }
                         }
                     }
             } else {
