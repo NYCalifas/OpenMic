@@ -19,6 +19,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   - **Settings › Ask › Follow-ups:** Smart, Smart show topic (default), or Off (every question stands alone).
 
 ### Fixed (next build)
+- **No more crash when the mic restarts while the input changes** (crash on build 202612171307, iPhone Duo, 2026-12-22 1:19 PM ET, in the background). Restarting listening read the mic's format, then started recording with it; if AirPods, a call or another route change swapped the mic in between, Apple's audio engine raised an error Swift can't catch and the app closed.
+  - Recording now uses the mic's format at the moment it starts, and adapts if the format changes mid-stream.
+  - If Apple's audio engine still raises, OpenMic catches it and retries the restart instead of closing.
 - **No more force-close when you leave the app while it's catching up** (TestFlight 202612162239; crash on build 202612150308, iPhone Duo, 2026-12-15 5:37 PM ET; iOS code 0xdead10cc). When you open OpenMic it retries waiting summaries and checks older meetings. If you switched away while it was saving, iOS suspended the app mid-write and then killed it for holding the database lock.
   - That catch-up now asks iOS for extra time (a background task) and holds it until it finishes.
   - When you leave the app and it isn't listening, catch-up stops after the conversation it's on, saves, and hands the time back. If iOS takes the time back early, unsaved changes are saved first.
