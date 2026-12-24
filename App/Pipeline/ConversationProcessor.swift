@@ -211,7 +211,7 @@ final class ConversationProcessor {
     /// before listening starts.
     ///
     /// Only files no conversation knows are opened, and off the main thread. Opening every
-    /// saved clip on the main thread is the likely reason iOS closed builds 202612162239 and
+    /// saved clip on the main thread is why iOS closed builds 202612162239 and
     /// 202612171307 for taking over 10 s to launch in the background (0x8BADF00D).
     func recoverInterruptedClips() async {
         let store = deps.audioStore

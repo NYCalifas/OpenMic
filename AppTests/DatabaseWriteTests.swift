@@ -23,7 +23,10 @@ final class DatabaseWriteTests {
     }
 
     @Test func loadingListsWritesNothing() throws {
-        do { PerfLibrary.seed(into: try open().mainContext, conversations: 600) }
+        do {
+            let seeding = try open()          // keep the container alive while seeding
+            PerfLibrary.seed(into: seeding.mainContext, conversations: 600)
+        }
         let newestFirst = [SortDescriptor(\Conversation.startedAt, order: .reverse)]
         let lists: [(String, FetchDescriptor<Conversation>)] = [
             ("sorted", FetchDescriptor(sortBy: newestFirst)),
@@ -31,7 +34,8 @@ final class DatabaseWriteTests {
             ("unsorted", FetchDescriptor())
         ]
         for (name, descriptor) in lists {
-            let context = ModelContext(try open())
+            let container = try open()
+            let context = ModelContext(container)
             _ = try context.fetchCount(FetchDescriptor<Conversation>())      // open the file first
             let before = Self.bytesWritten()
             for _ in 0..<10 { #expect(try context.fetch(descriptor).count == 601) }
