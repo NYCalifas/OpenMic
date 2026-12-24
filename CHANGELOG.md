@@ -19,6 +19,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   - **Settings › Ask › Follow-ups:** Smart, Smart show topic (default), or Off (every question stands alone).
 
 ### Fixed (next build)
+- **OpenMic no longer takes too long to start in the background** (3 closes on an iPhone 15 Pro, 2026-12-17: two on build 202612171307, and one on 202612162239 that is very likely the same; iOS code 0x8BADF00D). At launch it looks for recordings that were cut off, and to do that it opened every saved audio file before finishing. iOS allows 10 seconds.
+  - It now only opens files that no conversation has, and does it without blocking the launch.
+- **Far fewer writes to the iPhone's storage** (17 GB written in under a day on an iPhone Duo, build 202612171307). Each time a screen loaded the conversation list, the database sorted it in a temporary file on disk, about 1.3 MB per load with 600 conversations.
+  - Conversations now have a date index, so loading a list writes next to nothing. The index is added to your existing database when you update.
 - **No more crash when the mic restarts while the input changes** (crash on build 202612171307, iPhone Duo, 2026-12-22 1:19 PM ET, in the background). Restarting listening read the mic's format, then started recording with it; if AirPods, a call or another route change swapped the mic in between, Apple's audio engine raised an error Swift can't catch and the app closed.
   - Recording now uses the mic's format at the moment it starts, and adapts if the format changes mid-stream.
   - If Apple's audio engine still raises, OpenMic catches it and retries the restart instead of closing.

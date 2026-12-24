@@ -37,5 +37,11 @@ struct FileAudioStoreTests {
         ])
         #expect(offsets[name] == 0)
         #expect(Double(samples.count) > rate * (seconds - 0.5))   // the whole clip, not nothing
+
+        // Launch lists names only; a clip's length is read one file at a time.
+        #expect(store.storedFileNames() == [name])
+        let info = try #require(store.clipInfo(name))
+        #expect(abs(info.duration - seconds) < 0.5)
+        #expect(store.clipInfo("missing.aac") == nil)
     }
 }

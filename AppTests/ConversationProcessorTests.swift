@@ -738,16 +738,47 @@ struct ConversationProcessorTests {
         #expect(none.embeddingModel == FakeEmbedder().modelID)
     }
 
-    @Test func clipsCutOffByAppTerminationAreRecovered() throws {
-        store.onDisk = [(fileName: "known.aac", createdAt: t0, duration: 30),
-                        (fileName: "orphan.aac", createdAt: t0.addingTimeInterval(120), duration: 42)]
+    @Test func clipsCutOffByAppTerminationAreRecovered() async throws {
+        store.onDisk = [StoredClip(fileName: "known.aac", createdAt: t0, duration: 30),
+                        StoredClip(fileName: "orphan.aac", createdAt: t0.addingTimeInterval(120), duration: 42)]
         let processor = makeProcessor()
         processor.enqueue(CapturedSegment(fileName: "known.aac", startedAt: t0, endedAt: t0.addingTimeInterval(30)))
-        processor.recoverInterruptedClips()
+        await processor.recoverInterruptedClips()
         let clips = try conversations().flatMap { $0.audioClips.map(\.fileName) }
         #expect(clips.sorted() == ["known.aac", "orphan.aac"])
-        processor.recoverInterruptedClips()                    // idempotent
+        await processor.recoverInterruptedClips()                    // idempotent
         #expect(try conversations().flatMap(\.audioClips).count == 2)
+    }
+
+    /// Launch no longer blocks while it recovers clips, so listening can start meanwhile.
+    @Test func recoveredClipsStayOutOfTheLiveConversation() async throws {
+        store.onDisk = [StoredClip(fileName: "orphan.aac", createdAt: t0.addingTimeInterval(-20), duration: 15)]
+        let processor = makeProcessor()
+        processor.enqueue(CapturedSegment(fileName: "live-1.aac", startedAt: t0, endedAt: t0.addingTimeInterval(30)))
+        await processor.recoverInterruptedClips()
+        processor.enqueue(CapturedSegment(fileName: "live-2.aac", startedAt: t0.addingTimeInterval(35),
+                                          endedAt: t0.addingTimeInterval(50)))
+        let live = try #require(try conversations().first { $0.audioClips.contains { $0.fileName == "live-1.aac" } })
+        #expect(live.audioClips.map(\.fileName) == ["live-1.aac", "live-2.aac"])
+        #expect(live.endedAt == t0.addingTimeInterval(50))
+        #expect(try conversations().count == 2)
+    }
+
+    /// iOS closed the app for taking over 10 s to launch (0x8BADF00D, 2026-12-17): launch must not
+    /// open the audio of saved conversations, and must not open any file on the main thread.
+    @Test func launchOpensOnlyUnclaimedAudioOffTheMainThread() async throws {
+        store.onDisk = (0..<200).map { StoredClip(fileName: "saved-\($0).aac", createdAt: t0, duration: 30) }
+            + [StoredClip(fileName: "orphan.aac", createdAt: t0.addingTimeInterval(120), duration: 42)]
+        let processor = makeProcessor()
+        let saved = Conversation(startedAt: t0)
+        saved.audioClips = (0..<200).map {
+            AudioClipRef(fileName: "saved-\($0).aac", startedAt: t0, endedAt: t0.addingTimeInterval(30))
+        }
+        container.mainContext.insert(saved)
+
+        await processor.recoverInterruptedClips()
+        #expect(store.openedFiles == ["orphan.aac"])
+        #expect(!store.openedOnMainThread)
     }
 
     @Test func legacyConversationsGetTodosAndTalkTimeIsCounted() async throws {

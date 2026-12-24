@@ -624,6 +624,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "next",
+      "when": "Next build",
+      "title": "Quicker start, fewer writes",
+      "detail": [
+        "Opens only cut-off audio",
+        "Lists no longer write to disk"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",

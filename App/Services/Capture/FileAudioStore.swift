@@ -38,14 +38,16 @@ struct FileAudioStore: AudioStoring {
         return (samples, offsets)
     }
 
-    func storedClips() -> [(fileName: String, createdAt: Date, duration: TimeInterval)] {
-        let keys: [URLResourceKey] = [.creationDateKey]
-        let urls = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys)) ?? []
-        return urls.compactMap { url in
-            guard let file = try? AVAudioFile(forReading: url), file.length > 0 else { return nil }
-            let created = (try? url.resourceValues(forKeys: Set(keys)).creationDate) ?? .now
-            return (url.lastPathComponent, created, Double(file.length) / file.processingFormat.sampleRate)
-        }
+    func storedFileNames() -> [String] {
+        (try? FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))) ?? []
+    }
+
+    func clipInfo(_ fileName: String) -> StoredClip? {
+        let url = url(for: fileName)
+        guard let file = try? AVAudioFile(forReading: url), file.length > 0 else { return nil }
+        let created = (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .now
+        return StoredClip(fileName: fileName, createdAt: created,
+                          duration: Double(file.length) / file.processingFormat.sampleRate)
     }
 
     func delete(_ fileName: String) {
