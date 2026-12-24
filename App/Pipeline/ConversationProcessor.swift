@@ -209,11 +209,23 @@ final class ConversationProcessor {
     /// Clips whose recording was cut off when iOS closed the app: the file is on disk
     /// but was never queued. Queue them so that speech isn't lost. Call at launch,
     /// before listening starts.
-    func recoverInterruptedClips() {
-        let pending = Set(((try? context.fetch(FetchDescriptor<PendingAudio>())) ?? []).map(\.fileName))
-        let attached = Set(((try? context.fetch(FetchDescriptor<Conversation>())) ?? []).flatMap { $0.audioClips.map(\.fileName) })
-        let orphans = deps.audioStore.storedClips()
-            .filter { !pending.contains($0.fileName) && !attached.contains($0.fileName) && $0.duration >= 1 }
+    ///
+    /// Only files no conversation knows are opened, and off the main thread. Opening every
+    /// saved clip on the main thread is the likely reason iOS closed builds 202612162239 and
+    /// 202612171307 for taking over 10 s to launch in the background (0x8BADF00D).
+    func recoverInterruptedClips() async {
+        let store = deps.audioStore
+        // Listed before anything is awaited, so a clip that starts recording meanwhile isn't in it.
+        let onDisk = store.storedFileNames()
+        guard !onDisk.isEmpty else { return }
+        let known = claimedFileNames()
+        let unclaimed = onDisk.filter { !known.contains($0) }
+        guard !unclaimed.isEmpty else { return }
+        let found = await Task.detached(priority: .userInitiated) { unclaimed.compactMap { store.clipInfo($0) } }.value
+        // Checked again: a clip may have been queued while the files were read.
+        let claimed = claimedFileNames()
+        let orphans = found
+            .filter { !claimed.contains($0.fileName) && $0.duration >= 1 }
             .sorted { $0.createdAt < $1.createdAt }
         for clip in orphans {
             log.info("Recovered a clip cut off by app termination (\(Int(clip.duration)) s)")
@@ -221,6 +233,13 @@ final class ConversationProcessor {
                                     endedAt: clip.createdAt.addingTimeInterval(clip.duration)))
         }
         if !orphans.isEmpty { closeConversationIfIdle(force: true) }
+    }
+
+    /// Audio files that are queued or already belong to a conversation.
+    private func claimedFileNames() -> Set<String> {
+        let pending = ((try? context.fetch(FetchDescriptor<PendingAudio>())) ?? []).map(\.fileName)
+        let attached = ((try? context.fetch(FetchDescriptor<Conversation>())) ?? []).flatMap { $0.audioClips.map(\.fileName) }
+        return Set(pending).union(attached)
     }
 
     /// Closes the open conversation if the silence gap has passed (or `force`).
