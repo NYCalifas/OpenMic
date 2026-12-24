@@ -624,6 +624,16 @@
       ]
     },
     {
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612240405",
+      "title": "No crash on mic change",
+      "detail": [
+        "Live mic format at restart",
+        "Audio errors retried, not fatal"
+      ]
+    },
+    {
       "stage": "next",
       "status": "next",
       "when": "Approved",
