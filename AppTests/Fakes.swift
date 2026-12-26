@@ -1,5 +1,6 @@
 import Foundation
 import OpenMicCore
+import os
 @testable import OpenMic
 
 @MainActor
@@ -208,8 +209,17 @@ final class FakeAudioStore: AudioStoring, @unchecked Sendable {
     }
     func delete(_ fileName: String) { deleted.append(fileName) }
     func deleteAll() { deletedAll = true }
-    var onDisk: [(fileName: String, createdAt: Date, duration: TimeInterval)] = []
-    func storedClips() -> [(fileName: String, createdAt: Date, duration: TimeInterval)] { onDisk }
+    var onDisk: [StoredClip] = []
+    func storedFileNames() -> [String] { onDisk.map(\.fileName) }
+    /// Files opened to read their length, and whether any was opened on the main thread.
+    private let opened = OSAllocatedUnfairLock(initialState: (names: [String](), onMain: false))
+    var openedFiles: [String] { opened.withLock { $0.names } }
+    var openedOnMainThread: Bool { opened.withLock { $0.onMain } }
+    func clipInfo(_ fileName: String) -> StoredClip? {
+        let isMain = Thread.isMainThread
+        opened.withLock { $0.names.append(fileName); $0.onMain = $0.onMain || isMain }
+        return onDisk.first { $0.fileName == fileName }
+    }
 }
 
 func isolatedSettings(_ values: [String: Any] = [:]) -> SettingsStore {

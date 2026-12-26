@@ -252,6 +252,13 @@ protocol CalendarProviding: AnyObject {
 
 // MARK: Storage, location, system
 
+/// An audio file on disk, for recovering clips cut off when iOS closed the app.
+struct StoredClip: Sendable, Equatable {
+    let fileName: String
+    let createdAt: Date
+    let duration: TimeInterval
+}
+
 /// Where captured audio lives. Files are protected until first unlock and excluded from backup.
 protocol AudioStoring: Sendable {
     func url(for fileName: String) -> URL
@@ -259,8 +266,11 @@ protocol AudioStoring: Sendable {
     func loadSamples(of clips: [AudioClipRef]) throws -> (samples: [Float], offsets: [String: TimeInterval])
     func delete(_ fileName: String)
     func deleteAll()
-    /// Audio files on disk with their length, for recovering clips cut off when iOS closed the app.
-    func storedClips() -> [(fileName: String, createdAt: Date, duration: TimeInterval)]
+    /// Names of the audio files on disk. Only lists the folder: opens nothing, so it is safe at launch.
+    func storedFileNames() -> [String]
+    /// When a clip was made and how long it is. Opens and scans the file: never call it on the
+    /// main thread. Nil if the file is missing, empty or unreadable.
+    func clipInfo(_ fileName: String) -> StoredClip?
 }
 
 struct LocationFix: Sendable, Equatable {

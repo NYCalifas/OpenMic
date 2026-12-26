@@ -12,7 +12,14 @@ import SwiftData
 
 @Model
 final class Conversation {
+    /// Lists sort by date. Without this index SQLite sorted whole rows in a temporary file, so
+    /// every list load wrote the full table to disk (17 GB in a day on build 202612171307).
+    #Index<Conversation>([\.startedAt])
+
     var id: UUID = UUID()
+    /// Not read anywhere. A marker added with the index above: SwiftData doesn't add an index to an existing
+    /// database unless a stored property changes too. Keep it, or upgrades lose the index.
+    var schemaRevision: Int = 1
     var startedAt: Date = Date()
     var endedAt: Date = Date()
 
