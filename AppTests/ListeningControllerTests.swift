@@ -163,6 +163,22 @@ struct ListeningControllerTests {
         #expect(controller.isListening)
     }
 
+    /// Start tapped while launch still recovers clips: restore must not pause it or open a gap.
+    @Test func restoreAfterTheUserStartedChangesNothing() async {
+        settings.wantsListening = true
+        settings.listeningHeartbeat = Date.now.addingTimeInterval(-3_600)
+        let controller = makeController()
+        let gaps = Recorder<ListeningGapRecord>()
+        controller.onGap = { gaps.values.append($0) }
+        await controller.start()
+        controller.restore(isForeground: false)
+        #expect(controller.isListening)
+        #expect(notifications.paused.isEmpty)
+        capture.emit(.interruptionBegan)
+        capture.emit(.interruptionEnded(shouldResume: true))
+        #expect(gaps.values.allSatisfy { $0.end.timeIntervalSince($0.start) < 60 })
+    }
+
     @Test func segmentsAreForwarded() async {
         let controller = makeController()
         let received = Recorder<CapturedSegment>()
