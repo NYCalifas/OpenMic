@@ -14,12 +14,19 @@ final class RunMonitor {
     private let url: URL
     private var state: RunState
     private var observers: [NSObjectProtocol] = []
+    private let center: NotificationCenter
     private let logger = Logger(subsystem: "app.openmic", category: "runmonitor")
 
     /// Built after the first unlock (AppSession), when app files are readable.
-    init(directory: URL = URL.applicationSupportDirectory.appending(path: "Diagnostics", directoryHint: .isDirectory)) {
+    ///
+    /// `isActive` is false for a run that is just launching: it counts as on screen only once iOS
+    /// says the app became active. `applicationState` isn't reliable that early, so a launch in the
+    /// background (Places, processing) could be noted as on screen and its normal background close
+    /// reported as "closed while on screen". A close before the app becomes active isn't noticed.
+    init(directory: URL = URL.applicationSupportDirectory.appending(path: "Diagnostics", directoryHint: .isDirectory),
+         isActive foreground: Bool, center: NotificationCenter = .default) {
         url = directory.appending(path: "run-state.json")
-        let foreground = UIApplication.shared.applicationState != .background
+        self.center = center
         state = RunState(appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",
                          osVersion: UIDevice.current.systemVersion,
                          bootTime: Self.bootTime(),
@@ -29,14 +36,13 @@ final class RunMonitor {
     }
 
     /// Checks the last run, then starts following this one.
-    func start(health: MetricKitCollector) {
+    func start(onUnexpectedClose: (HealthEvent) -> Void) {
         let previous = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(RunState.self, from: $0) }
         if let event = RunState.unexpectedClose(previous: previous, current: state, now: .now) {
             logger.error("Last run ended unexpectedly while on screen")
-            health.recordFound(event)
+            onUnexpectedClose(event)
         }
         save()
-        let center = NotificationCenter.default
         observers = [
             center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.setForeground(true) }

@@ -15,9 +15,11 @@ final class AppSession {
     /// after the first unlock, because it saves to app files.
     let health = MetricKitCollector()
     /// Notices when the last run disappeared while on screen (memory or freeze, no report).
-    let runMonitor = RunMonitor()
+    let runMonitor: RunMonitor
 
-    init() {
+    /// `isActive`: the app is already on screen (it was opened before the first unlock was noticed).
+    init(isActive: Bool) {
+        runMonitor = RunMonitor(isActive: isActive)
         container = Persistence.makeContainer()
         let settings = SettingsStore()
         #if DEBUG
@@ -27,7 +29,7 @@ final class AppSession {
         needsConsent = settings.needsConsent
         AppDelegate.coordinator = coordinator
         health.start()
-        runMonitor.start(health: health)
+        runMonitor.start { [health] in health.recordFound($0) }
     }
 }
 
@@ -43,7 +45,7 @@ struct OpenMicApp: App {
         // database and settings are still locked: opening them would look like a new
         // install (setup shown again) or a broken database. Wait for the unlock instead.
         if ProtectedData.isAvailable {
-            let session = AppSession()
+            let session = AppSession(isActive: false)      // launching: not on screen yet
             _session = State(initialValue: session)
             _needsConsent = State(initialValue: session.needsConsent)
         }
@@ -112,7 +114,7 @@ struct OpenMicApp: App {
 
     private func openSessionIfUnlocked() {
         guard session == nil, ProtectedData.isAvailable else { return }
-        let session = AppSession()
+        let session = AppSession(isActive: UIApplication.shared.applicationState == .active)
         needsConsent = session.needsConsent
         self.session = session
     }
