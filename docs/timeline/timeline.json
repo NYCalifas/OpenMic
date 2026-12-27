@@ -635,8 +635,8 @@
     },
     {
       "stage": "dec6",
-      "status": "next",
-      "when": "Next build",
+      "status": "shipped",
+      "when": "Build 202612262150",
       "title": "Quicker start, fewer writes",
       "detail": [
         "Opens only cut-off audio",
