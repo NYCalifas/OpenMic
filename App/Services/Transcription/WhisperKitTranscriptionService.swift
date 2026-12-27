@@ -9,18 +9,22 @@ import OpenMicCore
 ///
 /// - The model is loaded on first use and unloaded after 2 idle minutes, so its
 ///   memory (several hundred MB) isn't held while the app just listens. Speaker
-///   labeling frees it sooner (`releaseMemory`), so the two never add up.
+///   labeling frees it sooner (`releaseMemory`), unless a transcription is running.
 /// - Names and corrected words go in as Whisper's prompt, which nudges spelling.
 actor WhisperKitTranscriptionService: TranscriptionProviding {
     static let idleUnload: Duration = .seconds(120)
 
     private var pipe: WhisperPipe?
+    /// The load in progress, shared by calls that start together so only one copy is made.
+    private var loading: Task<WhisperPipe, any Error>?
     private var unloadTask: Task<Void, Never>?
     /// Transcriptions running now (awaits let calls overlap). The model stays loaded while above 0.
     private var running = 0
     private let log = Logger(subsystem: "app.openmic", category: "whisper")
 
     func prepare() async throws {
+        running += 1
+        defer { finishedOne() }
         _ = try await loadedPipe()
     }
 
@@ -51,11 +55,15 @@ actor WhisperKitTranscriptionService: TranscriptionProviding {
     private func loadedPipe() async throws -> WhisperPipe {
         unloadTask?.cancel()
         if let pipe { return pipe }
+        if let loading { return try await loading.value }
         guard let folder = WhisperModelStore.modelFolder() else {
             throw OpenMicError.transcriptionFailed("Whisper isn't downloaded")
         }
         let started = ContinuousClock.now
-        let loaded = try await WhisperPipe.load(folder: folder)
+        let task = Task { try await WhisperPipe.load(folder: folder) }
+        loading = task
+        defer { loading = nil }
+        let loaded = try await task.value
         log.info("Whisper loaded in \(ContinuousClock.now - started)")
         pipe = loaded
         return loaded
