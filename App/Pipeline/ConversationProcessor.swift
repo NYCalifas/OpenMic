@@ -1712,6 +1712,8 @@ final class ConversationProcessor {
                 }.value
                 guard !samples.isEmpty else { continue }
                 heardAudio = true
+                // Speech-to-text and speaker models together are the app's biggest memory peak.
+                await deps.transcriber.releaseMemory()
                 let diarized = try await deps.diarizer.diarizeWithVoices(samples: samples)
                 guard !diarized.turns.isEmpty else { continue }
                 let turns = stitcher.add(diarized.turns, voices: diarized.voices)
@@ -2081,6 +2083,7 @@ final class ConversationProcessor {
     }
 
     private func dominantVoice(in samples: [Float]) async throws -> [Float]? {
+        await deps.transcriber.releaseMemory()
         let result = try await deps.diarizer.diarizeWithVoices(samples: samples)
         let talk = Dictionary(result.turns.map { ($0.speakerKey, $0.end - $0.start) }, uniquingKeysWith: +)
         // Only speakers the diarizer returned a voice for; ties go to the lower key so the pick is repeatable.

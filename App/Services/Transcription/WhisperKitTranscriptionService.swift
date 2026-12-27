@@ -8,13 +8,16 @@ import OpenMicCore
 /// (Argmax, MIT license) on the Neural Engine. Audio never leaves the iPhone.
 ///
 /// - The model is loaded on first use and unloaded after 2 idle minutes, so its
-///   memory (several hundred MB) isn't held while the app just listens.
+///   memory (several hundred MB) isn't held while the app just listens. Speaker
+///   labeling frees it sooner (`releaseMemory`), so the two never add up.
 /// - Names and corrected words go in as Whisper's prompt, which nudges spelling.
 actor WhisperKitTranscriptionService: TranscriptionProviding {
     static let idleUnload: Duration = .seconds(120)
 
     private var pipe: WhisperPipe?
     private var unloadTask: Task<Void, Never>?
+    /// Transcriptions running now (awaits let calls overlap). The model stays loaded while above 0.
+    private var running = 0
     private let log = Logger(subsystem: "app.openmic", category: "whisper")
 
     func prepare() async throws {
@@ -22,16 +25,27 @@ actor WhisperKitTranscriptionService: TranscriptionProviding {
     }
 
     func transcribe(fileURL: URL, vocabulary: [String]) async throws -> [TranscribedLine] {
+        running += 1
+        defer { finishedOne() }
         let pipe = try await loadedPipe()
-        defer { scheduleUnload() }
         return try await pipe.transcribe(path: fileURL.path(percentEncoded: false), vocabulary: vocabulary)
     }
 
     func transcribe(samples: [Float], vocabulary: [String]) async throws -> [TranscribedLine] {
         guard !samples.isEmpty else { return [] }
+        running += 1
+        defer { finishedOne() }
         let pipe = try await loadedPipe()
-        defer { scheduleUnload() }
         return try await pipe.transcribe(samples: samples, vocabulary: vocabulary)
+    }
+
+    func releaseMemory() async {
+        await unload(reason: "to free memory")
+    }
+
+    private func finishedOne() {
+        running -= 1
+        scheduleUnload()
     }
 
     private func loadedPipe() async throws -> WhisperPipe {
@@ -52,15 +66,16 @@ actor WhisperKitTranscriptionService: TranscriptionProviding {
         unloadTask = Task { [weak self] in
             try? await Task.sleep(for: Self.idleUnload)
             guard !Task.isCancelled else { return }
-            await self?.unload()
+            await self?.unload(reason: "after idle")
         }
     }
 
-    private func unload() async {
-        guard let pipe else { return }
+    private func unload(reason: String) async {
+        guard running == 0, let pipe else { return }
+        unloadTask?.cancel()
         self.pipe = nil
         await pipe.unload()
-        log.info("Whisper unloaded after idle")
+        log.info("Whisper unloaded \(reason, privacy: .public)")
     }
 }
 

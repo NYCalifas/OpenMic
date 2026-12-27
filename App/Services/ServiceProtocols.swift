@@ -69,9 +69,13 @@ protocol TranscriptionProviding: Sendable {
     /// that cross a clip edge stay whole and earlier context helps. Times are seconds into
     /// `samples`. Providers that can't do this throw, and callers go clip by clip instead.
     func transcribe(samples: [Float], vocabulary: [String]) async throws -> [TranscribedLine]
+    /// Frees the model's memory now if nothing is being transcribed. It loads again on next use.
+    func releaseMemory() async
 }
 
 extension TranscriptionProviding {
+    func releaseMemory() async {}
+
     func transcribe(samples: [Float], vocabulary: [String]) async throws -> [TranscribedLine] {
         throw OpenMicError.transcriptionFailed("Continuous transcription isn't available")
     }

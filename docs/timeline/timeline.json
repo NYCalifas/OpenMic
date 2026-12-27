@@ -646,6 +646,16 @@
     {
       "stage": "next",
       "status": "next",
+      "when": "Next build",
+      "title": "Lower memory peak",
+      "detail": [
+        "Whisper unloads first,",
+        "then speakers are found"
+      ]
+    },
+    {
+      "stage": "next",
+      "status": "next",
       "when": "Approved",
       "title": "Email minutes auto-send",
       "detail": [

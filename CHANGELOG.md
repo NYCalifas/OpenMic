@@ -19,6 +19,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   - **Settings › Ask › Follow-ups:** Smart, Smart show topic (default), or Off (every question stands alone).
 
 ### Fixed (next build)
+- **Lower memory peak while processing with Whisper.** Whisper stayed in memory for 2 minutes after its last clip, so finding speakers ran on top of it. It is now unloaded before speakers are found, and loads again for the next conversation. Conversations transcribed by Apple's engine are unaffected.
 - **"OpenMic closed unexpectedly" no longer counts background launches** (Today card and App health). When iOS started OpenMic in the background, the run could be noted as on screen before iOS said so, and closing it to free memory, which is normal, then looked like a close on screen. A run now counts as on screen only once the app is active.
 - **OpenMic no longer takes too long to start in the background** (TestFlight 202612262150; 3 closes on an iPhone 15 Pro, 2026-12-17: two on build 202612171307, and one on 202612162239 that is very likely the same; iOS code 0x8BADF00D). At launch it looks for recordings that were cut off, and to do that it opened every saved audio file before finishing. iOS allows 10 seconds.
   - It now only opens files that no conversation has, and does it without blocking the launch.

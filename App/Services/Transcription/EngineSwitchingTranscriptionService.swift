@@ -29,6 +29,12 @@ struct EngineSwitchingTranscriptionService: TranscriptionProviding {
         try await apple.prepare()      // Apple is always the fallback
     }
 
+    /// Both, whatever is chosen now: Whisper can still be loaded after a switch to Apple.
+    func releaseMemory() async {
+        await whisper.releaseMemory()
+        await apple.releaseMemory()
+    }
+
     func transcribe(fileURL: URL, vocabulary: [String]) async throws -> [TranscribedLine] {
         if engine == .whisper {
             do {
