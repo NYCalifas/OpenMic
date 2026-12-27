@@ -521,8 +521,8 @@
 <rect x="9198" y="332" width="6" height="96" rx="3" fill="#D97706"/>
 <text x="9216" y="354" font-size="12" font-weight="600" fill="#D97706" text-anchor="start">62. Next build</text>
 <text x="9216" y="376" font-size="16" font-weight="700" fill="#111827" text-anchor="start">Lower memory peak</text>
-<text x="9216" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Whisper unloads first,</text>
-<text x="9216" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">then speakers are found</text>
+<text x="9216" y="398" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Whisper unloads first</text>
+<text x="9216" y="416" font-size="13" font-weight="400" fill="#4B5563" text-anchor="start">Cut-off recordings are kept</text>
 <line x1="9483" y1="192" x2="9483" y2="248" stroke="#D97706" stroke-width="1.5"/>
 <circle cx="9483" cy="248" r="4.5" fill="#D97706"/>
 <rect x="9348" y="96" width="270" height="96" rx="10" fill="#FFFFFF" stroke="#D97706" stroke-width="1.5"/>

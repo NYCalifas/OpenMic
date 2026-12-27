@@ -649,8 +649,8 @@
       "when": "Next build",
       "title": "Lower memory peak",
       "detail": [
-        "Whisper unloads first,",
-        "then speakers are found"
+        "Whisper unloads first",
+        "Cut-off recordings are kept"
       ]
     },
     {

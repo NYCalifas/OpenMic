@@ -486,6 +486,8 @@ final class ConversationProcessor {
             }.value
             guard !samples.isEmpty else { return false }
             let heard = try await deps.transcriber.transcribe(samples: samples, vocabulary: hints)
+            // Cut off: the result may be empty or partial. Keep the clips for next time.
+            try Task.checkCancellation()
             if let engine = heard.first?.engine { conversation.transcriptionEngineRaw = engine.rawValue }
             let lines = Self.withoutNoise(heard, presence: Self.joined(presence, offsets: offsets, clips: window))
             let timeline = ClipTimeline(window.compactMap { clip in
@@ -517,6 +519,7 @@ final class ConversationProcessor {
         do {
             let heard = try await deps.transcriber.transcribe(fileURL: deps.audioStore.url(for: item.fileName),
                                                               vocabulary: hints)
+            try Task.checkCancellation()        // cut off: keep the clip for next time
             if let engine = heard.first?.engine { conversation.transcriptionEngineRaw = engine.rawValue }
             let lines = Self.withoutNoise(heard, presence: presence)
             for line in lines.flatMap({ $0.sentences() }) {
@@ -1061,6 +1064,7 @@ final class ConversationProcessor {
                     }
                 }
                 let raw = try await deps.transcriber.transcribe(samples: samples, vocabulary: hints)
+                try Task.checkCancellation()    // cut off: keep the old transcript
                 let lines = Self.withoutNoise(raw, presence: Self.joined(presence, offsets: offsets, clips: window))
                 let timeline = ClipTimeline(window.compactMap { clip in
                     offsets[clip.fileName].map { ClipTimeline.Clip(id: clip.fileName, offset: $0, startedAt: clip.startedAt) }

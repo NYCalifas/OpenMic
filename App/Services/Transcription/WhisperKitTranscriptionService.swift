@@ -32,7 +32,9 @@ actor WhisperKitTranscriptionService: TranscriptionProviding {
         running += 1
         defer { finishedOne() }
         let pipe = try await loadedPipe()
-        return try await pipe.transcribe(path: fileURL.path(percentEncoded: false), vocabulary: vocabulary)
+        let lines = try await pipe.transcribe(path: fileURL.path(percentEncoded: false), vocabulary: vocabulary)
+        try Task.checkCancellation()    // WhisperKit returns what it has when cancelled, often nothing
+        return lines
     }
 
     func transcribe(samples: [Float], vocabulary: [String]) async throws -> [TranscribedLine] {
@@ -40,7 +42,9 @@ actor WhisperKitTranscriptionService: TranscriptionProviding {
         running += 1
         defer { finishedOne() }
         let pipe = try await loadedPipe()
-        return try await pipe.transcribe(samples: samples, vocabulary: vocabulary)
+        let lines = try await pipe.transcribe(samples: samples, vocabulary: vocabulary)
+        try Task.checkCancellation()
+        return lines
     }
 
     func releaseMemory() async {
