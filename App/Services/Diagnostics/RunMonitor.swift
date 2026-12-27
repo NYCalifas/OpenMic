@@ -20,9 +20,9 @@ final class RunMonitor {
     /// Built after the first unlock (AppSession), when app files are readable.
     ///
     /// `isActive` is false for a run that is just launching: it counts as on screen only once iOS
-    /// says the app became active. `applicationState` isn't reliable that early, so a launch in the
-    /// background (Places, processing) could be noted as on screen and its normal background close
-    /// reported as "closed while on screen". A close before the app becomes active isn't noticed.
+    /// says the app became active. `applicationState` reads `.active` that early in every launch, even one
+    /// in the background (Places, processing), so its normal background close was reported as
+    /// "closed while on screen". A close before the app becomes active isn't noticed.
     init(directory: URL = URL.applicationSupportDirectory.appending(path: "Diagnostics", directoryHint: .isDirectory),
          isActive foreground: Bool, center: NotificationCenter = .default) {
         url = directory.appending(path: "run-state.json")
