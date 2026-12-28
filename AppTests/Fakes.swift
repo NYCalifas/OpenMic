@@ -74,7 +74,12 @@ final class FakeTranscriber: TranscriptionProviding, @unchecked Sendable {
     private(set) var receivedVocabulary: [[String]] = []
     /// File names in the order they were transcribed.
     private(set) var transcribedFiles: [String] = []
+    /// True from a transcription until `releaseMemory`, like Whisper's model.
+    private(set) var isLoaded = false
+    private(set) var releases = 0
+    func releaseMemory() async { isLoaded = false; releases += 1 }
     func transcribe(fileURL: URL, vocabulary: [String]) async throws -> [TranscribedLine] {
+        isLoaded = true
         receivedVocabulary.append(vocabulary)
         transcribedFiles.append(fileURL.lastPathComponent)
         if failingFiles.contains(fileURL.lastPathComponent) { throw OpenMicError.transcriptionFailed("fake") }
@@ -85,6 +90,7 @@ final class FakeTranscriber: TranscriptionProviding, @unchecked Sendable {
     private(set) var streamedSampleCounts: [Int] = []
     func transcribe(samples: [Float], vocabulary: [String]) async throws -> [TranscribedLine] {
         guard let streamLines else { throw OpenMicError.transcriptionFailed("no stream") }
+        isLoaded = true
         streamedSampleCounts.append(samples.count)
         receivedVocabulary.append(vocabulary)
         return streamLines
@@ -113,9 +119,13 @@ final class FakeDiarizer: SpeakerDiarizing, @unchecked Sendable {
     var shortAudioVoices: [String: [Float]]?
     /// Voices by audio length in seconds, when a test needs different voices per line.
     var voicesBySeconds: [Int: [String: [Float]]] = [:]
+    /// When set, each call notes whether this transcriber's model was still loaded.
+    var watched: FakeTranscriber?
+    private(set) var transcriberWasLoaded: [Bool] = []
     func prepare() async throws { if let error { throw error } }
     func diarize(samples: [Float]) async throws -> [SpeakerTurn] { turns }
     func diarizeWithVoices(samples: [Float]) async throws -> (turns: [SpeakerTurn], voices: [String: [Float]]) {
+        if let watched { transcriberWasLoaded.append(watched.isLoaded) }
         if let error { throw error }
         if let byLength = voicesBySeconds[samples.count / 16_000] { return (turns, byLength) }
         // Short audio (a sampled line or speaker, < 10 s) can sound like someone else.

@@ -31,7 +31,7 @@ Mic ─▶ AudioCaptureEngine (16 kHz mono, EnergyVAD gate, 0.5 s pre-roll)
                   1. conversation closes after the silence gap (default 2 min)
                   1b. speech check (SoundAnalysis classifier): clips with no speech (typing, noise) skipped + deleted
                   2. transcribe in ≤10-min windows (Apple SpeechAnalyzer or Whisper per Settings, on device; ClipTimeline maps times); clip-by-clip fallback; NonSpeechFilter drops made-up "Thank you" lines where no speech was heard
-                  3. diarize (FluidAudio, on device) → Speaker 1/2/… → voice matcher (Me, named people)
+                  3. unload Whisper, then diarize (FluidAudio, on device) → Speaker 1/2/… → voice matcher (Me, named people)
                   4. clean up the transcript (Foundation Models, ~250-word windows, TranscriptCleanup guardrails)
                   5. delete audio per "Delete audio after" (AudioRetention; ≥24 h if voice learning; never past its transcript)
                   6. summarize (Foundation Models, on device; ~1,500-word passes) → check cited statements (SummaryCheck)

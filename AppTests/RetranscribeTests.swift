@@ -111,6 +111,9 @@ struct RetranscribeTests {
         let ready = EngineSwitchingTranscriptionService(apple: apple, whisper: whisper, settings: settings,
                                                        whisperReady: { true })
         #expect(try await ready.transcribe(samples: [0], vocabulary: []).first?.text == "whisper")
+        #expect(whisper.isLoaded)
+        await notReady.releaseMemory()                             // even when Apple is the engine now
+        #expect(!whisper.isLoaded)
         whisper.streamLines = nil                                  // Whisper fails → Apple
         #expect(try await ready.transcribe(samples: [0], vocabulary: []).first?.text == "apple")
     }

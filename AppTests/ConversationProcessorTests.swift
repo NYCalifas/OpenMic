@@ -51,6 +51,23 @@ struct ConversationProcessorTests {
         #expect(processor.pendingCount == 3)
     }
 
+    /// Whisper and the speaker models loaded together were the biggest memory step measured.
+    @Test func speechModelIsFreedBeforeEverySpeakerPass() async throws {
+        transcriber.linesByFile["a.m4a"] = [
+            TranscribedLine(start: 0, end: 9, text: "We moved the launch to Friday and design knows about it."),
+        ]
+        diarizer.turns = [SpeakerTurn(speakerKey: "1", start: 0, end: 10)]
+        diarizer.watched = transcriber
+        let processor = makeProcessor()
+        processor.enqueue(segment("a.m4a", at: 0))
+        processor.closeConversationIfIdle(force: true)
+        await processor.processAll()
+
+        #expect(transcriber.transcribedFiles == ["a.m4a"])
+        #expect(!diarizer.transcriberWasLoaded.isEmpty)
+        #expect(!diarizer.transcriberWasLoaded.contains(true))
+    }
+
     @Test func fullPipelineLabelsSpeakersSummarizesAndIndexes() async throws {
         transcriber.linesByFile["a.m4a"] = [
             TranscribedLine(start: 0, end: 4, text: "We moved the launch to Friday."),
