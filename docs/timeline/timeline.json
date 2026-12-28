@@ -644,9 +644,9 @@
       ]
     },
     {
-      "stage": "next",
-      "status": "next",
-      "when": "Next build",
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612280227",
       "title": "Lower memory peak",
       "detail": [
         "Whisper unloads first",
