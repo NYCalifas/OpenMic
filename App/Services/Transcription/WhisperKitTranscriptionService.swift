@@ -111,13 +111,22 @@ private final class WhisperPipe: @unchecked Sendable {
     }
 
     func transcribe(path: String, vocabulary: [String]) async throws -> [TranscribedLine] {
-        let results = try await kit.transcribe(audioPath: path, decodeOptions: options(vocabulary))
-        return lines(from: results)
+        try await transcribe(samples: AudioProcessor.loadAudioAsFloatArray(fromPath: path), vocabulary: vocabulary)
     }
 
+    /// Cuts the audio at pauses into pieces of up to 30 s, as WhisperKit does when given it whole.
+    /// Done here because WhisperKit then drops a piece that fails, with no error
+    /// (`AudioChunking.updateSeekOffsetsForResults`), and its talk was lost.
     func transcribe(samples: [Float], vocabulary: [String]) async throws -> [TranscribedLine] {
-        let results = try await kit.transcribe(audioArray: samples, decodeOptions: options(vocabulary))
-        return lines(from: results)
+        let options = options(vocabulary)
+        let chunker = VADAudioChunker(vad: kit.voiceActivityDetector)   // nil = its loudness check
+        let pieces = try await chunker.chunkAll(audioArray: samples,
+                                                maxChunkLength: kit.featureExtractor.windowSamples ?? Constants.defaultWindowSamples,
+                                                decodeOptions: options)
+        let results = try await EveryPiece.run(pieces) { pieces in
+            await self.kit.transcribeWithResults(audioArrays: pieces.map(\.audioSamples), decodeOptions: options)
+        }
+        return lines(from: chunker.updateSeekOffsetsForResults(chunkedResults: results.map { .success($0) }, audioChunks: pieces))
     }
 
     func unload() async { await kit.unloadModels() }
