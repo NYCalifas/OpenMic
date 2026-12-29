@@ -37,8 +37,9 @@ struct MissedSpeechRetryTests {
     }
 
     private func makeProcessor(names: Bool = true) -> ConversationProcessor {
-        let settings = isolatedSettings([SettingsKey.audioRetention: AudioRetention.week.rawValue])
-        if names { settings.peopleNames = ["Priya"] }
+        let people = PeopleBook(people: names ? [Person(name: "Priya")] : [])
+        let settings = isolatedSettings([SettingsKey.audioRetention: AudioRetention.week.rawValue,
+                                         SettingsKey.peopleBook: (try? JSONEncoder().encode(people)) ?? Data()])
         return ConversationProcessor(context: container.mainContext, dependencies: .init(
             transcriber: transcriber, diarizer: FakeDiarizer(), embedder: FakeEmbedder(), summarizer: FakeSummarizer(),
             audioStore: FakeAudioStore(), location: nil, conditions: FakeConditions(), background: FakeBackground(),
