@@ -19,6 +19,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   - **Settings › Ask › Follow-ups:** Smart, Smart show topic (default), or Off (every question stands alone).
 
 ### Fixed (next build)
+- **Whisper no longer skips talk without telling anyone** (found in testing; affects new conversations and Re-transcribe, only with the Whisper engine). Words could go missing in two ways:
+  - **Noisy stretches:** Whisper gets a list of names to spell (People, attendees, your corrections). In noise, that list could make it write nothing. OpenMic now listens once more, without the names, to any stretch where talking was heard but no text was written.
+  - **A part that fails:** long audio is transcribed in parts of up to 30 seconds. A part that failed was left out with no error. It is now tried again, and if it still fails, Apple's engine transcribes that audio instead.
+  - Older conversations aren't changed. If the audio is still kept, use Re-transcribe to get the missing words.
 - **A recording is no longer lost when Whisper is cut off part-way** (TestFlight 202612280227). If iOS stopped OpenMic's background time during a transcription, Whisper returned nothing instead of an error. That looked like silence, so the recording could be deleted. It is now kept and transcribed next time. Found in testing.
 - **Lower memory peak while processing with Whisper** (TestFlight 202612280227). Whisper stayed in memory for 2 minutes after its last clip, so finding speakers ran on top of it. It is now unloaded before speakers are found (unless it is transcribing at that moment), and loads again for the next conversation, which took 2 to 3 seconds on an M5 Mac. Conversations transcribed by Apple's engine are unaffected.
 - **"OpenMic closed unexpectedly" no longer counts background launches** (TestFlight 202612280227; Today card and App health). When iOS started OpenMic in the background, the run could be noted as on screen before iOS said so, and closing it to free memory, which is normal, then looked like a close on screen. A run now counts as on screen only once the app is active.
