@@ -19,7 +19,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
   - **Settings › Ask › Follow-ups:** Smart, Smart show topic (default), or Off (every question stands alone).
 
 ### Fixed (next build)
-- **Whisper no longer skips talk without telling anyone** (found in testing; affects new conversations and Re-transcribe, only with the Whisper engine). Words could go missing in two ways:
+- **Whisper misses far less talk in noisy places, and never drops a failed part** (found in testing; affects new conversations and Re-transcribe, only with the Whisper engine). Words could go missing in two ways:
   - **Noisy stretches:** Whisper gets a list of names to spell (People, attendees, your corrections). In noise, that list could make it write nothing. OpenMic now listens again, without the names, to stretches where talking was heard but no text was written, up to 3 times. In very loud noise some words can still be missed.
   - **A part that fails:** long audio is transcribed in parts of up to 30 seconds. A part that failed was left out with no error. It is now tried again, and if it still fails, Apple's engine transcribes that audio instead.
   - Older conversations aren't changed. If the audio is still kept, use Re-transcribe to get the missing words.
