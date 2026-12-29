@@ -9,10 +9,11 @@ import Testing
 @MainActor
 @Suite("Speech missed because of name hints")
 struct MissedSpeechRetryTests {
-    /// Writes `withHints` when it gets names and `withoutHints` (timed from the piece's start) when it doesn't.
+    /// Writes `withHints` when it gets names and the next of `withoutHints`
+    /// (timed from the piece's start) when it doesn't.
     private final class SilencedByNames: TranscriptionProviding, @unchecked Sendable {
         var withHints: [TranscribedLine] = []
-        var withoutHints: [TranscribedLine] = []
+        var withoutHints: [[TranscribedLine]] = []
         var secondListenFails = false
         private(set) var secondListens: [Double] = []      // seconds of audio in each
         func prepare() async throws {}
@@ -21,7 +22,7 @@ struct MissedSpeechRetryTests {
             guard vocabulary.isEmpty else { return withHints }
             secondListens.append(Double(samples.count) / 16_000)
             if secondListenFails { throw OpenMicError.transcriptionFailed("fake") }
-            return withoutHints
+            return withoutHints.isEmpty ? [] : withoutHints.removeFirst()
         }
     }
 
@@ -61,13 +62,35 @@ struct MissedSpeechRetryTests {
     /// One clip is transcribed from its file; two go through as one stream.
     @Test(arguments: [1, 2]) func theMissedStretchIsRecoveredInItsPlace(clips: Int) async throws {
         transcriber.withHints = [line(0, 4, opening)]
-        transcriber.withoutHints = [line(1, 4, missed)]
+        transcriber.withoutHints = [[line(1, 4, missed)]]
         let conversation = try await record(makeProcessor(), clips: clips)
         #expect(conversation.orderedSegments.map(\.text) == [opening, missed])
-        #expect(transcriber.secondListens == [Double(clips) * 10 - 4])      // only the part with no text
+        // Only the part with no text, then only what that left.
+        #expect(transcriber.secondListens == [Double(clips) * 10 - 4, Double(clips) * 10 - 8])
         let start = try #require(conversation.orderedSegments.last).startedAt.timeIntervalSince(t0)
         #expect(abs(start - 5) < 0.01)
         #expect(conversation.transcriptionEngine == .whisper)
+    }
+
+    /// In noise the second listen can stop early too.
+    @Test func whatIsStillMissingIsHeardAgain() async throws {
+        let later = "Then we can order the new chairs."
+        transcriber.withHints = [line(0, 4, opening)]
+        transcriber.withoutHints = [[line(0, 6, missed)], [line(0, 9.5, later)]]
+        let conversation = try await record(makeProcessor(), clips: 2)
+        #expect(conversation.orderedSegments.map(\.text) == [opening, missed, later])
+        #expect(transcriber.secondListens == [16, 10])
+    }
+
+    @Test func aStretchThatGivesNothingIsNotTriedTwiceAndRoundsAreLimited() async throws {
+        let presence = FakeSpeechCheck.speech([0...60])
+        let audio = [Float](repeating: 0, count: 960_000)
+        _ = try await transcriber.recoveringMissedSpeech([], hints: ["Priya"], presence: presence, duration: 60) { audio }
+        #expect(transcriber.secondListens == [60])
+
+        transcriber.withoutHints = (0..<10).map { _ in [line(0, 5, missed)] }
+        _ = try await transcriber.recoveringMissedSpeech([], hints: ["Priya"], presence: presence, duration: 60) { audio }
+        #expect(transcriber.secondListens == [60, 60, 55, 50])
     }
 
     @Test func retranscribeRecoversItToo() async throws {
@@ -76,14 +99,14 @@ struct MissedSpeechRetryTests {
         let conversation = try await record(processor, clips: 2)
         #expect(transcriber.secondListens.isEmpty)
         transcriber.withHints = [line(0, 4, opening)]
-        transcriber.withoutHints = [line(1, 4, missed)]
+        transcriber.withoutHints = [[line(1, 4, missed)]]
         #expect(await processor.retranscribe(conversation))
         #expect(conversation.orderedSegments.map(\.text) == [opening, missed])
     }
 
     @Test func nothingIsHeardTwiceWithoutNamesOrWithApple() async throws {
         transcriber.withHints = [line(0, 4, opening)]
-        transcriber.withoutHints = [line(0, 4, opening)]
+        transcriber.withoutHints = [[line(0, 4, opening)]]
         _ = try await record(makeProcessor(names: false), clips: 1)
         #expect(transcriber.secondListens.isEmpty)
 

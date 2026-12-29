@@ -4,8 +4,10 @@ import Foundation
 ///
 /// Whisper gets names to spell (People, attendees, corrections) as a prompt. In a noisy stretch
 /// that prompt can make it end its text early or write nothing, with no error, so the words were
-/// lost without a trace. These stretches are listened to once more without the names.
+/// lost without a trace. These stretches are listened to again without the names.
 public enum MissedSpeech {
+    /// Rounds of listening again. Each round only gets what the one before left without text.
+    public static let maximumListens = 3
     /// The sound classifier scores 1 s windows, so speech in a written line also shows up to
     /// about 1 s past it. That part of a gap next to a written line proves nothing.
     static let edge: TimeInterval = 1

@@ -3,8 +3,10 @@ import os
 import OpenMicCore
 
 extension TranscriptionProviding {
-    /// Listens once more, without the name hints, to stretches where the sound classifier heard
-    /// talking but Whisper wrote nothing (see `MissedSpeech`).
+    /// Listens again, without the name hints, to stretches where the sound classifier heard
+    /// talking but Whisper wrote nothing (see `MissedSpeech`). In noise Whisper can also stop early
+    /// in the second listen, so what is still missing is heard again, starting after the last words
+    /// it did write. A stretch that gave nothing isn't tried twice: it is probably noise.
     /// - Parameters:
     ///   - heard: what the pass with `hints` returned.
     ///   - presence: when speech was heard, on the clock of `heard`. Nil = unknown, so nothing is retried.
@@ -14,35 +16,48 @@ extension TranscriptionProviding {
                                 samples: @Sendable () async throws -> [Float]) async throws -> [TranscribedLine] {
         // Apple's engine isn't silenced by hints. With no lines at all the engine is unknown: retry.
         guard !hints.isEmpty, let presence, !heard.contains(where: { $0.engine == .apple }) else { return heard }
-        let written = heard.flatMap { line -> [ClosedRange<TimeInterval>] in
-            guard !line.words.isEmpty else { return [line.start...max(line.start, line.end)] }
-            return line.words.map { (line.start + $0.start)...(line.start + max($0.start, $0.end)) }
+        var tried: [ClosedRange<TimeInterval>] = []
+        func untriedGaps(_ lines: [TranscribedLine]) -> [ClosedRange<TimeInterval>] {
+            MissedSpeech.gaps(written: lines.flatMap(\.writtenTimes), speech: presence, duration: duration)
+                .filter { !tried.contains($0) }
         }
-        let gaps = MissedSpeech.gaps(written: written, speech: presence, duration: duration)
+        var gaps = untriedGaps(heard)
         guard !gaps.isEmpty else { return heard }
 
         let log = Logger(subsystem: "app.openmic", category: "transcription")
         var recovered: [TranscribedLine] = []
         do {
             let audio = try await samples()
-            for gap in gaps {
-                try Task.checkCancellation()
-                let from = min(audio.count, Int(gap.lowerBound * AudioFormat.sampleRate))
-                let to = min(audio.count, Int(gap.upperBound * AudioFormat.sampleRate))
-                guard to > from else { continue }
-                let offset = Double(from) / AudioFormat.sampleRate
-                recovered += try await transcribe(samples: Array(audio[from..<to]), vocabulary: []).map {
-                    TranscribedLine(start: $0.start + offset, end: $0.end + offset, text: $0.text, engine: $0.engine, words: $0.words)
+            for _ in 0..<MissedSpeech.maximumListens where !gaps.isEmpty {
+                for gap in gaps {
+                    try Task.checkCancellation()
+                    tried.append(gap)
+                    let from = min(audio.count, Int(gap.lowerBound * AudioFormat.sampleRate))
+                    let to = min(audio.count, Int(gap.upperBound * AudioFormat.sampleRate))
+                    guard to > from else { continue }
+                    let offset = Double(from) / AudioFormat.sampleRate
+                    recovered += try await transcribe(samples: Array(audio[from..<to]), vocabulary: []).map {
+                        TranscribedLine(start: $0.start + offset, end: $0.end + offset, text: $0.text, engine: $0.engine, words: $0.words)
+                    }
                 }
+                gaps = untriedGaps(heard + recovered)
             }
         } catch {
-            // Neither engine could do the second listen: the first pass is still good.
+            // Neither engine could listen again: what was written so far is still good.
             try Task.checkCancellation()
-            log.error("Second listen failed: \(error.localizedDescription)")
+            log.error("Listening again failed: \(error.localizedDescription)")
         }
         try Task.checkCancellation()
-        log.info("Listened again to \(gaps.count) stretch(es) with no text; recovered \(recovered.count) line(s)")
+        log.info("Listened again to \(tried.count) stretch(es) with no text; recovered \(recovered.count) line(s)")
         return (heard + recovered).sorted { $0.start < $1.start }
+    }
+}
+
+private extension TranscribedLine {
+    /// When its words were said, in seconds into the audio. The whole line without word times.
+    var writtenTimes: [ClosedRange<TimeInterval>] {
+        guard !words.isEmpty else { return [start...max(start, end)] }
+        return words.map { (start + $0.start)...(start + max($0.start, $0.end)) }
     }
 }
 
