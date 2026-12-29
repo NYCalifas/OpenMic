@@ -93,6 +93,14 @@ struct MissedSpeechRetryTests {
         #expect(transcriber.secondListens == [60, 60, 55, 50])
     }
 
+    /// Whisper pads short audio with silence, and once made up a line there (65 s into 60 s of audio).
+    @Test func aLineAfterTheAudioEndsIsMadeUp() async throws {
+        transcriber.withoutHints = [[line(2, 5, missed), line(12, 14, "Mind of the")]]
+        let lines = try await transcriber.recoveringMissedSpeech([], hints: ["Priya"], presence: FakeSpeechCheck.speech([0...10]),
+                                                                 duration: 10) { [Float](repeating: 0, count: 160_000) }
+        #expect(lines.map(\.text) == [missed])
+    }
+
     @Test func retranscribeRecoversItToo() async throws {
         transcriber.withHints = [line(0, 20, opening)]
         let processor = makeProcessor()

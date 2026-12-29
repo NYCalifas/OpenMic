@@ -36,7 +36,10 @@ extension TranscriptionProviding {
                     let to = min(audio.count, Int(gap.upperBound * AudioFormat.sampleRate))
                     guard to > from else { continue }
                     let offset = Double(from) / AudioFormat.sampleRate
-                    recovered += try await transcribe(samples: Array(audio[from..<to]), vocabulary: []).map {
+                    let length = Double(to - from) / AudioFormat.sampleRate
+                    let lines = try await transcribe(samples: Array(audio[from..<to]), vocabulary: [])
+                    // Whisper pads short audio with silence and can make up a line in the padding.
+                    recovered += lines.filter { $0.start < length }.map {
                         TranscribedLine(start: $0.start + offset, end: $0.end + offset, text: $0.text, engine: $0.engine, words: $0.words)
                     }
                 }
