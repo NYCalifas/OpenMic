@@ -654,10 +654,10 @@
       ]
     },
     {
-      "stage": "next",
-      "status": "next",
-      "when": "Next build",
-      "title": "No skipped speech",
+      "stage": "dec6",
+      "status": "shipped",
+      "when": "Build 202612300232",
+      "title": "Fewer missed words",
       "detail": [
         "Whisper re-listens in noise",
         "Failed parts are retried"
