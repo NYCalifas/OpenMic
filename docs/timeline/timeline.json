@@ -656,6 +656,16 @@
     {
       "stage": "next",
       "status": "next",
+      "when": "Next build",
+      "title": "No skipped speech",
+      "detail": [
+        "Whisper re-listens in noise",
+        "Failed parts are retried"
+      ]
+    },
+    {
+      "stage": "next",
+      "status": "next",
       "when": "Approved",
       "title": "Email minutes auto-send",
       "detail": [

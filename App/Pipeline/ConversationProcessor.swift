@@ -485,11 +485,11 @@ final class ConversationProcessor {
                 try store.loadSamples(of: window)
             }.value
             guard !samples.isEmpty else { return false }
-            let heard = try await deps.transcriber.transcribe(samples: samples, vocabulary: hints)
-            // Cut off: the result may be empty or partial. Keep the clips for next time.
-            try Task.checkCancellation()
-            if let engine = heard.first?.engine { conversation.transcriptionEngineRaw = engine.rawValue }
-            let lines = Self.withoutNoise(heard, presence: Self.joined(presence, offsets: offsets, clips: window))
+            // Cut off: throws, so the clips are kept for next time.
+            let speech = Self.joined(presence, offsets: offsets, clips: window)
+            let heard = try await hear(samples, hints: hints, presence: speech)
+            if let engine = heard.mainEngine { conversation.transcriptionEngineRaw = engine.rawValue }
+            let lines = Self.withoutNoise(heard, presence: speech)
             let timeline = ClipTimeline(window.compactMap { clip in
                 offsets[clip.fileName].map { ClipTimeline.Clip(id: clip.fileName, offset: $0, startedAt: clip.startedAt) }
             })
@@ -514,13 +514,27 @@ final class ConversationProcessor {
         }
     }
 
+    /// One pass over joined audio, then a second listen to talk that got no text. Throws when cut
+    /// off, because the result may then be empty or partial.
+    private func hear(_ samples: [Float], hints: [String], presence: SpeechPresence?) async throws -> [TranscribedLine] {
+        let heard = try await deps.transcriber.transcribe(samples: samples, vocabulary: hints)
+        try Task.checkCancellation()
+        return try await deps.transcriber.recoveringMissedSpeech(
+            heard, hints: hints, presence: presence, duration: Double(samples.count) / AudioFormat.sampleRate) { samples }
+    }
+
     private func transcribeClip(_ item: PendingAudio, into conversation: Conversation, hints: [String],
                                 presence: SpeechPresence?) async throws {
         do {
-            let heard = try await deps.transcriber.transcribe(fileURL: deps.audioStore.url(for: item.fileName),
-                                                              vocabulary: hints)
+            let store = deps.audioStore
+            let clip = AudioClipRef(fileName: item.fileName, startedAt: item.startedAt, endedAt: item.endedAt)
+            let first = try await deps.transcriber.transcribe(fileURL: store.url(for: item.fileName), vocabulary: hints)
             try Task.checkCancellation()        // cut off: keep the clip for next time
-            if let engine = heard.first?.engine { conversation.transcriptionEngineRaw = engine.rawValue }
+            let heard = try await deps.transcriber.recoveringMissedSpeech(
+                first, hints: hints, presence: presence, duration: presence?.windows.map(\.end).max() ?? 0) {
+                    try await Task.detached(priority: .utility) { try store.loadSamples(of: [clip]).samples }.value
+                }
+            if let engine = heard.mainEngine { conversation.transcriptionEngineRaw = engine.rawValue }
             let lines = Self.withoutNoise(heard, presence: presence)
             for line in lines.flatMap({ $0.sentences() }) {
                 let segment = TranscriptSegment(startedAt: item.startedAt.addingTimeInterval(line.start),
@@ -1063,9 +1077,9 @@ final class ConversationProcessor {
                         presence[clip.fileName] = try? await check.check(fileURL: store.url(for: clip.fileName))
                     }
                 }
-                let raw = try await deps.transcriber.transcribe(samples: samples, vocabulary: hints)
-                try Task.checkCancellation()    // cut off: keep the old transcript
-                let lines = Self.withoutNoise(raw, presence: Self.joined(presence, offsets: offsets, clips: window))
+                let speech = Self.joined(presence, offsets: offsets, clips: window)
+                let raw = try await hear(samples, hints: hints, presence: speech)   // cut off: throws, old transcript stays
+                let lines = Self.withoutNoise(raw, presence: speech)
                 let timeline = ClipTimeline(window.compactMap { clip in
                     offsets[clip.fileName].map { ClipTimeline.Clip(id: clip.fileName, offset: $0, startedAt: clip.startedAt) }
                 })

@@ -49,6 +49,10 @@ Last reviewed against `main`, the CHANGELOG and the timeline on 2026-12-09 (thro
 ## Capture
 - **More uses for kept audio.** Mostly done: tap a line to hear it and Settings › Privacy › "Delete audio after" (PR 10, build 202612081438; Play stays hidden until audio is kept 7 days or longer, PR 14, build 202612081804), with a storage estimate under the setting. Find Speakers Again re-runs the voice split (build 202612080506), and tagging a line teaches that voice (build 202612080555). Still open:
   - ~~Re-transcribe an old conversation with a better model.~~ Built 2026-12-09 (next build), with a Settings choice of engine: Apple or Whisper large-v3 turbo (Harvey). Still open: measure Whisper speed and battery on iPhone 15 Pro; consider NVIDIA Parakeet (already available through FluidAudio) as a third engine if Whisper is too slow.
+- **Whisper in very loud places, next steps** (measured 2026-12-29 with computer speech; the re-listen fix found 61% of the words in very loud cafe noise).
+  - A stretched word hides a gap: when Whisper skips words it can stretch the next one over 6 to 8 s, so the skipped part counts as written and that line starts up to 8 s early.
+  - Try a stretch that gave nothing once more in shorter pieces.
+  - Background chatter alone can add a made-up line (4 of 20 one-minute runs). Drop re-heard lines Whisper is unsure about, then measure again.
 - **Auto-delete short empty conversations: a Settings choice? (review later)** Already built-in, with no setting: a conversation with fewer than 8 words after transcription is deleted with its audio (`ConversationProcessor.minimumWords`). Harvey 2026-12-08: review later. Details below are parked until then.
   - Proposed rule, delete only if all of these are true:
     - 19 seconds or shorter.
