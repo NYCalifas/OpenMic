@@ -123,6 +123,9 @@ private final class WhisperPipe: @unchecked Sendable {
         let pieces = try await chunker.chunkAll(audioArray: samples,
                                                 maxChunkLength: kit.featureExtractor.windowSamples ?? Constants.defaultWindowSamples,
                                                 decodeOptions: options)
+        // WhisperKit does this too when it cuts the audio. Without it, WhisperKit sees each piece as the
+        // whole job and swaps its shared, unlocked progress object while other pieces still use it.
+        kit.progress.totalUnitCount = max(kit.progress.totalUnitCount, Int64(pieces.count))
         let results = try await EveryPiece.run(pieces) { pieces in
             await self.kit.transcribeWithResults(audioArrays: pieces.map(\.audioSamples), decodeOptions: options)
         }
